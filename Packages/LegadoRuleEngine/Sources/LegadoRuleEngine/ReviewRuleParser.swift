@@ -327,8 +327,8 @@ public enum ReviewRuleParser {
     private static func safeRuleString(_ rule: AnalyzeRule, _ ruleString: String?, content: Any? = nil) -> String? {
         let value = (ruleString ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else { return nil }
-        let result = rule.getString(value, content: content)
-        return result.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : result
+        let result = rule.getString(value, content: content).trimmingCharacters(in: .whitespacesAndNewlines)
+        return result.isEmpty ? nil : result
     }
 
     private static func safeRuleList(_ rule: AnalyzeRule, _ ruleString: String?, content: Any? = nil) -> [String] {

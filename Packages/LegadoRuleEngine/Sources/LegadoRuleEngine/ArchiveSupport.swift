@@ -95,8 +95,30 @@ public enum ArchiveSupport {
             } catch {
                 throw ArchiveSupportError.invalidArchive(error.localizedDescription)
             }
+            let rootPath = destination.standardizedFileURL.path
+            var firstError: Error?
             for entry in archive {
-                _ = try? archive.extract(entry, to: destination)
+                let target = destination.appendingPathComponent(entry.path).standardizedFileURL
+                // 防路径穿越：解压目标必须位于 destination 内（含目录本身）
+                guard target.path == rootPath || target.path.hasPrefix(rootPath + "/") else {
+                    if firstError == nil {
+                        firstError = ArchiveSupportError.invalidArchive("非法条目路径：\(entry.path)")
+                    }
+                    continue
+                }
+                do {
+                    // 重复解压幂等：目标文件已存在时先移除（目录条目保留合并）
+                    if entry.type != .directory, FileManager.default.fileExists(atPath: target.path) {
+                        try FileManager.default.removeItem(at: target)
+                    }
+                    // ZIPFoundation 的 to: 为条目目标路径；父目录不存在时由 extract 自动创建
+                    _ = try archive.extract(entry, to: target)
+                } catch {
+                    if firstError == nil { firstError = error }
+                }
+            }
+            if let firstError {
+                throw ArchiveSupportError.invalidArchive(firstError.localizedDescription)
             }
             return destination.path
         }

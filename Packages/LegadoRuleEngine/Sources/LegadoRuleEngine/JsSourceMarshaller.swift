@@ -7,7 +7,7 @@ public enum JsSourceMarshaller {
     /// 校验书籍 type 位掩码：0 或含非法位返回 nil。
     public static func validateBookType(_ raw: Int) -> Int? {
         // Android BookType.allBookType = 0x3F（文本/音频/漫画/视频/文件/图片）；iOS SourceType 0–4
-        if raw == 0 || raw > 0x1F { return nil }
+        guard raw > 0, raw <= 0x1F else { return nil }
         return raw
     }
 
