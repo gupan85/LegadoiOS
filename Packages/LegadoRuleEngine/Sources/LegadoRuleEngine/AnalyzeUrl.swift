@@ -51,6 +51,27 @@ public enum AnalyzeUrl {
         page: Int? = nil,
         jsEval: ((String) -> String)? = nil
     ) throws -> AnalyzeUrlResult {
+        try build(raw: raw, baseUrl: baseUrl, headerText: source?.header, page: page, jsEval: jsEval)
+    }
+
+    /// RSS 订阅源版本的 URL 规则解析（合并订阅源 `header`）。
+    public static func build(
+        raw: String,
+        baseUrl: String? = nil,
+        rssSource: RssSource,
+        page: Int? = nil,
+        jsEval: ((String) -> String)? = nil
+    ) throws -> AnalyzeUrlResult {
+        try build(raw: raw, baseUrl: baseUrl, headerText: rssSource.header, page: page, jsEval: jsEval)
+    }
+
+    private static func build(
+        raw: String,
+        baseUrl: String?,
+        headerText: String?,
+        page: Int?,
+        jsEval: ((String) -> String)?
+    ) throws -> AnalyzeUrlResult {
         var ruleUrl = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !ruleUrl.isEmpty else { throw LegadoError.rule("URL 规则为空") }
 
@@ -80,7 +101,7 @@ public enum AnalyzeUrl {
         var method = (options["method"] as? String)?.uppercased() ?? "GET"
         if !["GET", "POST", "HEAD"].contains(method) { method = "GET" }
         var headers: [String: String] = [:]
-        if let headerText = source?.header, !headerText.isEmpty {
+        if let headerText, !headerText.isEmpty {
             headers.merge(parseHeaders(headerText)) { _, new in new }
         }
         if let optionHeaders = options["headers"] {

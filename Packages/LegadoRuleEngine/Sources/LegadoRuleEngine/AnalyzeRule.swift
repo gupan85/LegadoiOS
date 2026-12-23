@@ -17,6 +17,10 @@ public final class AnalyzeRule: @unchecked Sendable {
     public var page: Int?
     public var webJsExecutor: (@Sendable (String, String) -> String)?
     public var fromBookInfo: Bool = false
+    /// RSS 订阅源上下文（Phase 7）：`@js:` / `{{}}` 中可通过 `source` 访问订阅源字段与登录信息。
+    public var rssSource: RssSource?
+    /// 当前 RSS 文章上下文：JS 中以 `rssArticle` 访问标题/链接/时间等字段。
+    public var rssArticle: RssArticle?
 
     public init(
         source: BookSource? = nil,
@@ -24,7 +28,8 @@ public final class AnalyzeRule: @unchecked Sendable {
         chapter: BookChapter? = nil,
         baseUrl: String? = nil,
         jsRuntime: JSRuntime? = nil,
-        variables: JSVariableStore = JSVariableStore()
+        variables: JSVariableStore = JSVariableStore(),
+        rssSource: RssSource? = nil
     ) {
         self.source = source
         self.book = book
@@ -32,6 +37,7 @@ public final class AnalyzeRule: @unchecked Sendable {
         self.baseUrl = baseUrl
         self.jsRuntime = jsRuntime
         self.variables = variables
+        self.rssSource = rssSource
     }
 
     @discardableResult
@@ -617,6 +623,8 @@ public final class AnalyzeRule: @unchecked Sendable {
         bindings["nextChapterUrl"] = nextChapterUrl ?? ""
         bindings["fromBookInfo"] = fromBookInfo
         if let source { bindings["source"] = Self.sourceDictionary(source) }
+        if let rssSource { bindings["source"] = Self.rssSourceDictionary(rssSource) }
+        if let rssArticle { bindings["rssArticle"] = Self.rssArticleDictionary(rssArticle) }
         if let book { bindings["book"] = Self.bookDictionary(book) }
         if let chapter {
             bindings["chapter"] = Self.chapterDictionary(chapter)
@@ -647,6 +655,29 @@ public final class AnalyzeRule: @unchecked Sendable {
         ]
         d["bookSourceName"] = s.bookSourceName
         return d
+    }
+
+    /// RSS 订阅源对 JS 暴露的字段（同时兼容书源字段名，便于 `source.getLoginInfo()` 等包装函数复用）。
+    public static func rssSourceDictionary(_ s: RssSource) -> [String: Any] {
+        [
+            "sourceUrl": s.sourceUrl, "sourceName": s.sourceName, "sourceGroup": s.sourceGroup ?? "",
+            "sourceIcon": s.sourceIcon ?? "", "sourceComment": s.sourceComment ?? "", "enabled": s.enabled,
+            "header": s.header ?? "", "loginUrl": s.loginUrl ?? "", "jsLib": s.jsLib ?? "",
+            "variableComment": s.variableComment ?? "", "type": s.type, "singleUrl": s.singleUrl,
+            "sortUrl": s.sortUrl ?? "", "enableJs": s.enableJs, "loadWithBaseUrl": s.loadWithBaseUrl,
+            // 兼容书源键名（`__wrapSource` 的 getKey/getVariable/getLoginInfo/getLoginHeader 依赖 bookSourceUrl）
+            "bookSourceUrl": s.sourceUrl, "bookSourceName": s.sourceName,
+            "bookSourceGroup": s.sourceGroup ?? "", "bookSourceComment": s.sourceComment ?? ""
+        ]
+    }
+
+    static func rssArticleDictionary(_ a: RssArticle) -> [String: Any] {
+        [
+            "origin": a.origin, "sort": a.sort, "title": a.title, "order": a.order, "link": a.link,
+            "pubDate": a.pubDate ?? "", "description": a.description ?? "", "content": a.content ?? "",
+            "image": a.image ?? "", "group": a.group, "read": a.read, "variable": a.variable ?? "",
+            "type": a.type, "durPos": a.durPos
+        ]
     }
 
     static func bookDictionary(_ b: Book) -> [String: Any] {

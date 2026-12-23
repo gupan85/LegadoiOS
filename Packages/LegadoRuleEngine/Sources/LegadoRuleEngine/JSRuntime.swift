@@ -44,6 +44,7 @@ public final class JSRuntime: @unchecked Sendable {
     private let http: HTTPClient
     private let syncHTTP: SyncHTTP
     private let source: BookSource?
+    private let rssSource: RssSource?
     public let variables: JSVariableStore
     public let cacheStore: JSVariableStore
     public let logs: JSLogCollector
@@ -59,6 +60,7 @@ public final class JSRuntime: @unchecked Sendable {
     public init(
         http: HTTPClient,
         source: BookSource? = nil,
+        rssSource: RssSource? = nil,
         variables: JSVariableStore = JSVariableStore(),
         cacheStore: JSVariableStore = JSVariableStore(),
         logs: JSLogCollector = JSLogCollector(),
@@ -67,6 +69,7 @@ public final class JSRuntime: @unchecked Sendable {
         self.http = http
         self.syncHTTP = SyncHTTP(client: http)
         self.source = source
+        self.rssSource = rssSource
         self.variables = variables
         self.cacheStore = cacheStore
         self.logs = logs
@@ -109,8 +112,12 @@ public final class JSRuntime: @unchecked Sendable {
 
     private func performEvaluate(ctx: JSContext, script: String, bindings: [String: Any]) -> Result<Any?, Error> {
         var allBindings = bindings
-        if allBindings["source"] == nil, let source {
-            allBindings["source"] = AnalyzeRule.sourceDictionary(source)
+        if allBindings["source"] == nil {
+            if let source {
+                allBindings["source"] = AnalyzeRule.sourceDictionary(source)
+            } else if let rssSource {
+                allBindings["source"] = AnalyzeRule.rssSourceDictionary(rssSource)
+            }
         }
         for (key, value) in allBindings {
             ctx.setObject(Self.bridgeValue(value), forKeyedSubscript: key as NSString)
@@ -418,7 +425,16 @@ public final class JSRuntime: @unchecked Sendable {
     // MARK: - Native handlers
 
     private func buildRequest(url: String, timeout: TimeInterval? = nil, header: String? = nil) -> HTTPRequest? {
-        guard let result = try? AnalyzeUrl.build(raw: url, baseUrl: baseUrlProvider(), source: source) else { return nil }
+        let base = baseUrlProvider()
+        let built: AnalyzeUrlResult?
+        if let source {
+            built = try? AnalyzeUrl.build(raw: url, baseUrl: base, source: source)
+        } else if let rssSource {
+            built = try? AnalyzeUrl.build(raw: url, baseUrl: base, rssSource: rssSource)
+        } else {
+            built = try? AnalyzeUrl.build(raw: url, baseUrl: base)
+        }
+        guard let result = built else { return nil }
         var headers = result.headers
         if let header, let dict = try? JSONSerialization.jsonObject(with: Data(header.utf8)) as? [String: Any] {
             for (k, v) in dict { headers[k] = "\(v)" }

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>示例科技周刊 · 搜索</title>
+    <link>https://rss.fixture.test/</link>
+    <item>
+      <title>Swift 6 并发模型入门</title>
+      <link>https://rss.fixture.test/post/1</link>
+      <pubDate>Wed, 23 Dec 2026 08:30:00 +0800</pubDate>
+      <description><![CDATA[<p>搜索命中：Swift 6 并发模型。</p>]]></description>
+    </item>
+  </channel>
+</rss>
