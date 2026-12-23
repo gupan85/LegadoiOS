@@ -6,17 +6,32 @@ import LegadoPlayback
 
 // MARK: - 目录
 
-/// 目录面板：当前章高亮并自动定位，支持搜索章节；点击章节跳转阅读。
+/// 目录面板：当前章高亮并自动定位；本地书支持多级目录（卷/章缩进、分组折叠），其余为扁平章节；支持搜索章节。
 struct ReaderTocSheet: View {
     let model: ReaderViewModel
     let colors: ReaderColors
     @Environment(\.dismiss) private var dismiss
     @State private var filter = ""
 
-    private var filteredChapters: [BookChapter] {
-        let keyword = filter.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !keyword.isEmpty else { return model.chapters }
-        return model.chapters.filter { $0.title.localizedCaseInsensitiveContains(keyword) }
+    private var keyword: String { filter.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// 无搜索词：目录树（含折叠状态/反转映射）；搜索时：按标题过滤章节并扁平展示。
+    private var rows: [ReaderTOCRow] {
+        guard !keyword.isEmpty else { return model.tocRows }
+        return model.chapters
+            .filter { $0.title.localizedCaseInsensitiveContains(keyword) }
+            .map { chapter in
+                ReaderTOCRow(
+                    id: "ch-\(chapter.index)",
+                    title: chapter.title.isEmpty ? "第 \(chapter.index + 1) 章" : chapter.title,
+                    depth: 0, chapterIndex: chapter.index, hasChildren: false
+                )
+            }
+    }
+
+    /// 当前章节所在目录行的滚动锚点。
+    private var currentRowID: String? {
+        rows.first(where: { $0.chapterIndex == model.chapterIndex })?.id ?? rows.first?.id
     }
 
     var body: some View {
@@ -24,18 +39,25 @@ struct ReaderTocSheet: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 0) {
-                        ForEach(filteredChapters) { chapter in
+                        ForEach(rows) { row in
                             Button {
-                                model.jumpToChapter(chapter.index)
-                                dismiss()
+                                if let index = row.chapterIndex {
+                                    model.jumpToChapter(index)
+                                    dismiss()
+                                } else {
+                                    withAnimation(.snappy(duration: 0.18)) {
+                                        model.toggleTOCRow(row.id)
+                                    }
+                                }
                             } label: {
-                                row(chapter)
+                                rowView(row)
                             }
                             .buttonStyle(.plain)
-                            .id(chapter.index)
+                            .id(row.id)
+                            .accessibilityIdentifier(row.chapterIndex.map { "toc.chapter.\($0)" } ?? "toc.group.\(row.id)")
                             Divider()
                                 .overlay(colors.divider.opacity(0.35))
-                                .padding(.leading, 60)
+                                .padding(.leading, 60 + CGFloat(row.depth) * 16)
                         }
                     }
                     .padding(.vertical, 6)
@@ -43,11 +65,13 @@ struct ReaderTocSheet: View {
                 .scrollDismissesKeyboard(.interactively)
                 .onAppear {
                     DispatchQueue.main.async {
-                        proxy.scrollTo(model.chapterIndex, anchor: .center)
+                        if let id = currentRowID {
+                            proxy.scrollTo(id, anchor: .center)
+                        }
                     }
                 }
                 .overlay {
-                    if filteredChapters.isEmpty {
+                    if rows.isEmpty {
                         ContentUnavailableView {
                             Label("没有匹配的章节", systemImage: "magnifyingglass")
                         } description: {
@@ -58,7 +82,9 @@ struct ReaderTocSheet: View {
                 .toolbar {
                     ToolbarItemGroup(placement: .topBarLeading) {
                         Button("定位当前章") {
-                            proxy.scrollTo(model.chapterIndex, anchor: .center)
+                            if let id = currentRowID {
+                                proxy.scrollTo(id, anchor: .center)
+                            }
                         }
                         .accessibilityIdentifier("toc.locate")
                         Button("反转目录") {
@@ -82,15 +108,33 @@ struct ReaderTocSheet: View {
         .presentationDragIndicator(.visible)
     }
 
-    private func row(_ chapter: BookChapter) -> some View {
-        let isCurrent = chapter.index == model.chapterIndex
-        return HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text("\(chapter.index + 1)")
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(isCurrent ? colors.accent : colors.tip)
-                .frame(width: 34, alignment: .trailing)
-            Text(chapter.title.isEmpty ? "第 \(chapter.index + 1) 章" : chapter.title)
-                .font(.subheadline.weight(isCurrent ? .semibold : .regular))
+    @ViewBuilder
+    private func rowView(_ row: ReaderTOCRow) -> some View {
+        let isCurrent = row.chapterIndex == model.chapterIndex
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            if row.hasChildren {
+                Image(systemName: model.isTOCRowCollapsed(row.id) ? "chevron.right" : "chevron.down")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(isCurrent ? colors.accent : colors.tip)
+                    .frame(width: 14)
+            } else if row.chapterIndex != nil {
+                Text("\((row.chapterIndex ?? 0) + 1)")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(isCurrent ? colors.accent : colors.tip)
+                    .frame(minWidth: 28, alignment: .trailing)
+            } else {
+                Image(systemName: "folder")
+                    .font(.caption)
+                    .foregroundStyle(colors.tip)
+                    .frame(width: 14)
+            }
+            if row.hasChildren {
+                Image(systemName: "folder")
+                    .font(.caption2)
+                    .foregroundStyle(colors.tip)
+            }
+            Text(row.title.isEmpty ? "未命名章节" : row.title)
+                .font(.subheadline.weight(isCurrent || row.hasChildren ? .semibold : .regular))
                 .foregroundStyle(isCurrent ? colors.accent : colors.text)
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
@@ -101,7 +145,8 @@ struct ReaderTocSheet: View {
                     .foregroundStyle(colors.accent)
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.leading, 16 + CGFloat(row.depth) * 16)
+        .padding(.trailing, 16)
         .padding(.vertical, 11)
         .contentShape(Rectangle())
     }

@@ -3,7 +3,7 @@ import LegadoCore
 import LegadoReader
 import LegadoStorage
 
-/// 本地书导入：解析 TXT/EPUB → 落盘资源与封面 → 写入 books / chapters / local_contents。
+/// 本地书导入：经 `LocalBookParserRegistry` 统一解析 TXT/EPUB/PDF/MOBI/AZW3/UMD → 落盘资源/封面/PDF 原文件/多级目录 → 写入 books / chapters / local_contents。
 enum LocalBookImporter {
     /// 本地书根目录：Application Support/Legado/LocalBooks
     static func localBooksRoot() -> URL {
@@ -25,7 +25,7 @@ enum LocalBookImporter {
         return id
     }
 
-    /// EPUB 图片等资源路径：`epub-resource://<path>` → 本地文件 URL。
+    /// EPUB 图片等资源路径：`epub-resource://<path>` / MOBI `epub-resource://mobi/img-…` → 本地文件 URL。
     static func resourceURL(bookUrl: String, resourcePath: String) -> URL? {
         guard let dir = bookDirectory(for: bookUrl) else { return nil }
         let cleaned = resourcePath.removingPercentEncoding ?? resourcePath
@@ -37,6 +37,55 @@ enum LocalBookImporter {
     static func removeLocalFiles(bookUrl: String) {
         guard let dir = bookDirectory(for: bookUrl) else { return }
         try? FileManager.default.removeItem(at: dir)
+    }
+
+    // MARK: - Format / sidecar files
+
+    static let tocFileName = "toc.json"
+    static let pdfSourceFileName = "source.pdf"
+
+    /// 书籍本地格式（仅本地书且 kind 可识别时非 nil）。
+    static func format(of book: Book) -> LocalBookFormat? {
+        guard book.isLocal, let kind = book.kind?.lowercased(), !kind.isEmpty else { return nil }
+        return LocalBookFormat(rawValue: kind)
+    }
+
+    static func isPDF(_ book: Book) -> Bool {
+        format(of: book) == .pdf
+    }
+
+    /// 书架显示的格式徽标（TXT/EPUB/PDF/MOBI/AZW3/UMD）；非本地书或未知格式为 nil。
+    static func badge(for book: Book) -> String? {
+        format(of: book)?.displayName
+    }
+
+    /// PDF 原文件地址（导入时写入 `source.pdf`）；非 PDF 或文件不存在为 nil。
+    static func pdfSourceURL(for bookUrl: String) -> URL? {
+        guard let dir = bookDirectory(for: bookUrl) else { return nil }
+        let url = dir.appendingPathComponent(pdfSourceFileName)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    /// 读取导入时持久化的多级目录（`toc.json`）；无或损坏时返回空数组。
+    static func tocNodes(for bookUrl: String) -> [ParsedTOCNode] {
+        guard let dir = bookDirectory(for: bookUrl) else { return [] }
+        let url = dir.appendingPathComponent(tocFileName)
+        guard let data = try? Data(contentsOf: url) else { return [] }
+        return (try? JSONDecoder().decode([ParsedTOCNode].self, from: data)) ?? []
+    }
+
+    /// 导入结果提示文案：PDF 按页、其余按章。
+    static func importSummary(for book: Book) -> String {
+        if isPDF(book) {
+            return "已导入《\(book.name)》，共 \(book.totalChapterNum) 页"
+        }
+        return "已导入《\(book.name)》，共 \(book.totalChapterNum) 章"
+    }
+
+    /// 支持的导入文件类型（扩展名 → 展示名）；用于文件选择器与错误提示。
+    static var supportedImportExtensions: [String] {
+        var seen = Set<String>()
+        return LocalBookFormat.allCases.flatMap(\.fileExtensions).filter { seen.insert($0).inserted }
     }
 
     // MARK: - Rules
@@ -58,30 +107,26 @@ enum LocalBookImporter {
 
     // MARK: - Parse
 
+    /// 统一解析入口：按扩展名/魔数路由到 TXT / EPUB / PDF / MOBI / AZW3 / UMD 解析器；
+    /// 解析器内部持有文件/内存来源并在解析完成后关闭（不泄漏句柄）。
     static func parse(data: Data, fileName: String) async throws -> ParsedBook {
-        let ext = (fileName as NSString).pathExtension.lowercased()
         let rules = loadBundledTxtRules()
         return try await Task.detached(priority: .userInitiated) {
-            let parsed: ParsedBook
-            switch ext {
-            case "epub":
-                parsed = try EpubBookParser.parse(data: data)
-            case "txt", "text":
-                parsed = try TxtBookParser.parse(data: data, fileName: fileName, rules: rules)
-            default:
-                // 无扩展名/未知扩展名：按魔数嗅探（ZIP → EPUB，否则 TXT）
-                if data.count >= 4, data[data.startIndex] == 0x50, data[data.startIndex + 1] == 0x4B {
-                    parsed = try EpubBookParser.parse(data: data)
-                } else {
-                    parsed = try TxtBookParser.parse(data: data, fileName: fileName, rules: rules)
-                }
-            }
-            // 拆分超长章节：纯文本章节超过 2 万 UTF-16 时按段落拆成多个子章节（HTML 章节保持原样）。
+            let options = LocalBookParseOptions(txtRules: rules)
+            let parsed = try LocalBookParserRegistry.parse(data: data, fileName: fileName, options: options)
+            // PDF 一页一章（页数映射），不可再拆分；HTML 章节保持原样；仅纯文本超长章节按 2 万 UTF-16 拆分。
+            guard parsed.kind != "pdf" else { return parsed }
             let chapters = ChapterSplitter.splitOversized(parsed.chapters)
-            guard chapters.count != parsed.chapters.count else { return parsed }
+            // TXT 的目录为扁平章节列表，需跟随超长章节拆分重新编号；其余格式仅在拆分后保留原多级目录。
+            let txtTOC: [ParsedTOCNode]? = parsed.kind == "txt"
+                ? chapters.enumerated().map { ParsedTOCNode(title: $1.title, chapterIndex: $0) }
+                : nil
+            guard chapters.count != parsed.chapters.count || txtTOC != nil else { return parsed }
+            let toc = txtTOC ?? parsed.toc
             return ParsedBook(
                 title: parsed.title, author: parsed.author, chapters: chapters,
-                coverData: parsed.coverData, resources: parsed.resources, kind: parsed.kind
+                coverData: parsed.coverData, resources: parsed.resources, kind: parsed.kind,
+                toc: toc, pdfPageCount: parsed.pdfPageCount
             )
         }.value
     }
@@ -123,13 +168,23 @@ enum LocalBookImporter {
 
     // MARK: - Persist
 
-    static func persist(parsed: ParsedBook, fileName: String, store: LegadoStore) async throws -> Book {
+    static func persist(parsed: ParsedBook, fileName: String, store: LegadoStore, originalData: Data? = nil) async throws -> Book {
         let id = UUID().uuidString.lowercased()
         let bookUrl = "loc_book://\(id)"
         let directory = localBooksRoot().appendingPathComponent(id, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 
-        // 资源（EPUB 图片）
+        // PDF 原文件（PDF 阅读器用 PDFKit 直接渲染原文件；其余格式正文已落库）
+        if parsed.kind == "pdf", let originalData, !originalData.isEmpty {
+            try? originalData.write(to: directory.appendingPathComponent(pdfSourceFileName), options: .atomic)
+        }
+
+        // 多级目录侧车（EPUB nav/NCX、MOBI NCX、PDF 大纲；TXT 为扁平章节列表）
+        if !parsed.toc.isEmpty, let tocData = try? JSONEncoder().encode(parsed.toc) {
+            try? tocData.write(to: directory.appendingPathComponent(tocFileName), options: .atomic)
+        }
+
+        // 资源（EPUB 图片 / MOBI 内嵌图片）
         if !parsed.resources.isEmpty {
             let resourcesDir = directory.appendingPathComponent("resources", isDirectory: true)
             for (path, data) in parsed.resources {
@@ -141,7 +196,7 @@ enum LocalBookImporter {
             }
         }
 
-        // 封面
+        // 封面（EPUB cover-image / PDF 首页缩略图 / MOBI EXTH coverOffset / UMD 封面）
         var coverPath: String?
         if let coverData = parsed.coverData, !coverData.isEmpty {
             let isPNG = coverData.count >= 4 && coverData[coverData.startIndex] == 0x89 && coverData[coverData.startIndex + 1] == 0x50

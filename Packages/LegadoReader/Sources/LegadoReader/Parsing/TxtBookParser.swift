@@ -110,13 +110,15 @@ public final class TxtBookParser: LocalBookParsing {
         let title = extractInlineTitle(from: text) ?? defaultTitle
         let chapters = splitChapters(text: text, rules: rules, fallbackChunkLength: max(500, options.fallbackChunkLength))
         guard !chapters.isEmpty else { throw LocalBookParseError.noContent("TXT 未解析出章节") }
+        let parsedChapters = chapters.map { ParsedChapter(title: $0.title, content: $0.content, isHTML: false) }
         return ParsedBook(
             title: title,
             author: author,
-            chapters: chapters.map { ParsedChapter(title: $0.title, content: $0.content, isHTML: false) },
+            chapters: parsedChapters,
             coverData: nil,
             resources: [:],
-            kind: "txt"
+            kind: "txt",
+            toc: parsedChapters.enumerated().map { ParsedTOCNode(title: $1.title, chapterIndex: $0) }
         )
     }
 

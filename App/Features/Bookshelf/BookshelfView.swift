@@ -91,8 +91,10 @@ struct BookshelfView: View {
     }
 
     private static let importTypes: [UTType] = {
-        var types: [UTType] = [.plainText, .text]
-        if let epub = UTType(filenameExtension: "epub") { types.append(epub) }
+        var types: [UTType] = [.plainText, .text, .pdf]
+        for ext in ["epub", "mobi", "azw3", "azw", "prc", "umd"] {
+            if let type = UTType(filenameExtension: ext) { types.append(type) }
+        }
         return types
     }()
 
@@ -423,7 +425,7 @@ struct BookshelfView: View {
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Text(book.author.isEmpty ? (book.originName.isEmpty ? "未知来源" : book.originName) : book.author)
+                Text(cardSubtitle(book))
                     .font(.caption2)
                     .foregroundStyle(theme.textSecondary)
                     .lineLimit(1)
@@ -481,6 +483,18 @@ struct BookshelfView: View {
     }
 
     // MARK: - Progress
+
+    /// 网格卡片副标题：本地书显示格式徽标 + 作者（PDF/EPUB/MOBI/AZW3/UMD/TXT）。
+    private func cardSubtitle(_ book: Book) -> String {
+        let badge = LocalBookImporter.badge(for: book)
+        let author = book.author.trimmingCharacters(in: .whitespacesAndNewlines)
+        switch (badge, author.isEmpty) {
+        case let (badge?, false): return "\(badge) · \(author)"
+        case let (badge?, true): return badge
+        case let (nil, false): return author
+        case let (nil, true): return book.originName.isEmpty ? "未知来源" : book.originName
+        }
+    }
 
     private func progressFraction(_ book: Book) -> Double? {
         guard book.durChapterTime > 0 || book.durChapterIndex > 0 else { return nil }
@@ -559,18 +573,26 @@ struct BookshelfView: View {
                 ContentUnavailableView {
                     Label("书架还是空的", systemImage: "books.vertical")
                 } description: {
-                    Text("导入本地 TXT/EPUB 书籍，或导入书源后从「发现」搜索想读的书并加入书架。")
+                    Text("导入本地 TXT/EPUB/PDF/MOBI/AZW3/UMD 书籍，或导入书源后从「发现」搜索想读的书并加入书架。")
                 } actions: {
                     Button {
                         showFileImporter = true
                     } label: {
-                        Label("导入本地书籍（TXT/EPUB）", systemImage: "square.and.arrow.down")
+                        Label("导入本地书籍（TXT/EPUB/PDF/MOBI/UMD）", systemImage: "square.and.arrow.down")
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(theme.accent)
                     .accessibilityIdentifier("bookshelf.empty.importLocal")
 
                     if isUITestRun {
+                        Button {
+                            Task { await importFormatSamples() }
+                        } label: {
+                            Label("导入格式样书", systemImage: "doc.on.doc")
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("bookshelf.empty.importFormats")
+
                         Button {
                             Task { await importTestSample() }
                         } label: {
@@ -653,9 +675,14 @@ struct BookshelfView: View {
                 Button {
                     showFileImporter = true
                 } label: {
-                    Label("导入本地书籍（TXT/EPUB）", systemImage: "square.and.arrow.down")
+                    Label("导入本地书籍（TXT/EPUB/PDF/MOBI/UMD）", systemImage: "square.and.arrow.down")
                 }
                 if isUITestRun {
+                    Button {
+                        Task { await importFormatSamples() }
+                    } label: {
+                        Label("导入格式样书", systemImage: "doc.on.doc")
+                    }
                     Button {
                         Task { await importTestSample() }
                     } label: {
@@ -906,7 +933,7 @@ struct BookshelfView: View {
                 return
             }
             let book = try await app.importLocalBook(data: data, fileName: url.lastPathComponent)
-            alertMessage = "已导入《\(book.name)》，共 \(book.totalChapterNum) 章"
+            alertMessage = LocalBookImporter.importSummary(for: book)
         } catch {
             alertMessage = "导入失败：\(importErrorMessage(error))"
         }
@@ -918,9 +945,25 @@ struct BookshelfView: View {
         do {
             let text = LocalBookImporter.uiTestSampleText()
             let book = try await app.importLocalBook(data: Data(text.utf8), fileName: "测试样书.txt")
-            alertMessage = "已导入《\(book.name)》，共 \(book.totalChapterNum) 章"
+            alertMessage = LocalBookImporter.importSummary(for: book)
         } catch {
             alertMessage = "导入测试书失败：\(importErrorMessage(error))"
+        }
+    }
+
+    /// UI 自动化测试专用：导入内存合成的 PDF/EPUB/MOBI/UMD 样书（走统一导入链路）。
+    private func importFormatSamples() async {
+        isImportingFile = true
+        defer { isImportingFile = false }
+        do {
+            var imported: [Book] = []
+            for sample in LocalBookFixtures.allSamples() {
+                imported.append(try await app.importLocalBook(data: sample.data, fileName: sample.fileName))
+            }
+            let names = imported.map { $0.name }.joined(separator: "、")
+            alertMessage = "已导入 \(imported.count) 本样书：\(names)"
+        } catch {
+            alertMessage = "导入格式样书失败：\(importErrorMessage(error))"
         }
     }
 
@@ -973,6 +1016,9 @@ private struct BookRow: View {
                 HStack(spacing: 6) {
                     if let percent = Self.progressPercent(book) {
                         LegadoTag("已读 \(percent)", systemImage: "chart.bar.fill")
+                    }
+                    if let format = LocalBookImporter.badge(for: book) {
+                        LegadoTag(format, systemImage: "doc")
                     }
                     LegadoTag(book.originName.isEmpty ? "未知来源" : book.originName, systemImage: "square.stack.3d.up")
                     if let words = book.wordCount, !words.isEmpty {

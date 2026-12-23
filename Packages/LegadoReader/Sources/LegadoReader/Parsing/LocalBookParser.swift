@@ -213,6 +213,18 @@ public enum LocalBookFormat: String, CaseIterable, Sendable {
 
     public var kind: String { rawValue }
 
+    /// 该格式识别的文件扩展名（小写，不含点）。
+    public var fileExtensions: [String] {
+        switch self {
+        case .txt: ["txt", "text"]
+        case .epub: ["epub"]
+        case .pdf: ["pdf"]
+        case .mobi: ["mobi", "prc"]
+        case .azw3: ["azw3", "azw"]
+        case .umd: ["umd"]
+        }
+    }
+
     public var displayName: String {
         switch self {
         case .txt: "TXT"
