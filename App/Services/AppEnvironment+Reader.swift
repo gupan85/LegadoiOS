@@ -62,7 +62,7 @@ extension AppEnvironment {
         return (title, content.text)
     }
 
-    /// 导入本地 TXT/EPUB：解析、落盘、入库书架。
+    /// 导入本地书（TXT/EPUB/PDF/MOBI/AZW3/UMD）：统一解析、落盘（资源/封面/PDF 原文件/多级目录）、入库书架。
     @discardableResult
     func importLocalBook(data: Data, fileName: String) async throws -> Book {
         let store = try requireStore()
@@ -70,9 +70,15 @@ extension AppEnvironment {
         let storedRules = (try? await store.txtTocRules()) ?? []
         let rules = storedRules.isEmpty ? nil : storedRules
         let parsed = try await LocalBookImporter.parse(data: data, fileName: fileName, rules: rules)
-        let book = try await LocalBookImporter.persist(parsed: parsed, fileName: fileName, store: store)
+        let book = try await LocalBookImporter.persist(parsed: parsed, fileName: fileName, store: store, originalData: data)
         await refreshBooks()
         return book
+    }
+
+    /// 本地书持久化的多级目录（EPUB/MOBI/PDF 层级；TXT 为扁平章节）；非本地书返回空。
+    func localBookTOC(for book: Book) async -> [ParsedTOCNode] {
+        guard book.isLocal else { return [] }
+        return LocalBookImporter.tocNodes(for: book.bookUrl)
     }
 
     /// 修改本书级配置（`Book.readConfig`）并持久化。

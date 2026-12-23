@@ -38,6 +38,15 @@ struct HighlightSelection: Identifiable, Equatable {
     var paragraphNum: Int = 0
 }
 
+/// 阅读器目录面板的一行：多级目录展平后的缩进深度与章节映射（纯分组节点 `chapterIndex` 为 nil，点击折叠/展开）。
+struct ReaderTOCRow: Identifiable, Hashable, Sendable {
+    let id: String
+    let title: String
+    let depth: Int
+    let chapterIndex: Int?
+    let hasChildren: Bool
+}
+
 @MainActor
 @Observable
 final class ReaderViewModel {
@@ -110,6 +119,10 @@ final class ReaderViewModel {
     @ObservationIgnored let app: AppEnvironment
 
     private(set) var chapters: [BookChapter] = []
+    /// 本地书持久化的多级目录（EPUB nav/NCX、MOBI、PDF 大纲）；为空时目录面板回退扁平章节。
+    private(set) var tocNodes: [ParsedTOCNode] = []
+    /// 已折叠的目录分组行 id（纯卷/部节点）。
+    private(set) var collapsedTOCRows: Set<String> = []
     private(set) var chapterIndex: Int = 0
     private(set) var chapterTitle: String = ""
     private(set) var pages: [TextPage] = []
@@ -310,6 +323,68 @@ final class ReaderViewModel {
 
     var isMenuOpen: Bool { menuVisible }
 
+    // MARK: - 多级目录（EPUB/MOBI/本地书）
+
+    /// 目录面板行：按当前顺序（含反转）与折叠状态展平多级目录；无持久化目录时回退扁平章节列表。
+    var tocRows: [ReaderTOCRow] {
+        let reversed = book.readConfig?.reverseToc == true
+        let nodes = reversed ? Self.reversedTOCNodes(tocNodes, chapterCount: chapters.count) : tocNodes
+        guard !nodes.isEmpty else {
+            return chapters.map { chapter in
+                ReaderTOCRow(
+                    id: "ch-\(chapter.index)",
+                    title: chapter.title.isEmpty ? "第 \(chapter.index + 1) 章" : chapter.title,
+                    depth: 0, chapterIndex: chapter.index, hasChildren: false
+                )
+            }
+        }
+        func walk(_ list: [ParsedTOCNode], parent: String, depth: Int) -> [ReaderTOCRow] {
+            var rows: [ReaderTOCRow] = []
+            for (index, node) in list.enumerated() {
+                let id = parent.isEmpty ? "\(index)" : "\(parent)-\(index)"
+                let hasChildren = !node.children.isEmpty
+                rows.append(ReaderTOCRow(
+                    id: id,
+                    title: node.title.isEmpty ? "未命名章节" : node.title,
+                    depth: depth,
+                    chapterIndex: node.chapterIndex,
+                    hasChildren: hasChildren
+                ))
+                if hasChildren, !collapsedTOCRows.contains(id) {
+                    rows.append(contentsOf: walk(node.children, parent: id, depth: depth + 1))
+                }
+            }
+            return rows
+        }
+        return walk(nodes, parent: "", depth: 0)
+    }
+
+    /// 反转目录映射：章节下标 → `count - 1 - index`，并逆序各层级节点（保持与 `reversedChapters` 一致）。
+    static func reversedTOCNodes(_ nodes: [ParsedTOCNode], chapterCount: Int) -> [ParsedTOCNode] {
+        let count = max(0, chapterCount)
+        return nodes.reversed().map { node in
+            var copy = node
+            if let index = node.chapterIndex {
+                copy.chapterIndex = max(0, min(count - 1, count - 1 - index))
+            }
+            copy.children = reversedTOCNodes(node.children, chapterCount: chapterCount)
+            return copy
+        }
+    }
+
+    /// 展开/折叠纯分组目录行（卷/部）。
+    func toggleTOCRow(_ id: String) {
+        if collapsedTOCRows.contains(id) {
+            collapsedTOCRows.remove(id)
+        } else {
+            collapsedTOCRows.insert(id)
+        }
+    }
+
+    func isTOCRowCollapsed(_ id: String) -> Bool {
+        collapsedTOCRows.contains(id)
+    }
+
     func colorScheme(systemIsDark: Bool) -> ReaderColorScheme {
         switch app.settings.appearanceMode {
         case .eink: return .eink
@@ -362,6 +437,8 @@ final class ReaderViewModel {
             return
         }
         chapters = book.readConfig?.reverseToc == true ? Self.reversedChapters(loaded) : loaded
+        tocNodes = await app.localBookTOC(for: book)
+        collapsedTOCRows.removeAll()
         chapterIndex = min(max(0, chapterIndex), chapters.count - 1)
         chapterTitle = chapters[chapterIndex].title
         await loadBookmarks()
@@ -1687,6 +1764,13 @@ final class ReaderViewModel {
         let newIndex = chapters.count - 1 - oldIndex
         chapterIndex = newIndex
         pendingPosition = currentAnchor
+        // 反转后章节下标已指向不同内容：清空按章节下标缓存的内容/净化/高亮结果，避免加载到反转前的旧章节。
+        rawContentCache.removeAll()
+        contentCache.removeAll()
+        replaceSummaries.removeAll()
+        ruleMatchesCache.removeAll()
+        overlayCache.removeAll()
+        pageImageCache.removeAllObjects()
         await loadChapter(newIndex, target: .position(currentAnchor))
         _ = try? await app.setBookReverseToc(bookUrl: book.bookUrl, enabled: enabled)
         showToast(enabled ? "已反转目录" : "已恢复目录顺序")

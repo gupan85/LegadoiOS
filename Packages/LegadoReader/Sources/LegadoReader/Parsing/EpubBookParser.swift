@@ -3,10 +3,50 @@ import Foundation
 import FoundationXML
 #endif
 
-/// EPUB 解析：container.xml → OPF（metadata / manifest / spine）→ 章节 XHTML + 目录标题 + 封面 + 图片资源。
+/// EPUB 解析：container.xml → OPF（metadata / manifest / spine）→ 章节 XHTML + 多级目录（nav / NCX）+ 封面 + 图片资源。
+/// 同时实现 `LocalBookParsing` 协议（持有可关闭的来源句柄）。
 /// 不支持加密 EPUB（META-INF/encryption.xml）与 ZIP64。
-public enum EpubBookParser {
+public final class EpubBookParser: LocalBookParsing {
+    public static let kind = "epub"
+    public static let fileExtensions = ["epub"]
+
+    private let source: LocalBookSource
+    private let options: LocalBookParseOptions
+    private var closed = false
+
+    public var isClosed: Bool { closed }
+
+    public required init(source: LocalBookSource, options: LocalBookParseOptions = LocalBookParseOptions()) throws {
+        self.source = source
+        self.options = options
+    }
+
+    public func parse() throws -> ParsedBook {
+        guard !closed, !source.isClosed else { throw LocalBookParseError.closed }
+        let data = try source.readAll()
+        return try Self.parse(data: data, maxResourceBytes: options.maxResourceBytes)
+    }
+
+    public func close() {
+        guard !closed else { return }
+        closed = true
+        source.close()
+    }
+
+    deinit {
+        close()
+    }
+
+    /// 兼容入口：直接解析 EPUB 数据。
     public static func parse(data: Data) throws -> ParsedBook {
+        let source = LocalBookSource(data: data)
+        let parser = try EpubBookParser(source: source, options: LocalBookParseOptions())
+        defer { parser.close() }
+        return try parser.parse()
+    }
+
+    static func parse(data: Data, maxResourceBytes: Int) throws -> ParsedBook {
+        guard !data.isEmpty else { throw LocalBookParseError.emptyFile }
         let archive = try ZipArchive(data: data)
         if archive.contains("META-INF/encryption.xml") {
             throw LocalBookParseError.unsupported("EPUB 已加密（DRM），暂不支持")
@@ -22,28 +62,31 @@ public enum EpubBookParser {
         }
         let opf = try parseOPF(opfText)
 
-        // 目录标题映射：优先 EPUB3 nav，其次 NCX。
-        var tocTitles: [String: String] = [:]
+        // 多级目录：优先 EPUB3 nav，其次 NCX；保留卷/章层级。
+        var tocEntries: [RawTOCEntry] = []
         if let navItem = opf.manifest.first(where: { $0.properties.split(separator: " ").contains("nav") }) {
             let navPath = resolvePath(navItem.href, relativeTo: normalizedOPF)
             if let navText = try? archive.string(for: navPath) {
-                tocTitles.merge(parseNav(navText, navPath: navPath)) { a, _ in a }
+                tocEntries = parseNavTree(navText, navPath: navPath)
             }
         }
-        if tocTitles.isEmpty {
+        if tocEntries.isEmpty {
             let ncxItem = opf.manifest.first(where: { $0.id == opf.tocId })
                 ?? opf.manifest.first(where: { $0.mediaType.contains("dtbncx") })
             if let ncxItem, let ncxPath = resolvePath(ncxItem.href, relativeTo: normalizedOPF) as String?,
                let ncxText = try? archive.string(for: ncxPath) {
-                tocTitles.merge(parseNCX(ncxText, ncxPath: ncxPath)) { a, _ in a }
+                tocEntries = parseNCXTree(ncxText, ncxPath: ncxPath)
             }
         }
+        // 扁平标题映射：目录路径 → 标题（用于章节标题与扁平回退）。
+        var tocTitles: [String: String] = [:]
+        collectTitles(entries: tocEntries, into: &tocTitles)
 
         // 图片资源
         var resources: [String: Data] = [:]
         for item in opf.manifest where item.mediaType.lowercased().hasPrefix("image/") {
             let path = resolvePath(item.href, relativeTo: normalizedOPF)
-            if let data = try? archive.data(for: path) {
+            if let data = try? archive.data(for: path), data.count < maxResourceBytes {
                 resources[path] = data
             }
         }
@@ -61,6 +104,7 @@ public enum EpubBookParser {
 
         // 章节（按 spine 顺序）
         var chapters: [ParsedChapter] = []
+        var pathToChapter: [String: Int] = [:]
         let manifestById = Dictionary(opf.manifest.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for idref in opf.spine {
             guard let item = manifestById[idref] else { continue }
@@ -73,9 +117,18 @@ public enum EpubBookParser {
             let title = tocTitles[chapterPath] ?? extractHeadingTitle(from: body) ?? "第 \(chapters.count + 1) 章"
             let hasContent = !stripTags(body).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || rewritten.contains("<img")
             guard hasContent else { continue }
+            if pathToChapter[chapterPath] == nil { pathToChapter[chapterPath] = chapters.count }
             chapters.append(ParsedChapter(title: title, content: rewritten, isHTML: true))
         }
         guard !chapters.isEmpty else { throw LocalBookParseError.noContent("EPUB 没有可读章节") }
+
+        // 构建多级目录树（节点映射到章节下标；无法映射的纯容器保留其子节点）。
+        var toc = buildTOCTree(entries: tocEntries, pathToChapter: pathToChapter)
+        if toc.isEmpty {
+            toc = chapters.enumerated().map { index, chapter in
+                ParsedTOCNode(title: chapter.title, chapterIndex: index)
+            }
+        }
 
         let title = opf.title.trimmingCharacters(in: .whitespacesAndNewlines)
         return ParsedBook(
@@ -83,8 +136,9 @@ public enum EpubBookParser {
             author: opf.creators.joined(separator: " / "),
             chapters: chapters,
             coverData: coverData,
-            resources: resources.filter { $0.value.count < 12 * 1024 * 1024 },
-            kind: "epub"
+            resources: resources,
+            kind: "epub",
+            toc: toc
         )
     }
 
@@ -182,35 +236,200 @@ public enum EpubBookParser {
         }
     }
 
-    // MARK: - TOC
+    // MARK: - TOC（多级）
 
-    static func parseNav(_ html: String, navPath: String) -> [String: String] {
-        var map: [String: String] = [:]
-        guard let regex = try? NSRegularExpression(pattern: "(?is)<a\\b[^>]*?href\\s*=\\s*[\"']([^\"']+)[\"'][^>]*>(.*?)</a>") else { return map }
-        let ns = html as NSString
-        for match in regex.matches(in: html, options: [], range: NSRange(location: 0, length: ns.length)) {
-            let href = ns.substring(with: match.range(at: 1))
-            let label = cleanInlineText(ns.substring(with: match.range(at: 2)))
-            guard !label.isEmpty else { continue }
-            let path = resolvePath(href, relativeTo: navPath)
-            if map[path] == nil { map[path] = label }
-        }
-        return map
+    /// 目录原始条目（保留嵌套结构）。
+    struct RawTOCEntry: Sendable, Hashable {
+        var title: String
+        var href: String
+        var children: [RawTOCEntry]
     }
 
-    static func parseNCX(_ xml: String, ncxPath: String) -> [String: String] {
-        var map: [String: String] = [:]
-        guard let regex = try? NSRegularExpression(pattern: "(?is)<navPoint\\b[^>]*>(.*?)</navPoint>") else { return map }
-        let ns = xml as NSString
-        for match in regex.matches(in: xml, options: [], range: NSRange(location: 0, length: ns.length)) {
-            let block = ns.substring(with: match.range(at: 1))
-            guard let label = capture(block, pattern: "(?is)<text[^>]*>(.*?)</text>").map(cleanInlineText),
-                  let src = capture(block, pattern: "(?is)<content[^>]*?src\\s*=\\s*[\"']([^\"']+)[\"']") else { continue }
-            guard !label.isEmpty else { continue }
-            let path = resolvePath(src, relativeTo: ncxPath)
-            if map[path] == nil { map[path] = label }
+    /// 解析 EPUB3 nav：支持多层 `<ol><li><a>…</a><ol>…</ol></li></ol>`，以及用 `<span>`/纯文本作标签的卷容器（无链接节点）。
+    static func parseNavTree(_ html: String, navPath: String) -> [RawTOCEntry] {
+        let region = extractTocNavRegion(html)
+        guard let regex = try? NSRegularExpression(
+            pattern: "(?is)<ol\\b[^>]*>|</ol\\s*>|<a\\b[^>]*?href\\s*=\\s*[\"']([^\"']+)[\"'][^>]*>(.*?)</a>|<span\\b[^>]*>(.*?)</span>"
+        ) else { return [] }
+        let ns = region as NSString
+        let root = NavListBox()
+        var stack: [NavListBox] = [root]
+        var olDepth = 0
+        for match in regex.matches(in: region, options: [], range: NSRange(location: 0, length: ns.length)) {
+            let token = ns.substring(with: match.range).lowercased()
+            if token.hasPrefix("<ol") {
+                olDepth += 1
+                // 顶层 `<ol>` 直接复用 root；只有嵌套 `<ol>` 才是前一个条目的子列表
+                guard olDepth > 1 else { continue }
+                let box = NavListBox()
+                if let owner = stack.last?.nodes.last, owner.pendingChildren == nil, owner.children.isEmpty {
+                    owner.pendingChildren = box
+                }
+                stack.append(box)
+            } else if token.hasPrefix("</ol") {
+                if olDepth > 1, stack.count > 1 {
+                    let box = stack.removeLast()
+                    if let owner = stack.last?.nodes.last, owner.pendingChildren === box {
+                        owner.children = box.nodes
+                        owner.pendingChildren = nil
+                    }
+                }
+                olDepth = max(0, olDepth - 1)
+            } else if match.range(at: 1).location != NSNotFound {
+                let href = ns.substring(with: match.range(at: 1))
+                let label = cleanInlineText(ns.substring(with: match.range(at: 2)))
+                guard !label.isEmpty, !href.isEmpty else { continue }
+                let resolved = resolvePath(href, relativeTo: navPath)
+                guard !resolved.isEmpty else { continue }
+                stack.last?.nodes.append(NavNode(title: label, href: resolved))
+            } else if match.range(at: 3).location != NSNotFound {
+                // 无链接的容器标签（卷/部）：保留为分组节点，chapterIndex 为 nil
+                let label = cleanInlineText(ns.substring(with: match.range(at: 3)))
+                guard !label.isEmpty else { continue }
+                stack.last?.nodes.append(NavNode(title: label, href: ""))
+            }
         }
-        return map
+        return convert(root.nodes)
+    }
+
+    /// 取 `<nav epub:type="toc">` 区域；没有 toc 标记时取第一个 `<nav>`；再没有则全文。
+    private static func extractTocNavRegion(_ html: String) -> String {
+        let navRegex = try? NSRegularExpression(pattern: "(?is)<nav\\b([^>]*)>(.*?)</nav\\s*>")
+        guard let navRegex else { return html }
+        let ns = html as NSString
+        let matches = navRegex.matches(in: html, options: [], range: NSRange(location: 0, length: ns.length))
+        guard !matches.isEmpty else { return html }
+        var firstBody: String?
+        for match in matches {
+            let attrs = ns.substring(with: match.range(at: 1)).lowercased()
+            let body = ns.substring(with: match.range(at: 2))
+            if firstBody == nil { firstBody = body }
+            if attrs.contains("toc") || attrs.contains("doc-toc") {
+                return body
+            }
+        }
+        return firstBody ?? html
+    }
+
+    /// 解析 EPUB2 NCX：XMLParser 流式构建嵌套 navPoint 树。
+    static func parseNCXTree(_ xml: String, ncxPath: String) -> [RawTOCEntry] {
+        guard let data = xml.data(using: .utf8) else { return [] }
+        let collector = NCXCollector(ncxPath: ncxPath)
+        let parser = XMLParser(data: data)
+        parser.delegate = collector
+        _ = parser.parse()
+        return collector.result()
+    }
+
+    private final class NavNode {
+        let title: String
+        let href: String
+        var children: [NavNode] = []
+        var pendingChildren: NavListBox?
+        init(title: String, href: String) {
+            self.title = title
+            self.href = href
+        }
+    }
+
+    private final class NavListBox {
+        var nodes: [NavNode] = []
+    }
+
+    private static func convert(_ nodes: [NavNode]) -> [RawTOCEntry] {
+        nodes.map { RawTOCEntry(title: $0.title, href: $0.href, children: convert($0.children)) }
+    }
+
+    private final class NCXCollector: NSObject, XMLParserDelegate {
+        private final class Node {
+            var title = ""
+            var href = ""
+            var children: [Node] = []
+        }
+        private let ncxPath: String
+        private var roots: [Node] = []
+        private var stack: [Node] = []
+        private var inLabel = false
+        private var textBuffer = ""
+
+        init(ncxPath: String) {
+            self.ncxPath = ncxPath
+        }
+
+        func result() -> [RawTOCEntry] {
+            func convert(_ node: Node) -> RawTOCEntry {
+                RawTOCEntry(
+                    title: node.title.trimmingCharacters(in: .whitespacesAndNewlines),
+                    href: node.href.isEmpty ? "" : EpubBookParser.resolvePath(node.href, relativeTo: ncxPath),
+                    children: node.children.map(convert)
+                )
+            }
+            return roots.map(convert).filter { !$0.title.isEmpty && !$0.href.isEmpty }
+        }
+
+        func parser(
+            _ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
+            qualifiedName qName: String?, attributes attributeDict: [String: String] = [:]
+        ) {
+            let local = elementName.split(separator: ":").last.map(String.init)?.lowercased() ?? elementName.lowercased()
+            switch local {
+            case "navpoint":
+                let node = Node()
+                if let parent = stack.last { parent.children.append(node) } else { roots.append(node) }
+                stack.append(node)
+            case "navlabel":
+                inLabel = true
+            case "text":
+                if inLabel { textBuffer = "" }
+            case "content":
+                if let src = attributeDict["src"], let current = stack.last, current.href.isEmpty {
+                    current.href = src
+                }
+            default:
+                break
+            }
+        }
+
+        func parser(_ parser: XMLParser, foundCharacters string: String) {
+            if inLabel { textBuffer += string }
+        }
+
+        func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
+            let local = elementName.split(separator: ":").last.map(String.init)?.lowercased() ?? elementName.lowercased()
+            switch local {
+            case "text":
+                if inLabel, let current = stack.last, current.title.isEmpty {
+                    current.title = EpubBookParser.cleanInlineText(textBuffer)
+                }
+            case "navlabel":
+                inLabel = false
+            case "navpoint":
+                if !stack.isEmpty { stack.removeLast() }
+            default:
+                break
+            }
+        }
+    }
+
+    private static func collectTitles(entries: [RawTOCEntry], into map: inout [String: String]) {
+        // 子条目先写入：同一路径同时被卷标题与章节标题引用时，以更深的章节标题为准
+        for entry in entries {
+            collectTitles(entries: entry.children, into: &map)
+            if !entry.href.isEmpty, map[entry.href] == nil {
+                map[entry.href] = entry.title
+            }
+        }
+    }
+
+    static func buildTOCTree(entries: [RawTOCEntry], pathToChapter: [String: Int]) -> [ParsedTOCNode] {
+        var result: [ParsedTOCNode] = []
+        for entry in entries {
+            let chapterIndex = pathToChapter[entry.href]
+            let children = buildTOCTree(entries: entry.children, pathToChapter: pathToChapter)
+            if chapterIndex == nil && children.isEmpty { continue }
+            result.append(ParsedTOCNode(title: entry.title, chapterIndex: chapterIndex, children: children))
+        }
+        return result
     }
 
     // MARK: - Content helpers

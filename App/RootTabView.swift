@@ -42,10 +42,20 @@ struct RootTabView: View {
             }
         }
         .fullScreenCover(item: $app.readerPresentation) { item in
-            ReaderView(
-                app: app, book: item.book,
-                startChapterIndex: item.startChapterIndex, startChapterPos: item.startChapterPos
-            )
+            Group {
+                if LocalBookImporter.isPDF(item.book) {
+                    // PDF：PDFKit 渲染/缩放/大纲/页码定位（与文本阅读器共用书架进度字段）
+                    PdfReaderView(
+                        app: app, book: item.book,
+                        startChapterIndex: item.startChapterIndex, startChapterPos: item.startChapterPos
+                    )
+                } else {
+                    ReaderView(
+                        app: app, book: item.book,
+                        startChapterIndex: item.startChapterIndex, startChapterPos: item.startChapterPos
+                    )
+                }
+            }
             // 每次呈现使用独立身份：避免关闭动画未结束时再次打开复用旧的 @State 阅读器模型。
             .id(item.id)
             .legadoTheme(theme)

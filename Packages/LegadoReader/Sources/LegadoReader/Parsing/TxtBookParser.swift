@@ -50,7 +50,40 @@ public enum TextEncodingDetector {
 }
 
 /// TXT 小说解析：编码识别、作者提取、按目录规则（`TxtTocRule`）或默认规则分章。
-public enum TxtBookParser {
+/// 同时实现 `LocalBookParsing` 协议（持有可关闭的来源句柄）。
+public final class TxtBookParser: LocalBookParsing {
+    public static let kind = "txt"
+    public static let fileExtensions = ["txt", "text"]
+
+    private let source: LocalBookSource
+    private let parseOptions: LocalBookParseOptions
+    private var closed = false
+
+    public var isClosed: Bool { closed }
+
+    public required init(source: LocalBookSource, options: LocalBookParseOptions = LocalBookParseOptions()) throws {
+        self.source = source
+        self.parseOptions = options
+    }
+
+    public func parse() throws -> ParsedBook {
+        guard !closed, !source.isClosed else { throw LocalBookParseError.closed }
+        let data = try source.readAll()
+        let rules = parseOptions.txtRules
+        let options = Options(fallbackChunkLength: parseOptions.fallbackChunkLength)
+        return try Self.parse(data: data, fileName: source.fileName, rules: rules, options: options)
+    }
+
+    public func close() {
+        guard !closed else { return }
+        closed = true
+        source.close()
+    }
+
+    deinit {
+        close()
+    }
+
     public struct Options: Sendable {
         /// 无目录规则命中时的章节切分长度（按行边界，UTF-16 字符数）。
         public var fallbackChunkLength: Int
@@ -77,13 +110,15 @@ public enum TxtBookParser {
         let title = extractInlineTitle(from: text) ?? defaultTitle
         let chapters = splitChapters(text: text, rules: rules, fallbackChunkLength: max(500, options.fallbackChunkLength))
         guard !chapters.isEmpty else { throw LocalBookParseError.noContent("TXT 未解析出章节") }
+        let parsedChapters = chapters.map { ParsedChapter(title: $0.title, content: $0.content, isHTML: false) }
         return ParsedBook(
             title: title,
             author: author,
-            chapters: chapters.map { ParsedChapter(title: $0.title, content: $0.content, isHTML: false) },
+            chapters: parsedChapters,
             coverData: nil,
             resources: [:],
-            kind: "txt"
+            kind: "txt",
+            toc: parsedChapters.enumerated().map { ParsedTOCNode(title: $1.title, chapterIndex: $0) }
         )
     }
 
