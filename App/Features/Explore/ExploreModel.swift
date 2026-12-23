@@ -20,7 +20,9 @@ final class ExploreModel {
     var isSearching = false
     var isRetrying = false
     var progress: SearchProgress?
-    var outcomes: [SourceSearchOutcome] = []
+    var outcomes: [SourceSearchOutcome] = [] {
+        didSet { outcomeRevision &+= 1 }
+    }
     var searchFilter: SearchFilter = .results
     /// 只显示书名或作者包含搜索词的条目（部分书源搜不到时会返回推荐/模糊列表）。
     var filtersUnmatchedResults = true
@@ -34,6 +36,14 @@ final class ExploreModel {
     @ObservationIgnored private var pendingOutcomes: [SourceSearchOutcome] = []
     @ObservationIgnored private var currentSearchMode: SearchMode = .replace
     @ObservationIgnored private var currentSourceOrder: [String: Int] = [:]
+
+    @ObservationIgnored private var outcomeRevision = 0
+    @ObservationIgnored private var resultCache: ResultCache?
+    private struct ResultCache {
+        let key: String
+        let all: [SearchBook]
+        let filtered: [SearchBook]
+    }
 
     // MARK: - 发现状态
 
@@ -53,18 +63,31 @@ final class ExploreModel {
 
     // MARK: - 派生数据
 
-    var allResultBooks: [SearchBook] { outcomes.flatMap(\.books) }
-    var resultBooks: [SearchBook] {
-        let books = allResultBooks
-        guard filtersUnmatchedResults, !submittedQuery.isEmpty else { return books }
-        let query = Self.normalizedSearchText(submittedQuery)
-        guard !query.isEmpty else { return books }
-        return books.filter { book in
-            Self.normalizedSearchText(book.name).contains(query)
-                || Self.normalizedSearchText(book.author).contains(query)
+    var allResultBooks: [SearchBook] { cachedResults.all }
+    var resultBooks: [SearchBook] { cachedResults.filtered }
+    var unmatchedResultCount: Int { cachedResults.all.count - cachedResults.filtered.count }
+
+    /// 结果列表每次界面刷新都会被重新读取（进度更新也会触发 body 重算），
+    /// 所以过滤/合并结果必须缓存，不能每次刷新都遍历上万个 SearchBook。
+    private var cachedResults: ResultCache {
+        _ = outcomes // 注册 Observation 依赖，结果变化时界面才会重读
+        let key = "\(outcomeRevision)#\(filtersUnmatchedResults)#\(submittedQuery)"
+        if let cache = resultCache, cache.key == key { return cache }
+        let books = outcomes.flatMap(\.books)
+        let filtered: [SearchBook]
+        if filtersUnmatchedResults, !submittedQuery.isEmpty {
+            let query = Self.normalizedSearchText(submittedQuery)
+            filtered = query.isEmpty ? books : books.filter { book in
+                Self.normalizedSearchText(book.name).contains(query)
+                    || Self.normalizedSearchText(book.author).contains(query)
+            }
+        } else {
+            filtered = books
         }
+        let cache = ResultCache(key: key, all: books, filtered: filtered)
+        resultCache = cache
+        return cache
     }
-    var unmatchedResultCount: Int { allResultBooks.count - resultBooks.count }
     var successCount: Int { outcomes.filter(\.isSuccess).count }
     var failedOutcomes: [SourceSearchOutcome] { outcomes.filter { !$0.isSuccess } }
 
