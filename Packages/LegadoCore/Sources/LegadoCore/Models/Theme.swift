@@ -85,6 +85,13 @@ public struct AppSettings: Codable, Sendable, Hashable {
     public var ttsCacheEnabled: Bool
     /// 手动翻页时是否从当前可见页重新开始朗读（默认关：脱离跟随）。
     public var ttsFollowManualPage: Bool
+    // 生态增强设置（Phase 9）
+    /// 底栏图集皮肤 id（`BottomBarSkinCatalog.defaultID` 为默认）。
+    public var bottomBarSkin: String
+    /// 应用图标：空串=主图标（「讀」字），否则为 alternate icon 名称（见 `AppIconCatalog`）。
+    public var appIconName: String
+    /// 规则编辑辅助键盘开关（开启时在书源/JS 编辑页显示辅助按键条）。
+    public var keyboardAssistEnabled: Bool
 
     public init(
         appearanceMode: AppearanceMode = .system,
@@ -103,7 +110,10 @@ public struct AppSettings: Codable, Sendable, Hashable {
         ttsSpeechRate: Int = 5,
         ttsUseStream: Bool = false,
         ttsCacheEnabled: Bool = true,
-        ttsFollowManualPage: Bool = false
+        ttsFollowManualPage: Bool = false,
+        bottomBarSkin: String = BottomBarSkinCatalog.defaultID,
+        appIconName: String = "",
+        keyboardAssistEnabled: Bool = true
     ) {
         self.appearanceMode = appearanceMode
         self.selectedThemeName = selectedThemeName
@@ -122,6 +132,9 @@ public struct AppSettings: Codable, Sendable, Hashable {
         self.ttsUseStream = ttsUseStream
         self.ttsCacheEnabled = ttsCacheEnabled
         self.ttsFollowManualPage = ttsFollowManualPage
+        self.bottomBarSkin = bottomBarSkin
+        self.appIconName = appIconName
+        self.keyboardAssistEnabled = keyboardAssistEnabled
     }
 
     public init(from decoder: Decoder) throws {
@@ -144,6 +157,9 @@ public struct AppSettings: Codable, Sendable, Hashable {
         ttsUseStream = try c.decodeIfPresent(Bool.self, forKey: .ttsUseStream) ?? d.ttsUseStream
         ttsCacheEnabled = try c.decodeIfPresent(Bool.self, forKey: .ttsCacheEnabled) ?? d.ttsCacheEnabled
         ttsFollowManualPage = try c.decodeIfPresent(Bool.self, forKey: .ttsFollowManualPage) ?? d.ttsFollowManualPage
+        bottomBarSkin = try c.decodeIfPresent(String.self, forKey: .bottomBarSkin) ?? d.bottomBarSkin
+        appIconName = try c.decodeIfPresent(String.self, forKey: .appIconName) ?? d.appIconName
+        keyboardAssistEnabled = try c.decodeIfPresent(Bool.self, forKey: .keyboardAssistEnabled) ?? d.keyboardAssistEnabled
     }
 }
 

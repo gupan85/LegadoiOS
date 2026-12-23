@@ -85,6 +85,12 @@ public struct ReadConfig: Codable, Sendable, Hashable {
     public var textBottomJustify: Bool
     public var punctuationCompress: String
     public var hangingPunctuation: Bool
+    /// 段评图标缩放百分比（50–200，默认 100；Phase 9）。
+    public var reviewIconScale: Int
+    /// 段评图标 SVG 模板（空串=内置气泡图标；`{{count}}` 为评论数占位符）。
+    public var reviewIconSvg: String
+    /// 段评图标颜色（空串/`#RRGGBB`；空=跟随主题）。
+    public var reviewIconColor: String
 
     public init(
         name: String = "默认",
@@ -162,7 +168,10 @@ public struct ReadConfig: Codable, Sendable, Hashable {
         textFullJustify: Bool = true,
         textBottomJustify: Bool = true,
         punctuationCompress: String = "none",
-        hangingPunctuation: Bool = false
+        hangingPunctuation: Bool = false,
+        reviewIconScale: Int = 100,
+        reviewIconSvg: String = "",
+        reviewIconColor: String = ""
     ) {
         self.name = name
         self.bgStr = bgStr
@@ -240,6 +249,9 @@ public struct ReadConfig: Codable, Sendable, Hashable {
         self.textBottomJustify = textBottomJustify
         self.punctuationCompress = punctuationCompress
         self.hangingPunctuation = hangingPunctuation
+        self.reviewIconScale = reviewIconScale
+        self.reviewIconSvg = reviewIconSvg
+        self.reviewIconColor = reviewIconColor
     }
 
     public init(from decoder: Decoder) throws {
@@ -321,6 +333,9 @@ public struct ReadConfig: Codable, Sendable, Hashable {
         textBottomJustify = try c.decodeIfPresent(Bool.self, forKey: .textBottomJustify) ?? d.textBottomJustify
         punctuationCompress = try c.decodeIfPresent(String.self, forKey: .punctuationCompress) ?? d.punctuationCompress
         hangingPunctuation = try c.decodeIfPresent(Bool.self, forKey: .hangingPunctuation) ?? d.hangingPunctuation
+        reviewIconScale = try c.decodeIfPresent(Int.self, forKey: .reviewIconScale) ?? d.reviewIconScale
+        reviewIconSvg = try c.decodeIfPresent(String.self, forKey: .reviewIconSvg) ?? d.reviewIconSvg
+        reviewIconColor = try c.decodeIfPresent(String.self, forKey: .reviewIconColor) ?? d.reviewIconColor
     }
 
     public func with(_ mutate: (inout ReadConfig) -> Void) -> ReadConfig {
