@@ -49,6 +49,10 @@ struct ReaderView: View {
                         .transition(.opacity)
                 }
                 statusProbe
+                if model.state == .ready {
+                    // iPad 硬件键盘快捷键（左右翻页 / 上下章 / 空格菜单 / 书签 / 字号 / 目录 / 搜索）。
+                    ReaderKeyboardShortcuts(model: model)
+                }
                 if model.menuVisible, model.state == .ready {
                     ReaderChrome(model: model, colors: colors, safeInsets: safeInsets, onClose: closeReader)
                         .transition(.opacity)
@@ -174,7 +178,7 @@ struct ReaderView: View {
             case .search:
                 ReaderSearchSheet(model: model, colors: sheetColors)
             case .reviews:
-                ReaderReviewPlaceholderSheet(colors: sheetColors)
+                ReaderReviewSheet(model: model, review: model.review, colors: sheetColors)
             case .readAloud:
                 ReaderReadAloudSheet(model: model, colors: sheetColors)
             }
@@ -232,6 +236,19 @@ struct ReaderView: View {
                     locked: model.isCurlLocked
                 )
                 .accessibilityIdentifier("reader.pages")
+                if !model.reviewAnchors.isEmpty && !model.isParagraphMode {
+                    // 段评图标层：仅叠加在右侧留白区，不参与分页、不改动正文排版。
+                    ReaderReviewOverlay(
+                        anchors: model.reviewAnchors,
+                        scale: model.config.reviewIconScale,
+                        colorHex: model.config.reviewIconColor,
+                        svgTemplate: model.config.reviewIconSvg,
+                        fallbackColor: colors.accent
+                    ) { anchor in
+                        model.openReview(anchor: anchor)
+                    }
+                    .accessibilityIdentifier("reader.reviews.overlay")
+                }
                 if model.fontDownload != nil || (model.isPaginating && !model.menuVisible) {
                     VStack {
                         if let download = model.fontDownload {
@@ -433,7 +450,7 @@ private struct ReaderChrome: View {
                 }
                 .accessibilityIdentifier("reader.readAloud")
                 Button {
-                    model.openSheet(.reviews)
+                    model.openReviewOverview()
                 } label: {
                     Label("段评", systemImage: "text.bubble")
                 }

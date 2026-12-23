@@ -14,6 +14,9 @@ struct RootTabView: View {
     var body: some View {
         @Bindable var app = app
         let theme = app.theme(systemIsDark: colorScheme == .dark)
+        let skin = app.bottomBarSkin
+        let usesCustomSkin = skin.id != BottomBarSkinCatalog.defaultID
+        let barTint = usesCustomSkin ? (Color(hex: skin.accentColor) ?? theme.accent) : theme.accent
 
         TabView(selection: $selection) {
             Tab(AppTab.bookshelf.title, systemImage: AppTab.bookshelf.systemImage, value: AppTab.bookshelf) {
@@ -33,9 +36,16 @@ struct RootTabView: View {
                 ProfileView()
             }
         }
-        .tint(theme.accent)
+        .tint(barTint)
         .legadoTheme(theme)
         .tabBarMinimizeBehavior(.onScrollDown)
+        .background(
+            BottomBarSkinAppearance(skin: skin)
+                .frame(width: 1, height: 1)
+                .opacity(0.01)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        )
         .tabViewBottomAccessory {
             ReadingAccessoryView { book in
                 app.openReader(book)
@@ -120,6 +130,18 @@ private struct ReadingAccessoryView: View {
         return app.books.min { $0.order < $1.order }
     }
 
+    /// 底栏图集皮肤：默认皮肤保持原有图标与主题强调色；自定义皮肤使用皮肤符号与强调色。
+    private var accessorySymbol: String {
+        let skin = app.bottomBarSkin
+        return skin.id == BottomBarSkinCatalog.defaultID ? "book.pages" : skin.symbolName
+    }
+
+    private var accessoryAccent: Color {
+        let skin = app.bottomBarSkin
+        if skin.id == BottomBarSkinCatalog.defaultID { return theme.accent }
+        return Color(hex: skin.accentColor) ?? theme.accent
+    }
+
     private var subtitle: String {
         guard let book = currentBook else { return "从「发现」搜索或导入书源开始" }
         if let reading = book.durChapterTitle, !reading.isEmpty { return "读到：\(reading)" }
@@ -132,9 +154,9 @@ private struct ReadingAccessoryView: View {
             if let book = currentBook { onOpen(book) }
         } label: {
             HStack(spacing: 10) {
-                Image(systemName: "book.pages")
+                Image(systemName: accessorySymbol)
                     .font(.body.weight(.medium))
-                    .foregroundStyle(theme.accent)
+                    .foregroundStyle(accessoryAccent)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(currentBook?.name ?? "还没有在读的书")
                         .font(.footnote.weight(.semibold))

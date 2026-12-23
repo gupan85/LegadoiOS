@@ -3,14 +3,53 @@ import LegadoCore
 import LegadoReader
 import LegadoUI
 
-/// 全局自动高亮规则管理：启用/停用、左滑编辑/删除、新增规则。
+/// 全局自动高亮规则管理：启用/停用、左滑编辑/删除、新增规则；按分组筛选与分组展示（Phase 9）。
 struct HighlightRulesView: View {
     @Environment(AppEnvironment.self) private var app
     @Environment(\.legadoTheme) private var theme
     @State private var editingRule: HighlightRule?
     @State private var errorMessage: String?
+    /// 分组筛选：nil = 全部；空串 = 未分组；其余为分组名。
+    @State private var groupFilter: String?
 
     private var rules: [HighlightRule] { app.globalHighlightRules }
+
+    /// 规则中出现的分组（按规则顺序去重）。
+    private var groups: [String] {
+        var seen = Set<String>()
+        var result: [String] = []
+        for rule in rules {
+            let group = (rule.group ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !group.isEmpty, seen.insert(group).inserted else { continue }
+            result.append(group)
+        }
+        return result
+    }
+
+    private var ungroupedRules: [HighlightRule] {
+        rules.filter { ($0.group ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
+
+    private var filteredRules: [HighlightRule] {
+        guard let groupFilter else { return rules }
+        return rules.filter { ($0.group ?? "").trimmingCharacters(in: .whitespacesAndNewlines) == groupFilter }
+    }
+
+    /// 分组展示时的段落：有分组时每组一段 + 未分组段；无分组时单段。
+    private var ruleSections: [(title: String?, rules: [HighlightRule])] {
+        if let groupFilter {
+            let title = groupFilter.isEmpty ? "未分组" : groupFilter
+            return [(title, filteredRules)]
+        }
+        if groups.isEmpty { return [(nil, rules)] }
+        var sections: [(title: String?, rules: [HighlightRule])] = groups.map { group in
+            (group, rules.filter { ($0.group ?? "").trimmingCharacters(in: .whitespacesAndNewlines) == group })
+        }
+        if !ungroupedRules.isEmpty {
+            sections.append(("未分组", ungroupedRules))
+        }
+        return sections
+    }
 
     var body: some View {
         List {
@@ -23,12 +62,40 @@ struct HighlightRulesView: View {
                 .listRowBackground(Color.clear)
                 .accessibilityIdentifier("highlightRules.empty")
             } else {
-                Section {
-                    ForEach(rules) { rule in
-                        ruleRow(rule)
+                groupChips
+                    .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                if filteredRules.isEmpty {
+                    ContentUnavailableView {
+                        Label("该分组没有规则", systemImage: "highlighter")
+                    } description: {
+                        Text("切换到「全部」查看其它分组，或在规则编辑中修改分组。")
                     }
-                } footer: {
-                    Text("规则按排序值升序执行（同序按 id），后执行的样式覆盖先执行的非零属性。作用域留空表示对所有书籍生效，填写书名或作者片段表示仅匹配的书籍。超时默认 3000ms，超时自动禁用并提示。")
+                    .listRowBackground(Color.clear)
+                    .accessibilityIdentifier("highlightRules.groupEmpty")
+                } else {
+                    ForEach(Array(ruleSections.enumerated()), id: \.offset) { _, section in
+                        Section {
+                            ForEach(section.rules) { rule in
+                                ruleRow(rule)
+                            }
+                        } header: {
+                            if let title = section.title {
+                                HStack(spacing: 6) {
+                                    Text(title)
+                                    Text("\(section.rules.count)")
+                                        .font(.caption2.monospacedDigit())
+                                        .foregroundStyle(theme.textSecondary)
+                                }
+                                .accessibilityIdentifier("highlightRules.section.\(title)")
+                            }
+                        } footer: {
+                            if section.title == nil {
+                                Text("规则按排序值升序执行（同序按 id），后执行的样式覆盖先执行的非零属性。作用域留空表示对所有书籍生效，填写书名或作者片段表示仅匹配的书籍。超时默认 3000ms，超时自动禁用并提示。")
+                            }
+                        }
+                    }
                 }
             }
             if let errorMessage {
@@ -47,7 +114,7 @@ struct HighlightRulesView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
-                    editingRule = HighlightRule(id: 0, name: "", pattern: "", isRegex: false)
+                    editingRule = HighlightRule(id: 0, name: "", pattern: "", isRegex: false, group: groupFilter?.isEmpty == false ? groupFilter : nil)
                 } label: {
                     Label("新增规则", systemImage: "plus")
                 }
@@ -61,6 +128,43 @@ struct HighlightRulesView: View {
         .task {
             await app.refreshHighlightRules()
         }
+    }
+
+    // MARK: - 分组筛选
+
+    private var groupChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                chip(title: "全部", selected: groupFilter == nil, id: "highlightRules.groupChip.all") {
+                    groupFilter = nil
+                }
+                ForEach(groups, id: \.self) { group in
+                    chip(title: group, selected: groupFilter == group, id: "highlightRules.groupChip.\(group)") {
+                        groupFilter = (groupFilter == group) ? nil : group
+                    }
+                }
+                if !ungroupedRules.isEmpty && !groups.isEmpty {
+                    chip(title: "未分组", selected: groupFilter == "", id: "highlightRules.groupChip.ungrouped") {
+                        groupFilter = (groupFilter == "") ? nil : ""
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+    }
+
+    private func chip(title: String, selected: Bool, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.footnote.weight(selected ? .semibold : .regular))
+                .foregroundStyle(selected ? Color.white : theme.textPrimary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(selected ? theme.accent : theme.surfaceElevated, in: .capsule)
+                .overlay(Capsule().strokeBorder(theme.separator, lineWidth: selected ? 0 : 0.5))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(id)
     }
 
     private func ruleRow(_ rule: HighlightRule) -> some View {

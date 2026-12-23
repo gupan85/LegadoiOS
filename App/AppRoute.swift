@@ -21,6 +21,11 @@ enum AppRoute: Hashable {
     case ruleSubs
     case dictRules
     case txtTocRules
+    case themeArchive
+    case appIcon
+    case bottomBarSkin
+    case keyboardAssist
+    case welcome
 }
 
 /// 统一的路由视图构造器，各 Tab 的 NavigationStack 共用。
@@ -63,6 +68,16 @@ struct AppRouteView: View {
             DictRulesView()
         case .txtTocRules:
             TxtTocRulesView()
+        case .themeArchive:
+            ThemeArchiveView()
+        case .appIcon:
+            AppIconView()
+        case .bottomBarSkin:
+            BottomBarSkinView()
+        case .keyboardAssist:
+            KeyboardAssistView()
+        case .welcome:
+            WelcomeView()
         }
     }
 }

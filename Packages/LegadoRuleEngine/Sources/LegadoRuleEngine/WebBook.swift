@@ -42,6 +42,11 @@ public struct WebBook: Sendable {
         filter: (@Sendable (_ name: String, _ author: String, _ kind: String?) -> Bool)? = nil,
         shouldBreak: (@Sendable (_ count: Int) -> Bool)? = nil
     ) async throws -> [SearchBook] {
+        if source.isJsSource {
+            return try await JsSourceBook(context: context).search(
+                source: source, key: key, page: page, filter: filter, shouldBreak: shouldBreak
+            )
+        }
         guard let searchUrl = source.searchUrl?.trimmingCharacters(in: .whitespacesAndNewlines), !searchUrl.isEmpty else {
             throw LegadoError.rule("搜索 URL 为空：\(source.bookSourceName)")
         }
@@ -58,6 +63,9 @@ public struct WebBook: Sendable {
         page: Int = 1,
         filter: (@Sendable (_ name: String, _ author: String, _ kind: String?) -> Bool)? = nil
     ) async throws -> [SearchBook] {
+        if source.isJsSource {
+            return try await JsSourceBook(context: context).explore(source: source, url: url, page: page, filter: filter)
+        }
         let fetched = try await fetch(ruleUrl: url, baseUrl: source.bookSourceUrl, source: source, page: page)
         return try analyzeBookList(
             source: source, body: fetched.body, baseUrl: fetched.url, ruleUrl: fetched.url,
@@ -118,6 +126,9 @@ public struct WebBook: Sendable {
 
     public func bookInfo(source: BookSource, book: Book, canReName: Bool = true, html: String? = nil) async throws -> Book {
         var book = book
+        if source.isJsSource, html == nil {
+            return try await JsSourceBook(context: context).bookInfo(source: source, book: book, canReName: canReName)
+        }
         if book.origin.isEmpty || book.origin == Book.localOrigin { book.origin = source.bookSourceUrl }
         if book.originName.isEmpty { book.originName = source.bookSourceName }
         book.type = source.bookSourceType.rawValue
@@ -181,6 +192,9 @@ public struct WebBook: Sendable {
     // MARK: - Chapter list
 
     public func chapterList(source: BookSource, book: Book, fromBookInfo: Bool = false, html: String? = nil) async throws -> [BookChapter] {
+        if source.isJsSource, html == nil {
+            return try await JsSourceBook(context: context).chapterList(source: source, book: book)
+        }
         let tocRule = source.ruleToc ?? TocRule()
         var reverse = false
         var listRule = tocRule.chapterList ?? ""
@@ -331,6 +345,11 @@ public struct WebBook: Sendable {
     public func content(
         source: BookSource, book: Book, chapter: BookChapter, nextChapterUrl: String? = nil, html: String? = nil
     ) async throws -> ChapterContent {
+        if source.isJsSource, html == nil {
+            return try await JsSourceBook(context: context).content(
+                source: source, book: book, chapter: chapter, nextChapterUrl: nextChapterUrl
+            )
+        }
         let contentRule = source.ruleContent ?? ContentRule()
         if (contentRule.content ?? "").isEmpty {
             return ChapterContent(text: chapter.url, title: chapter.title)
@@ -450,12 +469,51 @@ public struct WebBook: Sendable {
         return (content, nextUrls, subContent)
     }
 
+    // MARK: - Batch content / Review（Phase 9）
+
+    /// 批量正文：JS 单文件源调用 `getContentBatch`（`java.cacheContent` 回存）；返回批量上下文。
+    /// 非 JS 源或未声明 `getContentBatch` 时返回 nil，由调用方退回单章流程。
+    public func contentBatch(source: BookSource, book: Book, chapters: [BookChapter]) async throws -> BatchContentContext? {
+        guard source.isJsSource else { return nil }
+        return try await JsSourceBook(context: context).contentBatch(source: source, book: book, chapters: chapters)
+    }
+
+    public func reviewEngine() -> ReviewEngine {
+        ReviewEngine(webBook: self)
+    }
+
+    /// 段评统计（声明式规则或 JS 源 `getReviewSummary`）。
+    public func reviewSummary(source: BookSource, book: Book, chapter: BookChapter) async throws -> ReviewRuleParser.SummaryResult? {
+        try await reviewEngine().summary(source: source, book: book, chapter: chapter)
+    }
+
+    /// 段评详情（声明式规则或 JS 源 `getReviewDetail`）。
+    public func reviewDetail(
+        source: BookSource, book: Book, chapter: BookChapter, paraIndex: Int, paraData: String, page: Int = 1
+    ) async throws -> ReviewRuleParser.DetailPage? {
+        try await reviewEngine().detail(
+            source: source, book: book, chapter: chapter, paraIndex: paraIndex, paraData: paraData, page: page
+        )
+    }
+
+    /// 段评回复（声明式 `reviewQuoteUrl` 或 JS 源 `getReviewReplies`）。
+    public func reviewReplies(
+        source: BookSource, book: Book, chapter: BookChapter,
+        paraIndex: Int, paraData: String, reviewId: String, page: Int = 1
+    ) async throws -> [ReviewRuleParser.DetailItem]? {
+        try await reviewEngine().replies(
+            source: source, book: book, chapter: chapter, paraIndex: paraIndex,
+            paraData: paraData, reviewId: reviewId, page: page
+        )
+    }
+
     // MARK: - Fetch
 
     /// 解析 URL 规则并发起请求（支持 @js:/{{}}/页码/选项/重试/限流/字符集）。
     public func fetch(
         ruleUrl: String, baseUrl: String?, source: BookSource, book: Book? = nil, chapter: BookChapter? = nil,
-        page: Int? = nil, key: String? = nil, nextChapterUrl: String? = nil
+        page: Int? = nil, key: String? = nil, nextChapterUrl: String? = nil,
+        locals: [String: String] = [:]
     ) async throws -> FetchedPage {
         let runtime = context.runtime(for: source)
         let rule = AnalyzeRule(
@@ -466,6 +524,7 @@ public struct WebBook: Sendable {
         rule.nextChapterUrl = nextChapterUrl
         rule.webJsExecutor = context.webJsExecutor
         if let key { rule.setLocal("key", key) }
+        for (name, value) in locals { rule.setLocal(name, value) }
         let jsEval: (String) -> String = { code in AnalyzeRule.stringify(rule.evalJS(code)) }
         let built = try AnalyzeUrl.build(raw: ruleUrl, baseUrl: baseUrl ?? source.bookSourceUrl, source: source, page: page, jsEval: jsEval)
 

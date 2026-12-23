@@ -674,6 +674,7 @@ final class ReaderViewModel {
             isPaginating = false
             state = .ready
             replaceSummary = replaceSummaries[index] ?? ContentProcessor.ReplaceSummary()
+            bindReview()
             persistProgress()
             prefetchNeighbors(around: index, layoutPlan: layoutPlan)
         } catch {
@@ -728,6 +729,7 @@ final class ReaderViewModel {
             isPaginating = false
             state = .ready
             if initial { PerfProbe.shared.markModelReady() }
+            bindReview()
             persistProgress()
             prefetchNeighbors(around: index, layoutPlan: layoutPlan)
         } catch {
@@ -1690,6 +1692,62 @@ final class ReaderViewModel {
         stopAutoPage()
         volumeKeyObserver?.stop()
         volumeKeyObserver = nil
+        review.cancelAll()
+    }
+
+    // MARK: - 段评（Phase 9）
+
+    /// 段评状态机：章节统计 / 段落详情 / 回复 / 点赞点踩 / 发评 / 删除。
+    @ObservationIgnored let review = ReaderReviewModel()
+
+    /// 当前书源（本地书无书源）。
+    var bookSource: BookSource? {
+        guard !book.isLocal else { return nil }
+        return app.source(for: book.origin)
+    }
+
+    /// 当前书源是否配置了段评统计（声明式规则或 JS 单文件源）。
+    var reviewConfigured: Bool { review.isConfigured }
+
+    /// 交给当前翻页单元展示的页（单页 1 张 / 双页 2 张，按列顺序）。
+    var currentDisplayPages: [TextPage] {
+        let display = displayPages
+        let stride = max(1, unitStride)
+        let start = currentUnit * stride
+        guard start >= 0, start < display.count else { return [] }
+        return Array(display[start..<min(display.count, start + stride)])
+    }
+
+    /// 当前页可见段落上的段评图标锚点；图标绘制在右侧留白区，**不参与分页、不挤压正文**。
+    var reviewAnchors: [ReviewIconAnchor] {
+        guard state == .ready, !isParagraphMode, !menuVisible, !isPaginating,
+              activeSheet == nil, review.hasSummary else { return [] }
+        let pages = currentDisplayPages
+        guard !pages.isEmpty else { return [] }
+        return ReaderReviewLayout.anchors(
+            pages: pages, plan: plan, summary: review.summary,
+            iconSide: ReaderReviewLayout.iconSide(scale: config.reviewIconScale)
+        )
+    }
+
+    /// 章节切换（或重排完成）后绑定当前段评章节；未配置段评的书源保持 idle 且不发请求。
+    private func bindReview() {
+        guard chapters.indices.contains(chapterIndex) else { return }
+        review.configure(webBook: app.webBook)
+        review.bind(source: bookSource, book: book, chapter: chapters[chapterIndex])
+    }
+
+    /// 点击段评图标：打开该段详情并弹出段评面板。
+    func openReview(anchor: ReviewIconAnchor) {
+        review.openDetail(paraIndex: anchor.paraIndex, paraData: anchor.paraData, count: anchor.count)
+        menuVisible = false
+        activeSheet = .reviews
+    }
+
+    /// 菜单入口：打开本章段评概览。
+    func openReviewOverview() {
+        review.closeDetail()
+        openSheet(.reviews)
     }
 
     // MARK: - 段落模式

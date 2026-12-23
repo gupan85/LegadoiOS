@@ -570,6 +570,9 @@ struct BookshelfView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
+                WelcomeBanner {
+                    path.append(AppRoute.welcome)
+                }
                 ContentUnavailableView {
                     Label("书架还是空的", systemImage: "books.vertical")
                 } description: {

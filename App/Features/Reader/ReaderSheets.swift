@@ -1551,52 +1551,6 @@ struct ReaderSearchSheet: View {
 }
 
 
-// MARK: - 段评入口占位
-
-/// 段评占位页：规则已就绪，真实评论 UI 留 Phase 9。
-struct ReaderReviewPlaceholderSheet: View {
-    let colors: ReaderColors
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 14) {
-                Image(systemName: "text.bubble")
-                    .font(.largeTitle)
-                    .foregroundStyle(colors.accent)
-                Text("段评")
-                    .font(.headline)
-                    .foregroundStyle(colors.text)
-                Text("段评规则已就绪；评论统计、详情、回复与发评界面将在 Phase 9 提供。")
-                    .font(.footnote)
-                    .foregroundStyle(colors.tip)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 28)
-                Button("知道了") { dismiss() }
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(colors.accent)
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 8)
-                    .background(colors.accent.opacity(0.12), in: Capsule())
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("reader.reviews.ok")
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(colors.background.ignoresSafeArea())
-            .navigationTitle("段评")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
-                        .accessibilityIdentifier("reader.reviews.done")
-                }
-            }
-        }
-        .presentationDetents([.medium])
-        .presentationDragIndicator(.visible)
-    }
-}
-
 // MARK: - 朗读控制面板（听书 / TTS）
 
 /// 朗读控制面板：播放/暂停、上下句、上下段、语速、定时（分钟/章节/剩余章节）、引擎切换与缓存选项。

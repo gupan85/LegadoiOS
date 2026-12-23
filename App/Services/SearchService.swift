@@ -26,12 +26,11 @@ struct SearchProgress: Sendable, Equatable {
 /// 多书源并发搜索：限制并发度、单源超时、失败隔离、支持取消。
 enum SearchService {
 
-    /// 可参与搜索的书源：启用且配置了 searchUrl（JS 单文件源暂不支持）。
+    /// 可参与搜索的书源：启用且（配置了 searchUrl，或为 JS 单文件书源——Phase 9 起走 `JsSourceBook.search`）。
     static func searchableSources(from sources: [BookSource]) -> [BookSource] {
         sources.filter { source in
             source.enabled
-                && !source.isJsSource
-                && !(source.searchUrl ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                && (source.isJsSource || !(source.searchUrl ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
     }
 

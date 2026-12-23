@@ -51,9 +51,9 @@ final class ExploreModel {
     var successCount: Int { outcomes.filter(\.isSuccess).count }
     var failedOutcomes: [SourceSearchOutcome] { outcomes.filter { !$0.isSuccess } }
 
-    /// 可用于发现的书源：启用、允许发现、非 JS 单文件源且配置了 exploreUrl。
+    /// 可用于发现的书源：启用、允许发现且配置了 exploreUrl（Phase 9 起包含 JS 单文件源，走 `JsSourceBook.explore`）。
     static func exploreSources(from sources: [BookSource]) -> [BookSource] {
-        sources.filter { $0.enabled && $0.enabledExplore && !$0.isJsSource && $0.hasExplore }
+        sources.filter { $0.enabled && $0.enabledExplore && $0.hasExplore }
     }
 
     // MARK: - 搜索历史

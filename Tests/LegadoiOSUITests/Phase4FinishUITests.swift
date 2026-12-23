@@ -97,17 +97,21 @@ final class Phase4FinishUITests: XCTestCase {
         memoAlert.buttons["取消"].firstMatch.tap()
         XCTAssertTrue(memoAlert.waitForNonExistence(timeout: 5), "备忘弹窗未关闭")
 
-        // 段评占位
+        // 段评面板（Phase 9 起为真实段评面板：本地测试书无书源 → 显示未配置提示）
         openMenu(in: app)
         more.tap()
         let reviewButton = anyElement(in: app, id: "reader.reviews")
         XCTAssertTrue(reviewButton.waitForExistence(timeout: 5), "缺少段评入口")
         reviewButton.tap()
-        XCTAssertTrue(app.navigationBars["段评"].waitForExistence(timeout: 6), "段评占位页未出现")
-        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Phase 9")).firstMatch.exists, "段评占位说明缺失")
-        attachScreenshot(named: "71-reader-reviews-placeholder")
-        anyElement(in: app, id: "reader.reviews.ok").tap()
-        XCTAssertTrue(app.navigationBars["段评"].waitForNonExistence(timeout: 5), "段评占位页未关闭")
+        XCTAssertTrue(app.navigationBars["段评"].waitForExistence(timeout: 6), "段评面板未出现")
+        XCTAssertTrue(
+            anyElement(in: app, id: "review.empty.unconfigured").waitForExistence(timeout: 5)
+                || app.staticTexts["本章还没有段评"].waitForExistence(timeout: 2),
+            "段评面板空态说明缺失"
+        )
+        attachScreenshot(named: "71-reader-reviews-panel")
+        anyElement(in: app, id: "reader.reviews.done").tap()
+        XCTAssertTrue(app.navigationBars["段评"].waitForNonExistence(timeout: 5), "段评面板未关闭")
     }
 
     @MainActor

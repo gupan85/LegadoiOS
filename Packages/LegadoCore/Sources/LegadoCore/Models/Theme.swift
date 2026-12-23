@@ -118,6 +118,13 @@ public struct AppSettings: Codable, Sendable, Hashable {
     public var rssMaxCacheBytes: Int
     /// 文章保留天数（默认 30 天）。
     public var rssCacheRetentionDays: Int
+    // 生态增强设置（Phase 9）
+    /// 底栏图集皮肤 id（`BottomBarSkinCatalog.defaultID` 为默认）。
+    public var bottomBarSkin: String
+    /// 应用图标：空串=主图标（「讀」字），否则为 alternate icon 名称（见 `AppIconCatalog`）。
+    public var appIconName: String
+    /// 规则编辑辅助键盘开关（开启时在书源/JS 编辑页显示辅助按键条）。
+    public var keyboardAssistEnabled: Bool
 
     public init(
         appearanceMode: AppearanceMode = .system,
@@ -158,7 +165,10 @@ public struct AppSettings: Codable, Sendable, Hashable {
         rssMaxArticlesPerSource: Int = 200,
         rssMaxArticlesTotal: Int = 2000,
         rssMaxCacheBytes: Int = 50 * 1024 * 1024,
-        rssCacheRetentionDays: Int = 30
+        rssCacheRetentionDays: Int = 30,
+        bottomBarSkin: String = BottomBarSkinCatalog.defaultID,
+        appIconName: String = "",
+        keyboardAssistEnabled: Bool = true
     ) {
         self.appearanceMode = appearanceMode
         self.selectedThemeName = selectedThemeName
@@ -199,6 +209,9 @@ public struct AppSettings: Codable, Sendable, Hashable {
         self.rssMaxArticlesTotal = rssMaxArticlesTotal
         self.rssMaxCacheBytes = rssMaxCacheBytes
         self.rssCacheRetentionDays = rssCacheRetentionDays
+        self.bottomBarSkin = bottomBarSkin
+        self.appIconName = appIconName
+        self.keyboardAssistEnabled = keyboardAssistEnabled
     }
 
     public init(from decoder: Decoder) throws {
@@ -243,6 +256,9 @@ public struct AppSettings: Codable, Sendable, Hashable {
         rssMaxArticlesTotal = try c.decodeIfPresent(Int.self, forKey: .rssMaxArticlesTotal) ?? d.rssMaxArticlesTotal
         rssMaxCacheBytes = try c.decodeIfPresent(Int.self, forKey: .rssMaxCacheBytes) ?? d.rssMaxCacheBytes
         rssCacheRetentionDays = try c.decodeIfPresent(Int.self, forKey: .rssCacheRetentionDays) ?? d.rssCacheRetentionDays
+        bottomBarSkin = try c.decodeIfPresent(String.self, forKey: .bottomBarSkin) ?? d.bottomBarSkin
+        appIconName = try c.decodeIfPresent(String.self, forKey: .appIconName) ?? d.appIconName
+        keyboardAssistEnabled = try c.decodeIfPresent(Bool.self, forKey: .keyboardAssistEnabled) ?? d.keyboardAssistEnabled
     }
 }
 

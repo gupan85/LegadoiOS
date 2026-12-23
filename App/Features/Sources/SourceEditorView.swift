@@ -16,6 +16,9 @@ struct SourceEditorView: View {
     @State private var curlTarget: CurlTarget = .search
     @State private var errorMessage: String?
     @State private var isSaving = false
+    @State private var jsMessage: String?
+    @State private var jsMessageIsError = false
+    @State private var assists: [KeyboardAssist] = []
 
     private enum CurlTarget { case search, explore }
 
@@ -32,16 +35,24 @@ struct SourceEditorView: View {
     var body: some View {
         Form {
             basicSection
-            searchSection
-            exploreSection
-            bookInfoSection
-            tocSection
-            contentSection
-            reviewSection
+            if isNew || draft.isJsSource {
+                jsSourceSection
+            }
+            if !draft.isJsSource {
+                searchSection
+                exploreSection
+                bookInfoSection
+                tocSection
+                contentSection
+                reviewSection
+            }
             advancedSection
         }
         .scrollContentBackground(.hidden)
         .background(theme.background)
+        .task {
+            assists = KeyboardAssistStore.load()
+        }
         .navigationTitle(isNew ? "新建书源" : "编辑书源")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -109,6 +120,78 @@ struct SourceEditorView: View {
                 .textInputAutocapitalization(.never)
             TextField("备注", text: opt(\.bookSourceComment), axis: .vertical)
             TextField("变量说明", text: opt(\.variableComment), axis: .vertical)
+        }
+    }
+
+    // MARK: - JS 单文件书源（Phase 9）
+
+    /// JS 单文件书源编辑区：脚本 mainJs 编辑器 + 辅助按键条 + 「解析并校验 JS 配置」。
+    /// 解析调用 `JsSourceConfig.extract`：执行脚本读取顶层 config/source，剥离规则字段并校验必备函数 / 段评 / 批量 / 登录配对。
+    @ViewBuilder
+    private var jsSourceSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("JS 单文件书源脚本（mainJs）")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                TextField("在此粘贴 JS 单文件书源脚本…", text: opt(\.mainJs), axis: .vertical)
+                    .font(.caption.monospaced())
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .lineLimit(8...22)
+                    .accessibilityIdentifier("sourceEditor.mainJs")
+                if app.settings.keyboardAssistEnabled, !assists.isEmpty {
+                    KeyboardAssistBar(assists: assists) { assist in
+                        draft.mainJs = KeyboardAssistStore.insert(assist, into: draft.mainJs ?? "")
+                    }
+                }
+            }
+            Button {
+                parseJsConfig()
+            } label: {
+                Label("解析并校验 JS 配置", systemImage: "curlybraces")
+            }
+            .accessibilityIdentifier("sourceEditor.parseJs")
+            if let jsMessage {
+                Text(jsMessage)
+                    .font(.footnote)
+                    .foregroundStyle(jsMessageIsError ? .red : .green)
+                    .accessibilityIdentifier("sourceEditor.jsMessage")
+            }
+        } header: {
+            Text("JS 单文件书源")
+        } footer: {
+            Text("脚本需顶层声明 config（兼容旧版 source）对象并包含 search / getChapters / getContent 函数；可选 explore + exploreUrl（发现）、getBookInfo（详情）、getContentBatch + config.maxBatchSize（批量正文，上限 256）、getReviewSummary + getReviewDetail + getReviewReplies（段评）、login / loginUi（登录）。解析成功后自动填充基础信息，保存前会再次校验。")
+        }
+    }
+
+    private func parseJsConfig() {
+        let script = (draft.mainJs ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !script.isEmpty else {
+            jsMessage = "请先粘贴 JS 单文件书源脚本"
+            jsMessageIsError = true
+            return
+        }
+        do {
+            var merged = try JsSourceConfig.extract(script)
+            merged.enabled = draft.enabled
+            merged.enabledExplore = draft.enabledExplore
+            merged.customOrder = draft.customOrder
+            if let comment = draft.bookSourceComment, !comment.isEmpty, (merged.bookSourceComment ?? "").isEmpty {
+                merged.bookSourceComment = comment
+            }
+            if (merged.bookSourceGroup ?? "").isEmpty, let group = draft.bookSourceGroup, !group.isEmpty {
+                merged.bookSourceGroup = group
+            }
+            if (merged.header ?? "").isEmpty, let header = draft.header, !header.isEmpty {
+                merged.header = header
+            }
+            draft = merged
+            jsMessage = "解析成功：\(merged.bookSourceName) · \(merged.bookSourceUrl)（必备函数与配对校验通过）"
+            jsMessageIsError = false
+        } catch {
+            jsMessage = (error as? LegadoError)?.userMessage ?? error.localizedDescription
+            jsMessageIsError = true
         }
     }
 
@@ -245,7 +328,14 @@ struct SourceEditorView: View {
             RuleField(title: "登录校验 loginCheckJs", text: opt(\.loginCheckJs))
             RuleField(title: "封面解密 coverDecodeJs", text: opt(\.coverDecodeJs))
             RuleField(title: "JS 库 jsLib（同一书源共享）", text: opt(\.jsLib))
-            RuleField(title: "主脚本 mainJs（JS 单文件源）", text: opt(\.mainJs))
+            if !draft.isJsSource {
+                RuleField(title: "主脚本 mainJs（JS 单文件源）", text: opt(\.mainJs))
+                if app.settings.keyboardAssistEnabled, !assists.isEmpty {
+                    KeyboardAssistBar(assists: assists) { assist in
+                        draft.jsLib = KeyboardAssistStore.insert(assist, into: draft.jsLib ?? "")
+                    }
+                }
+            }
             Toggle("CookieJar", isOn: Binding(
                 get: { draft.enabledCookieJar ?? true },
                 set: { draft.enabledCookieJar = $0 }
@@ -326,6 +416,14 @@ struct SourceEditorView: View {
         guard let scheme = URL(string: url)?.scheme?.lowercased(), ["http", "https"].contains(scheme) else {
             errorMessage = "书源 URL 需以 http:// 或 https:// 开头"
             return
+        }
+        if draft.isJsSource {
+            do {
+                _ = try JsSourceConfig.validate(mainJs: draft.mainJs ?? "")
+            } catch {
+                errorMessage = (error as? LegadoError)?.userMessage ?? error.localizedDescription
+                return
+            }
         }
         draft.bookSourceName = name
         draft.bookSourceUrl = url

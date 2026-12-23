@@ -60,6 +60,16 @@ struct ProfileView: View {
                         }
                     }
                     .accessibilityIdentifier("profile.ttsEngines")
+                    NavigationLink(value: AppRoute.keyboardAssist) {
+                        HStack {
+                            Label("辅助键盘", systemImage: "keyboard")
+                            Spacer()
+                            Text(app.settings.keyboardAssistEnabled ? "开" : "关")
+                                .font(.footnote)
+                                .foregroundStyle(theme.textSecondary)
+                        }
+                    }
+                    .accessibilityIdentifier("profile.keyboardAssist")
                 }
 
                 Section("订阅与规则") {
@@ -134,6 +144,30 @@ struct ProfileView: View {
                             .tag(item.themeName)
                         }
                     }
+                    NavigationLink(value: AppRoute.themeArchive) {
+                        Label("主题导入导出", systemImage: "paintpalette")
+                    }
+                    .accessibilityIdentifier("profile.themeArchive")
+                    NavigationLink(value: AppRoute.bottomBarSkin) {
+                        HStack {
+                            Label("底栏皮肤", systemImage: "rectangle.bottomthird.inset.filled")
+                            Spacer()
+                            Text(app.bottomBarSkin.name)
+                                .font(.footnote)
+                                .foregroundStyle(theme.textSecondary)
+                        }
+                    }
+                    .accessibilityIdentifier("profile.bottomBarSkin")
+                    NavigationLink(value: AppRoute.appIcon) {
+                        HStack {
+                            Label("应用图标", systemImage: "app.badge")
+                            Spacer()
+                            Text(app.currentAppIconOption.name)
+                                .font(.footnote)
+                                .foregroundStyle(theme.textSecondary)
+                        }
+                    }
+                    .accessibilityIdentifier("profile.appIcon")
                 }
 
                 Section("数据") {
@@ -184,6 +218,10 @@ struct ProfileView: View {
 
                 Section("关于") {
                     LabeledContent("版本", value: appVersion)
+                    NavigationLink(value: AppRoute.welcome) {
+                        Label("欢迎页", systemImage: "hand.wave")
+                    }
+                    .accessibilityIdentifier("profile.welcome")
                     NavigationLink("免责声明与开源许可") {
                         DisclaimerView()
                     }
