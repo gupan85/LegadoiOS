@@ -40,7 +40,6 @@ public struct TextChapterLayout: Sendable {
         let bodyLineHeight = bodyMetrics.lineHeight * style.lineSpacingFactor
         let bodyKern = style.letterSpacing * style.textSize
         let titleMetrics = ReaderFontFactory.metrics(of: titleFont)
-        let titleLineHeight = titleMetrics.lineHeight * style.lineSpacingFactor
 
         var pages: [TextPage] = []
         var currentLines: [TextLine] = []

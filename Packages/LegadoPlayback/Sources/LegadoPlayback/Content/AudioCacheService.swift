@@ -194,7 +194,6 @@ enum AudioCacheValidation {
             if bytes[0] == 0xFF, (bytes[1] & 0xE0) == 0xE0 { return true }
         }
         if bytes.count >= 8, bytes[4] == 0x66, bytes[5] == 0x74, bytes[6] == 0x79, bytes[7] == 0x70 { return true }
-        let expected = (expectedContentType ?? "").lowercased()
         if let responseCT = responseContentType?.lowercased(), responseCT.contains("audio") {
             return data.count >= 128
         }

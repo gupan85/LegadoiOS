@@ -189,7 +189,7 @@ final class ReadAloudSystemBridge: NSObject, @unchecked Sendable {
             do {
                 try session.setCategory(.playback, mode: .spokenAudio, options: [])
                 if controller.state == .playing || controller.state == .loading {
-                    try session.setActive(true)
+                    Self.activateSession(session)
                 }
             } catch {
                 // 模拟器/音频会话不可用时忽略，不影响逻辑状态
@@ -214,7 +214,29 @@ final class ReadAloudSystemBridge: NSObject, @unchecked Sendable {
             center.nowPlayingInfo = nil
             center.playbackState = .stopped
             UIApplication.shared.endReceivingRemoteControlEvents()
-            try? session.setActive(false, options: .notifyOthersOnDeactivation)
+            Self.deactivateSession(session)
+        }
+    }
+
+    /// 激活音频会话：iOS 27+ 使用异步 API 避免阻塞主线程；旧系统放到后台队列。
+    private static func activateSession(_ session: AVAudioSession) {
+        if #available(iOS 27.0, *) {
+            session.activate(options: []) { _, _ in }
+        } else {
+            DispatchQueue.global(qos: .userInitiated).async {
+                try? session.setActive(true)
+            }
+        }
+    }
+
+    /// 释放音频会话：iOS 27+ 使用异步 API；旧系统放到后台队列，不卡主线程。
+    private static func deactivateSession(_ session: AVAudioSession) {
+        if #available(iOS 27.0, *) {
+            session.deactivate(options: [.notifyOthersOnDeactivation]) { _, _ in }
+        } else {
+            DispatchQueue.global(qos: .utility).async {
+                try? session.setActive(false, options: .notifyOthersOnDeactivation)
+            }
         }
     }
 }

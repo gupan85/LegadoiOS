@@ -2061,7 +2061,14 @@ final class ReaderViewModel {
         let map: [String: UIImage]
     }
 
-    private static let renderScale: CGFloat = min(3, UIScreen.main.scale)
+    /// 当前窗口场景的屏幕缩放（用于后台位图渲染，避免 `UIScreen.main` 废弃 API）。
+    @MainActor private static var renderScale: CGFloat {
+        let screenScale = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .map(\.screen.scale)
+            .max() ?? 3
+        return min(3, max(1, screenScale))
+    }
 
     private func imageKey(
         plan renderPlan: ReaderLayoutPlan, chapterIndex: Int, unit: Int, stride: Int, overlayKey: String = ""
