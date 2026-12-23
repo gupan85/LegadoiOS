@@ -1,0 +1,361 @@
+import Foundation
+import Observation
+import SwiftUI
+import LegadoCore
+import LegadoStorage
+import LegadoNetwork
+import LegadoRuleEngine
+import LegadoUI
+
+/// 应用级依赖容器：设置、数据库、网络、规则引擎上下文。
+/// UI 只通过它取依赖，不直接创建存储或网络对象。
+@MainActor
+@Observable
+final class AppEnvironment {
+    private(set) var settings: AppSettings
+    private(set) var store: LegadoStore?
+    private(set) var storeError: String?
+    private(set) var bookCount: Int = 0
+    private(set) var bookSourceCount: Int = 0
+    private(set) var isBootstrapping: Bool = false
+    private(set) var bookSources: [BookSource] = []
+    private(set) var books: [Book] = []
+    private(set) var bookGroups: [BookGroup] = []
+    /// 全局替换净化规则（含本书手动规则；手动规则通过 book.readConfig.manualReplaceRuleIds 关联）。
+    /// 写入统一走 `AppEnvironment+Replace.swift`。
+    var replaceRules: [ReplaceRule] = []
+    /// 全局自动高亮规则；写入统一走 `AppEnvironment+Highlights.swift`。
+    var highlightRules: [HighlightRule] = []
+    /// 阅读器全局排版/主题配置（UserDefaults 持久化，Phase 3 起使用）。
+    private(set) var readerConfig: ReadConfig = ReadConfig()
+    /// 全屏阅读器呈现请求（由根视图以 `fullScreenCover` 承载，覆盖底栏与附属条）。
+    var readerPresentation: ReaderPresentation?
+
+    let httpClient: URLSessionHTTPClient
+    let logs: JSLogCollector
+    let ruleContext: RuleEngineContext
+    let webBook: WebBook
+
+    private static let settingsKey = "legado.app.settings.v1"
+    private static let readerConfigKey = "legado.reader.config.v1"
+    /// UI 测试用启动参数：清空本地数据库与设置，保证用例从干净状态开始。
+    static let uiTestResetArgument = "--uitest-reset"
+    private var didHandleLaunchArguments = false
+
+    init(store: LegadoStore? = nil) {
+        self.settings = Self.loadSettings()
+        self.readerConfig = Self.loadReaderConfig()
+        self.httpClient = URLSessionHTTPClient()
+        let logs = JSLogCollector()
+        self.logs = logs
+        self.ruleContext = RuleEngineContext(http: httpClient, logs: logs)
+        self.webBook = WebBook(context: ruleContext)
+        self.store = store
+    }
+
+    // MARK: - Lifecycle
+
+    /// 打开本地数据库并刷新书架/书源计数；重复调用安全。
+    func bootstrap() async {
+        guard store == nil, !isBootstrapping else { return }
+        isBootstrapping = true
+        defer { isBootstrapping = false }
+        applyLaunchArgumentsIfNeeded()
+        do {
+            let path = try LegadoStore.defaultPath()
+            store = try LegadoStore(path: path)
+            storeError = nil
+            await refreshSources()
+            await refreshBooks()
+            await refreshGroups()
+            await refreshReplaceRules()
+            await refreshHighlightRules()
+            await refreshCounts()
+        } catch {
+            storeError = (error as? LegadoError)?.userMessage ?? error.localizedDescription
+        }
+    }
+
+    private func applyLaunchArgumentsIfNeeded() {
+        guard !didHandleLaunchArguments else { return }
+        didHandleLaunchArguments = true
+        guard ProcessInfo.processInfo.arguments.contains(Self.uiTestResetArgument) else { return }
+        if let path = try? LegadoStore.defaultPath() {
+            for suffix in ["", "-wal", "-shm"] {
+                try? FileManager.default.removeItem(atPath: path + suffix)
+            }
+        }
+        UserDefaults.standard.removeObject(forKey: Self.settingsKey)
+        settings = Self.loadSettings()
+    }
+
+    func refreshCounts() async {
+        guard let store else { return }
+        bookCount = (try? await store.count(in: "books")) ?? 0
+        bookSourceCount = (try? await store.count(in: "book_sources")) ?? 0
+    }
+
+    func refreshSources() async {
+        guard let store else { return }
+        bookSources = (try? await store.bookSources()) ?? []
+        bookSourceCount = bookSources.count
+    }
+
+    func refreshBooks() async {
+        guard let store else { return }
+        books = (try? await store.books()) ?? []
+        bookCount = books.count
+    }
+
+    func refreshGroups() async {
+        guard let store else { return }
+        bookGroups = (try? await store.bookGroups()) ?? []
+    }
+
+    // MARK: - Book sources
+
+    func requireStore() throws -> LegadoStore {
+        guard let store else { throw LegadoError.storage(storeError ?? "数据库尚未就绪") }
+        return store
+    }
+
+    func saveSource(_ source: BookSource) async throws {
+        let store = try requireStore()
+        try await store.saveBookSource(source)
+        ruleContext.invalidateRuntime(for: source)
+        await refreshSources()
+    }
+
+    func deleteSources(_ urls: [String]) async throws {
+        guard !urls.isEmpty else { return }
+        let store = try requireStore()
+        try await store.deleteBookSources(urls)
+        for url in urls {
+            ruleContext.invalidateRuntime(for: BookSource(bookSourceUrl: url))
+        }
+        await refreshSources()
+    }
+
+    func setSourcesEnabled(_ urls: Set<String>, enabled: Bool) async throws {
+        guard !urls.isEmpty else { return }
+        let store = try requireStore()
+        var changed: [BookSource] = []
+        for var source in bookSources where urls.contains(source.bookSourceUrl) {
+            source.enabled = enabled
+            changed.append(source)
+        }
+        try await store.saveBookSources(changed)
+        await refreshSources()
+    }
+
+    /// 导入书源 JSON（数组/单对象），同 URL 覆盖，返回统计结果。
+    @discardableResult
+    func importSources(from data: Data) async throws -> SourceImportResult {
+        let store = try requireStore()
+        let parsed = try SourceImportExport.parse(data: data)
+        let existing = try await store.bookSources()
+        let merged = SourceImportExport.merge(imported: parsed.sources, existing: existing, invalid: parsed.invalid)
+        if !merged.toSave.isEmpty {
+            try await store.saveBookSources(merged.toSave)
+            for source in merged.toSave { ruleContext.invalidateRuntime(for: source) }
+        }
+        await refreshSources()
+        return merged.result
+    }
+
+    /// 导入 App 内置的默认书源（APK `assets/defaultData/bookSources.json`）。
+    @discardableResult
+    func importBundledSources() async throws -> SourceImportResult {
+        guard let url = Bundle.main.url(forResource: "bookSources", withExtension: "json") else {
+            throw SourceImportError.emptyInput
+        }
+        return try await importSources(from: Data(contentsOf: url))
+    }
+
+    func exportSourcesText(_ sources: [BookSource]) throws -> String {
+        try SourceImportExport.exportText(sources)
+    }
+
+    func source(for url: String) -> BookSource? {
+        bookSources.first { $0.bookSourceUrl == url }
+    }
+
+    // MARK: - Books
+
+    @discardableResult
+    func addToBookshelf(_ searchBook: SearchBook) async throws -> Book {
+        let store = try requireStore()
+        if let existing = try await store.book(bookUrl: searchBook.bookUrl) { return existing }
+        let source = source(for: searchBook.origin)
+        let book = Book(
+            bookUrl: searchBook.bookUrl,
+            tocUrl: searchBook.bookUrl,
+            origin: searchBook.origin.isEmpty ? (source?.bookSourceUrl ?? "") : searchBook.origin,
+            originName: searchBook.originName.isEmpty ? (source?.bookSourceName ?? "") : searchBook.originName,
+            name: searchBook.name,
+            author: searchBook.author,
+            kind: searchBook.kind,
+            coverUrl: searchBook.coverUrl,
+            intro: searchBook.intro,
+            type: source?.bookSourceType.rawValue ?? settings.defaultSourceType.rawValue,
+            latestChapterTitle: searchBook.lastChapter,
+            wordCount: searchBook.wordCount,
+            order: books.count
+        )
+        try await store.saveBook(book)
+        await refreshBooks()
+        return book
+    }
+
+    @discardableResult
+    func addToBookshelf(_ book: Book) async throws -> Book {
+        let store = try requireStore()
+        var target = book
+        if let existing = try await store.book(bookUrl: book.bookUrl) {
+            target.durChapterIndex = existing.durChapterIndex
+            target.durChapterPos = existing.durChapterPos
+            target.durChapterTitle = existing.durChapterTitle
+            target.durChapterTime = existing.durChapterTime
+            target.order = existing.order
+        } else {
+            target.order = books.count
+        }
+        try await store.saveBook(target)
+        await refreshBooks()
+        return target
+    }
+
+    func removeBooks(_ bookUrls: [String]) async throws {
+        guard !bookUrls.isEmpty else { return }
+        let store = try requireStore()
+        for url in bookUrls {
+            try await store.deleteBook(bookUrl: url)
+            LocalBookImporter.removeLocalFiles(bookUrl: url)
+        }
+        await refreshBooks()
+    }
+
+    // MARK: - Book groups
+
+    func saveBookGroup(_ group: BookGroup) async throws {
+        let store = try requireStore()
+        try await store.saveBookGroup(group)
+        await refreshGroups()
+    }
+
+    func createBookGroup(name: String) async throws -> BookGroup {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw LegadoError.storage("分组名不能为空") }
+        let nextId = (bookGroups.map(\.groupId).max() ?? 0) + 1
+        let group = BookGroup(groupId: nextId, groupName: trimmed, order: bookGroups.count)
+        try await saveBookGroup(group)
+        return group
+    }
+
+    func deleteBookGroup(_ groupId: Int64) async throws {
+        let store = try requireStore()
+        try await store.deleteBookGroup(groupId: groupId)
+        await refreshBooks()
+        await refreshGroups()
+    }
+
+    func moveBooks(_ bookUrls: [String], toGroup groupId: Int64) async throws {
+        guard !bookUrls.isEmpty else { return }
+        let store = try requireStore()
+        try await store.setBookGroup(bookUrls: bookUrls, groupId: groupId)
+        await refreshBooks()
+    }
+
+    // MARK: - Reader config & progress
+
+    func updateReaderConfig(_ mutate: (inout ReadConfig) -> Void) {
+        var config = readerConfig
+        mutate(&config)
+        readerConfig = config
+        if let data = try? JSONEncoder().encode(config) {
+            UserDefaults.standard.set(data, forKey: Self.readerConfigKey)
+        }
+    }
+
+    /// 保存阅读进度（数据库 + 内存书架快照），不触发整表刷新。
+    func saveReadingProgress(bookUrl: String, chapterIndex: Int, chapterPos: Int, chapterTitle: String) async {
+        guard let store else { return }
+        do {
+            try await store.updateProgress(bookUrl: bookUrl, chapterIndex: chapterIndex, chapterPos: chapterPos, chapterTitle: chapterTitle)
+            if let index = books.firstIndex(where: { $0.bookUrl == bookUrl }) {
+                books[index].durChapterIndex = chapterIndex
+                books[index].durChapterPos = chapterPos
+                books[index].durChapterTitle = chapterTitle
+                books[index].durChapterTime = Int64(Date().timeIntervalSince1970 * 1000)
+            }
+        } catch {
+            // 进度保存失败不阻塞阅读
+        }
+    }
+
+    func isOnBookshelf(bookUrl: String) -> Bool {
+        books.contains { $0.bookUrl == bookUrl }
+    }
+
+    var debugger: SourceDebugger {
+        SourceDebugger(webBook: webBook, logs: logs)
+    }
+
+    // MARK: - Settings
+
+    func updateSettings(_ mutate: (inout AppSettings) -> Void) {
+        var updated = settings
+        mutate(&updated)
+        settings = updated
+        Self.saveSettings(updated)
+    }
+
+    var currentThemeConfig: ThemeConfig {
+        if let custom = settings.customTheme, custom.themeName == settings.selectedThemeName {
+            return custom
+        }
+        return ThemeConfig.defaults.first { $0.themeName == settings.selectedThemeName } ?? ThemeConfig.defaults[0]
+    }
+
+    var availableThemes: [ThemeConfig] {
+        var themes = ThemeConfig.defaults
+        if let custom = settings.customTheme, !themes.contains(where: { $0.themeName == custom.themeName }) {
+            themes.append(custom)
+        }
+        return themes
+    }
+
+    func theme(systemIsDark: Bool) -> LegadoTheme {
+        LegadoTheme.resolve(theme: currentThemeConfig, mode: settings.appearanceMode, systemIsDark: systemIsDark)
+    }
+
+    /// 外观模式对应的系统配色；墨水屏固定亮色。
+    var preferredColorScheme: ColorScheme? {
+        switch settings.appearanceMode {
+        case .dark: .dark
+        case .light, .eink: .light
+        case .system: nil
+        }
+    }
+
+    private static func loadSettings() -> AppSettings {
+        guard let data = UserDefaults.standard.data(forKey: settingsKey),
+              let decoded = try? JSONDecoder().decode(AppSettings.self, from: data) else {
+            return AppSettings()
+        }
+        return decoded
+    }
+
+    private static func loadReaderConfig() -> ReadConfig {
+        guard let data = UserDefaults.standard.data(forKey: readerConfigKey),
+              let decoded = try? JSONDecoder().decode(ReadConfig.self, from: data) else {
+            return ReadConfig()
+        }
+        return decoded
+    }
+
+    private static func saveSettings(_ settings: AppSettings) {
+        guard let data = try? JSONEncoder().encode(settings) else { return }
+        UserDefaults.standard.set(data, forKey: settingsKey)
+    }
+}

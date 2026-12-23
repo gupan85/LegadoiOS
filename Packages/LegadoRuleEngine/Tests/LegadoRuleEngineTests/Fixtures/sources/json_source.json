@@ -1,0 +1,19 @@
+{
+  "bookSourceUrl": "https://json.fixture.test",
+  "bookSourceName": "夹具 JSON 书源",
+  "bookSourceType": 0,
+  "enabled": true,
+  "enabledExplore": false,
+  "searchUrl": "https://json.fixture.test/api/search?q={{key}}&page={{page}}",
+  "ruleSearch": {
+    "bookList": "$.data.list[*]",
+    "name": "$.title",
+    "author": "$.author",
+    "kind": "$.category",
+    "intro": "$.intro##<[^>]+>##",
+    "coverUrl": "$.cover",
+    "bookUrl": "https://json.fixture.test/book/{{$.id}}",
+    "lastChapter": "$.lastChapter",
+    "wordCount": "$.wordCount"
+  }
+}

@@ -1,0 +1,138 @@
+import SwiftUI
+import LegadoCore
+import LegadoUI
+
+/// 根导航：iOS 26 原生 TabView + Liquid Glass 悬浮底栏。
+/// 四个 Tab 均为独立 NavigationStack，后续 Phase 在各自目录内扩展。
+struct RootTabView: View {
+    @Environment(AppEnvironment.self) private var app
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var selection: AppTab = .bookshelf
+    @State private var bookshelfPath = NavigationPath()
+
+    var body: some View {
+        @Bindable var app = app
+        let theme = app.theme(systemIsDark: colorScheme == .dark)
+
+        TabView(selection: $selection) {
+            Tab(AppTab.bookshelf.title, systemImage: AppTab.bookshelf.systemImage, value: AppTab.bookshelf) {
+                BookshelfView(path: $bookshelfPath)
+            }
+            if app.settings.showExploreTab {
+                Tab(AppTab.explore.title, systemImage: AppTab.explore.systemImage, value: AppTab.explore) {
+                    ExploreView()
+                }
+            }
+            if app.settings.showRssTab {
+                Tab(AppTab.rss.title, systemImage: AppTab.rss.systemImage, value: AppTab.rss) {
+                    RSSView()
+                }
+            }
+            Tab(AppTab.profile.title, systemImage: AppTab.profile.systemImage, value: AppTab.profile) {
+                ProfileView()
+            }
+        }
+        .tint(theme.accent)
+        .legadoTheme(theme)
+        .tabBarMinimizeBehavior(.onScrollDown)
+        .tabViewBottomAccessory {
+            ReadingAccessoryView { book in
+                app.openReader(book)
+            }
+        }
+        .fullScreenCover(item: $app.readerPresentation) { item in
+            ReaderView(
+                app: app, book: item.book,
+                startChapterIndex: item.startChapterIndex, startChapterPos: item.startChapterPos
+            )
+            // 每次呈现使用独立身份：避免关闭动画未结束时再次打开复用旧的 @State 阅读器模型。
+            .id(item.id)
+            .legadoTheme(theme)
+        }
+        .background(theme.background.ignoresSafeArea())
+        .task {
+            await app.bootstrap()
+            await PerfProbe.shared.runIfNeeded(app: app)
+        }
+    }
+}
+
+enum AppTab: Hashable {
+    case bookshelf, explore, rss, profile
+
+    var title: String {
+        switch self {
+        case .bookshelf: "书架"
+        case .explore: "发现"
+        case .rss: "订阅"
+        case .profile: "我的"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .bookshelf: "books.vertical"
+        case .explore: "safari"
+        case .rss: "dot.radiowaves.up.forward"
+        case .profile: "person.crop.circle"
+        }
+    }
+}
+
+/// 底栏上方的小型 Liquid Glass 附属条：继续阅读入口（点击直接进入阅读器）。
+private struct ReadingAccessoryView: View {
+    @Environment(AppEnvironment.self) private var app
+    @Environment(\.legadoTheme) private var theme
+    let onOpen: (Book) -> Void
+
+    private var currentBook: Book? {
+        let reading = app.books.filter { $0.durChapterTime > 0 }
+        if let latest = reading.max(by: { $0.durChapterTime < $1.durChapterTime }) { return latest }
+        return app.books.min { $0.order < $1.order }
+    }
+
+    private var subtitle: String {
+        guard let book = currentBook else { return "从「发现」搜索或导入书源开始" }
+        if let reading = book.durChapterTitle, !reading.isEmpty { return "读到：\(reading)" }
+        if let latest = book.latestChapterTitle, !latest.isEmpty { return "最新：\(latest)" }
+        return "共 \(app.bookCount) 本藏书"
+    }
+
+    var body: some View {
+        Button {
+            if let book = currentBook { onOpen(book) }
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "book.pages")
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(theme.accent)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(currentBook?.name ?? "还没有在读的书")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(theme.textPrimary)
+                        .lineLimit(1)
+                    Text(subtitle)
+                        .font(.caption2)
+                        .foregroundStyle(theme.textSecondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                if currentBook != nil {
+                    Image(systemName: "play.fill")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(theme.accent)
+                }
+            }
+            .padding(.horizontal, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(currentBook == nil)
+        .accessibilityIdentifier("accessory.continueReading")
+    }
+}
+
+#Preview {
+    RootTabView()
+        .environment(AppEnvironment())
+}

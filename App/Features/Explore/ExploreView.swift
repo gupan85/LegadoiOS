@@ -1,0 +1,695 @@
+import SwiftUI
+import LegadoCore
+import LegadoRuleEngine
+import LegadoUI
+
+/// 发现：多源并发搜索（进度/取消/历史/失败重试）+ 分类发现（分页/批量加入书架）。
+struct ExploreView: View {
+    @Environment(AppEnvironment.self) private var app
+    @Environment(\.legadoTheme) private var theme
+
+    @State private var model = ExploreModel()
+    @State private var path = NavigationPath()
+    @State private var isBatchSelecting = false
+    @State private var selectedBookIDs = Set<String>()
+    @State private var isAddingBatch = false
+    @State private var alertMessage: String?
+
+    private let gridColumns = Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: 3)
+
+    var body: some View {
+        @Bindable var model = model
+        NavigationStack(path: $path) {
+            Group {
+                if model.submittedQuery.isEmpty {
+                    exploreContent
+                } else {
+                    searchContent
+                }
+            }
+            .background(theme.background)
+            .navigationTitle("发现")
+            .searchable(text: $model.query, placement: .navigationBarDrawer(displayMode: .always), prompt: "书名 / 作者")
+            .onSubmit(of: .search) {
+                model.submitSearch(model.query, app: app)
+            }
+            .onChange(of: model.query) { _, newValue in
+                if newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !model.submittedQuery.isEmpty {
+                    model.resetSearch()
+                }
+            }
+            .appRoutes()
+            .toolbar { toolbarContent }
+            .safeAreaInset(edge: .bottom) {
+                if isBatchSelecting && !selectedBookIDs.isEmpty {
+                    batchBar
+                }
+            }
+            .task { await model.loadHistory(app: app) }
+            .task(id: sourceSignature) {
+                model.syncExploreSources(app: app)
+            }
+            .alert("提示", isPresented: Binding(get: { alertMessage != nil }, set: { if !$0 { alertMessage = nil } })) {
+                Button("好", role: .cancel) {}
+            } message: {
+                Text(alertMessage ?? "")
+            }
+        }
+    }
+
+    // MARK: - Computed
+
+    private var exploreSources: [BookSource] {
+        ExploreModel.exploreSources(from: app.bookSources)
+    }
+
+    private var sourceSignature: String {
+        app.bookSources
+            .map { "\($0.bookSourceUrl)#\($0.enabled)#\($0.enabledExplore)#\($0.exploreUrl?.count ?? 0)" }
+            .joined(separator: "|")
+    }
+
+    private var searchFilterBinding: Binding<ExploreModel.SearchFilter> {
+        Binding(get: { model.searchFilter }, set: { model.searchFilter = $0 })
+    }
+
+    // MARK: - Toolbar / batch bar
+
+    @ToolbarContentBuilder
+    private var toolbarContent: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            if model.submittedQuery.isEmpty, !exploreSources.isEmpty {
+                Button(isBatchSelecting ? "完成" : "批量") {
+                    isBatchSelecting.toggle()
+                    selectedBookIDs.removeAll()
+                }
+            }
+        }
+    }
+
+    private var batchBar: some View {
+        HStack(spacing: 12) {
+            Button(selectedBookIDs.count == model.books.count ? "取消全选" : "全选") {
+                if selectedBookIDs.count == model.books.count {
+                    selectedBookIDs.removeAll()
+                } else {
+                    selectedBookIDs = Set(model.books.map(\.id))
+                }
+            }
+            Spacer()
+            Button {
+                Task { await addSelectedToShelf() }
+            } label: {
+                if isAddingBatch {
+                    ProgressView()
+                } else {
+                    Label("加入书架（\(selectedBookIDs.count)）", systemImage: "plus.circle.fill")
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(theme.accent)
+            .disabled(isAddingBatch)
+        }
+        .font(.subheadline)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .background(.regularMaterial, in: .capsule)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
+    }
+
+    // MARK: - Search content
+
+    private var searchContent: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 12) {
+                if model.isSearching {
+                    searchProgressCard
+                }
+                if model.outcomes.isEmpty && !model.isSearching {
+                    if let notice = model.searchNotice {
+                        ContentUnavailableView {
+                            Label("搜索未完成", systemImage: "exclamationmark.magnifyingglass")
+                        } description: {
+                            Text(notice)
+                        } actions: {
+                            Button("重新搜索") {
+                                model.submitSearch(model.query.isEmpty ? model.submittedQuery : model.query, app: app)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(theme.accent)
+                        }
+                        .padding(.top, 36)
+                    } else {
+                        ContentUnavailableView.search(text: model.submittedQuery)
+                            .padding(.top, 36)
+                    }
+                } else {
+                    searchSummary
+                    if model.searchFilter == .failed {
+                        failedSourcesSection
+                    } else {
+                        resultsSection
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
+        }
+        .scrollDismissesKeyboard(.interactively)
+    }
+
+    private var searchProgressCard: some View {
+        LegadoGlassCard(cornerRadius: 20) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    Label(model.isRetrying ? "正在重试失败书源" : "正在搜索「\(model.submittedQuery)」", systemImage: "magnifyingglass")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(theme.textPrimary)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    Button("取消") { model.cancelSearch() }
+                        .font(.footnote)
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                }
+                if let progress = model.progress {
+                    ProgressView(value: Double(progress.completed), total: Double(max(progress.total, 1)))
+                        .tint(theme.accent)
+                    Text("已完成 \(progress.completed)/\(progress.total) 个书源 · 已找到 \(progress.found) 本"
+                         + (progress.lastSourceName.isEmpty ? "" : " · 最近：\(progress.lastSourceName)"))
+                        .font(.caption)
+                        .foregroundStyle(theme.textSecondary)
+                        .lineLimit(2)
+                } else {
+                    ProgressView().tint(theme.accent)
+                }
+            }
+        }
+    }
+
+    private var searchSummary: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("「\(model.submittedQuery)」找到 \(model.resultBooks.count) 本")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(theme.textPrimary)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                if !model.outcomes.isEmpty {
+                    Text("\(model.successCount)/\(model.outcomes.count) 源成功")
+                        .font(.caption)
+                        .foregroundStyle(theme.textSecondary)
+                }
+            }
+            if model.failedOutcomes.isEmpty {
+                Picker("筛选", selection: searchFilterBinding) {
+                    Text("搜索结果（\(model.resultBooks.count)）").tag(ExploreModel.SearchFilter.results)
+                }
+                .pickerStyle(.segmented)
+            } else {
+                Picker("筛选", selection: searchFilterBinding) {
+                    Text("搜索结果（\(model.resultBooks.count)）").tag(ExploreModel.SearchFilter.results)
+                    Text("失败书源（\(model.failedOutcomes.count)）").tag(ExploreModel.SearchFilter.failed)
+                }
+                .pickerStyle(.segmented)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var resultsSection: some View {
+        if model.resultBooks.isEmpty {
+            if model.isSearching {
+                Text("正在等待书源返回结果…")
+                    .font(.footnote)
+                    .foregroundStyle(theme.textSecondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 24)
+            } else {
+                VStack(spacing: 12) {
+                    ContentUnavailableView {
+                        Label("没有找到相关书籍", systemImage: "book.closed")
+                    } description: {
+                        Text(model.failedOutcomes.isEmpty ? "换个关键词试试。" : "所有书源均未返回结果，可在「失败书源」查看原因并重试。")
+                    }
+                    Button("重试搜索") {
+                        model.submitSearch(model.submittedQuery, app: app)
+                    }
+                    .buttonStyle(.bordered)
+                }
+                .padding(.top, 24)
+            }
+        } else {
+            ForEach(model.resultBooks) { book in
+                searchBookCard(book)
+            }
+        }
+    }
+
+    private func searchBookCard(_ book: SearchBook) -> some View {
+        HStack(alignment: .center, spacing: 10) {
+            NavigationLink(value: AppRoute.bookDetail(book.asBook(sourceType: sourceType(for: book)))) {
+                HStack(alignment: .top, spacing: 12) {
+                    BookCoverView(urlString: book.coverUrl, width: 56, height: 76, cornerRadius: 6)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(book.name.isEmpty ? "未命名" : book.name)
+                            .font(.headline)
+                            .foregroundStyle(theme.textPrimary)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                        if !book.author.isEmpty {
+                            Text(book.author)
+                                .font(.footnote)
+                                .foregroundStyle(theme.textSecondary)
+                                .lineLimit(1)
+                        }
+                        if let kind = book.kind, !kind.isEmpty {
+                            Text(kind)
+                                .font(.caption)
+                                .foregroundStyle(theme.textSecondary)
+                                .lineLimit(1)
+                        }
+                        if let latest = book.lastChapter, !latest.isEmpty {
+                            Label(latest, systemImage: "clock")
+                                .font(.caption)
+                                .foregroundStyle(theme.textSecondary)
+                                .lineLimit(1)
+                        }
+                        LegadoTag(book.originName.isEmpty ? "未知来源" : book.originName, systemImage: "square.stack.3d.up")
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .buttonStyle(.plain)
+            addButton(for: book)
+        }
+        .padding(12)
+        .background(theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(theme.separator, lineWidth: 0.5))
+    }
+
+    @ViewBuilder
+    private func addButton(for book: SearchBook) -> some View {
+        if app.isOnBookshelf(bookUrl: book.bookUrl) {
+            Label("已在", systemImage: "checkmark.circle.fill")
+                .font(.caption2)
+                .foregroundStyle(theme.textSecondary)
+                .labelStyle(.titleAndIcon)
+        } else {
+            Button {
+                Task { await addToShelf(book) }
+            } label: {
+                Label("加入", systemImage: "plus")
+                    .font(.caption.weight(.semibold))
+            }
+            .buttonStyle(.bordered)
+            .tint(theme.accent)
+            .controlSize(.small)
+            .accessibilityLabel("加入书架")
+        }
+    }
+
+    @ViewBuilder
+    private var failedSourcesSection: some View {
+        if model.failedOutcomes.isEmpty {
+            ContentUnavailableView("没有失败的书源", systemImage: "checkmark.circle")
+                .padding(.top, 24)
+        } else {
+            ForEach(model.failedOutcomes) { outcome in
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(theme.accent)
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(outcome.sourceName.isEmpty ? outcome.sourceUrl : outcome.sourceName)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(theme.textPrimary)
+                                .lineLimit(1)
+                            Spacer(minLength: 8)
+                            Text("\(outcome.durationMilliseconds) ms")
+                                .font(.caption2.monospacedDigit())
+                                .foregroundStyle(theme.textSecondary)
+                        }
+                        Text(outcome.errorMessage ?? "未知错误")
+                            .font(.caption)
+                            .foregroundStyle(theme.textSecondary)
+                            .textSelection(.enabled)
+                    }
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(theme.separator, lineWidth: 0.5))
+            }
+            if !model.isSearching {
+                Button {
+                    model.retryFailed(app: app)
+                } label: {
+                    Label("重试失败书源（\(model.failedOutcomes.count)）", systemImage: "arrow.clockwise")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(theme.accent)
+                .padding(.top, 4)
+            }
+        }
+    }
+
+    // MARK: - Explore content
+
+    private var exploreContent: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 14) {
+                if !model.history.isEmpty {
+                    historySection
+                }
+                if exploreSources.isEmpty {
+                    emptySourcesState
+                } else {
+                    sourceChips
+                    if !selectableKinds.isEmpty {
+                        kindChips
+                    }
+                    exploreBody
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
+        }
+        .scrollDismissesKeyboard(.interactively)
+    }
+
+    private var historySection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("最近搜索")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(theme.textPrimary)
+                Spacer()
+                Button("清除") { Task { await model.clearHistory(app: app) } }
+                    .font(.footnote)
+                    .buttonStyle(.borderless)
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(model.history, id: \.self) { keyword in
+                        Button {
+                            model.submitSearch(keyword, app: app)
+                        } label: {
+                            Label(keyword, systemImage: "clock.arrow.circlepath")
+                                .font(.footnote)
+                                .foregroundStyle(theme.textPrimary)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(theme.surfaceElevated, in: .capsule)
+                                .overlay(Capsule().strokeBorder(theme.separator, lineWidth: 0.5))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
+    private var emptySourcesState: some View {
+        ContentUnavailableView {
+            Label("暂无可用的发现书源", systemImage: "square.grid.2x2")
+        } description: {
+            Text("导入书源并启用带「发现」规则的书源后，可在此按分类浏览。")
+        } actions: {
+            Button("管理书源") {
+                path.append(AppRoute.sourceList)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(theme.accent)
+            Button("导入内置书源") {
+                Task { await importBundled() }
+            }
+        }
+        .padding(.top, 36)
+    }
+
+    private var sourceChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(exploreSources) { source in
+                    chip(title: source.bookSourceName.isEmpty ? "未命名书源" : source.bookSourceName,
+                         selected: model.selectedSourceUrl == source.bookSourceUrl) {
+                        guard model.selectedSourceUrl != source.bookSourceUrl else { return }
+                        isBatchSelecting = false
+                        selectedBookIDs.removeAll()
+                        model.selectSource(source, app: app)
+                    }
+                }
+            }
+        }
+    }
+
+    private var selectableKinds: [ExploreKind] {
+        model.kinds.filter { !($0.url ?? "").isEmpty }
+    }
+
+    private var kindChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(selectableKinds) { kind in
+                    chip(title: kind.title, selected: model.selectedKind?.id == kind.id) {
+                        isBatchSelecting = false
+                        selectedBookIDs.removeAll()
+                        model.selectKind(kind, app: app)
+                    }
+                }
+            }
+        }
+    }
+
+    private func chip(title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.footnote.weight(selected ? .semibold : .regular))
+                .foregroundStyle(selected ? Color.white : theme.textPrimary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(selected ? theme.accent : theme.surfaceElevated, in: .capsule)
+                .overlay(Capsule().strokeBorder(theme.separator, lineWidth: selected ? 0 : 0.5))
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private var exploreBody: some View {
+        if model.isLoading {
+            VStack(spacing: 10) {
+                ProgressView().tint(theme.accent)
+                Text("正在加载…")
+                    .font(.footnote)
+                    .foregroundStyle(theme.textSecondary)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, 48)
+        } else if let error = model.exploreError {
+            LegadoGlassCard(cornerRadius: 20) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("加载失败", systemImage: "exclamationmark.triangle")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(theme.accent)
+                    Text(error)
+                        .font(.footnote)
+                        .foregroundStyle(theme.textPrimary)
+                        .textSelection(.enabled)
+                    Button("重试") {
+                        model.retryExplore(app: app)
+                    }
+                    .buttonStyle(.bordered)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        } else if model.books.isEmpty {
+            ContentUnavailableView {
+                Label("该分类暂无内容", systemImage: "books.vertical")
+            } description: {
+                Text("可以切换分类或书源重试。")
+            }
+            .padding(.top, 32)
+        } else {
+            LazyVGrid(columns: gridColumns, spacing: 16) {
+                ForEach(model.books) { book in
+                    exploreCard(book)
+                }
+            }
+            exploreFooter
+        }
+    }
+
+    @ViewBuilder
+    private func exploreCard(_ book: SearchBook) -> some View {
+        let onShelf = app.isOnBookshelf(bookUrl: book.bookUrl)
+        if isBatchSelecting {
+            let isSelected = selectedBookIDs.contains(book.id)
+            Button {
+                toggleSelection(book)
+            } label: {
+                cardBody(book, onShelf: onShelf)
+                    .overlay(alignment: .topTrailing) {
+                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                            .font(.title3)
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(isSelected ? Color.white : theme.textSecondary, isSelected ? theme.accent : theme.background)
+                            .padding(4)
+                    }
+            }
+            .buttonStyle(.plain)
+        } else {
+            NavigationLink(value: AppRoute.bookDetail(book.asBook(sourceType: sourceType(for: book)))) {
+                cardBody(book, onShelf: onShelf)
+            }
+            .buttonStyle(.plain)
+            .contextMenu {
+                Button {
+                    Task { await addToShelf(book) }
+                } label: {
+                    Label("加入书架", systemImage: "plus.circle")
+                }
+                Button {
+                    path.append(AppRoute.bookDetail(book.asBook(sourceType: sourceType(for: book))))
+                } label: {
+                    Label("查看详情", systemImage: "info.circle")
+                }
+            }
+        }
+    }
+
+    private func cardBody(_ book: SearchBook, onShelf: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            BookCoverView(urlString: book.coverUrl, cornerRadius: 10)
+                .aspectRatio(3.0 / 4.0, contentMode: .fit)
+                .overlay(alignment: .topLeading) {
+                    if onShelf {
+                        Text("在架")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(theme.accent.opacity(0.92), in: .capsule)
+                            .padding(5)
+                    }
+                }
+            Text(book.name.isEmpty ? "未命名" : book.name)
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(theme.textPrimary)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+            if !book.author.isEmpty {
+                Text(book.author)
+                    .font(.caption2)
+                    .foregroundStyle(theme.textSecondary)
+                    .lineLimit(1)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var exploreFooter: some View {
+        if model.isLoadingMore {
+            HStack(spacing: 8) {
+                ProgressView()
+                Text("正在加载更多…")
+                    .font(.footnote)
+                    .foregroundStyle(theme.textSecondary)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+        } else if let error = model.loadMoreError {
+            VStack(spacing: 8) {
+                Text(error)
+                    .font(.caption)
+                    .foregroundStyle(theme.textSecondary)
+                    .multilineTextAlignment(.center)
+                Button("重试加载更多") {
+                    model.loadMore(app: app)
+                }
+                .buttonStyle(.bordered)
+            }
+            .frame(maxWidth: .infinity)
+        } else if model.hasMore {
+            Button {
+                model.loadMore(app: app)
+            } label: {
+                Label("加载更多", systemImage: "arrow.down.circle")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .padding(.top, 4)
+        } else {
+            Text("没有更多了")
+                .font(.caption)
+                .foregroundStyle(theme.textSecondary)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 4)
+        }
+    }
+
+    // MARK: - Actions
+
+    private func sourceType(for book: SearchBook) -> Int {
+        app.source(for: book.origin)?.bookSourceType.rawValue ?? 0
+    }
+
+    private func toggleSelection(_ book: SearchBook) {
+        if selectedBookIDs.contains(book.id) {
+            selectedBookIDs.remove(book.id)
+        } else {
+            selectedBookIDs.insert(book.id)
+        }
+    }
+
+    private func addToShelf(_ book: SearchBook) async {
+        do {
+            _ = try await app.addToBookshelf(book)
+        } catch {
+            alertMessage = (error as? LegadoError)?.userMessage ?? error.localizedDescription
+        }
+    }
+
+    private func addSelectedToShelf() async {
+        isAddingBatch = true
+        let selected = model.books.filter { selectedBookIDs.contains($0.id) }
+        var added = 0
+        var firstError: String?
+        for book in selected {
+            do {
+                _ = try await app.addToBookshelf(book)
+                added += 1
+            } catch {
+                if firstError == nil {
+                    firstError = (error as? LegadoError)?.userMessage ?? error.localizedDescription
+                }
+            }
+        }
+        isAddingBatch = false
+        isBatchSelecting = false
+        selectedBookIDs.removeAll()
+        if let firstError {
+            alertMessage = "已加入 \(added) 本，\(selected.count - added) 本失败：\(firstError)"
+        } else {
+            alertMessage = "已加入书架 \(added) 本"
+        }
+    }
+
+    private func importBundled() async {
+        do {
+            let result = try await app.importBundledSources()
+            alertMessage = result.summary
+        } catch {
+            alertMessage = "导入失败：\((error as? LegadoError)?.userMessage ?? error.localizedDescription)"
+        }
+    }
+}
+
+#Preview {
+    ExploreView().environment(AppEnvironment()).legadoTheme(.light)
+}

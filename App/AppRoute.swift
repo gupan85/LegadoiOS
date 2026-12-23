@@ -1,0 +1,41 @@
+import SwiftUI
+import LegadoCore
+
+/// 跨页面导航目的地：书源管理、书籍详情、目录。
+/// 阅读器由 `AppEnvironment.openReader` 触发全屏呈现（见 `RootTabView.fullScreenCover`）。
+enum AppRoute: Hashable {
+    case sourceList
+    case bookDetail(Book)
+    case toc(Book)
+    case replaceRules
+    case highlightRules
+}
+
+/// 统一的路由视图构造器，各 Tab 的 NavigationStack 共用。
+struct AppRouteView: View {
+    let route: AppRoute
+
+    var body: some View {
+        switch route {
+        case .sourceList:
+            SourceListView()
+        case .bookDetail(let book):
+            BookDetailView(book: book)
+        case .toc(let book):
+            TocView(book: book)
+        case .replaceRules:
+            ReplaceRulesView()
+        case .highlightRules:
+            HighlightRulesView()
+        }
+    }
+}
+
+extension View {
+    /// 注册 `AppRoute` 的导航目的地。
+    func appRoutes() -> some View {
+        navigationDestination(for: AppRoute.self) { route in
+            AppRouteView(route: route)
+        }
+    }
+}

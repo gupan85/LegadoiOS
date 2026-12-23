@@ -1,0 +1,474 @@
+import SwiftUI
+import UIKit
+import LegadoCore
+import LegadoReader
+import LegadoUI
+
+/// 阅读器使用的语义配色（由 `ReadConfig` 按当前方案解析的 `ReaderPalette` 转换）。
+struct ReaderColors {
+    let palette: ReaderPalette
+
+    var background: Color { Color(uiColor: UIColor(palette.background)) }
+    var text: Color { Color(uiColor: UIColor(palette.text)) }
+    var title: Color { Color(uiColor: UIColor(palette.title)) }
+    var tip: Color { Color(uiColor: UIColor(palette.tip)) }
+    var divider: Color { Color(uiColor: UIColor(palette.divider)) }
+    var accent: Color { Color(uiColor: UIColor(palette.accent)) }
+    var isDark: Bool { palette.isDark }
+}
+
+/// 阅读器外壳：仿真翻页容器（`UIPageViewController(.pageCurl)`）+ 九宫格点击/下拉书签 +
+/// Liquid Glass 菜单 + 目录/书签/进度/排版面板。
+struct ReaderView: View {
+    @Environment(AppEnvironment.self) private var app
+    @Environment(\.colorScheme) private var systemColorScheme
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var model: ReaderViewModel
+    @State private var safeInsets = EdgeInsets(top: 59, leading: 0, bottom: 34, trailing: 0)
+
+    init(app: AppEnvironment, book: Book, startChapterIndex: Int? = nil, startChapterPos: Int? = nil) {
+        _model = State(initialValue: ReaderViewModel(
+            app: app, book: book,
+            startChapterIndex: startChapterIndex, startChapterPos: startChapterPos
+        ))
+    }
+
+    var body: some View {
+        @Bindable var model = model
+        let scheme = model.colorScheme(systemIsDark: systemColorScheme == .dark)
+        let colors = ReaderColors(palette: model.palette(for: scheme))
+
+        GeometryReader { proxy in
+            ZStack {
+                colors.background.ignoresSafeArea()
+                content(colors: colors, scheme: scheme)
+                statusProbe
+                if model.menuVisible, model.state == .ready {
+                    ReaderChrome(model: model, colors: colors, safeInsets: safeInsets, onClose: closeReader)
+                        .transition(.opacity)
+                }
+                if let selection = model.highlightSelection {
+                    ReaderHighlightActionBar(
+                        colors: colors,
+                        existing: false,
+                        onColor: { style in Task { await model.confirmHighlight(style: style) } },
+                        onNote: { model.addHighlightWithNote() },
+                        onCopy: { model.copyHighlightText(selection.text) },
+                        onDelete: nil,
+                        onCancel: { model.cancelHighlightSelection() }
+                    )
+                }
+                if let target = model.highlightMenuTarget {
+                    ReaderHighlightActionBar(
+                        colors: colors,
+                        existing: true,
+                        onColor: { style in Task { await model.updateHighlightStyle(style, for: target) } },
+                        onNote: { model.startNoteEditing(target) },
+                        onCopy: { model.copyHighlightText(target.bookText) },
+                        onDelete: { Task { await model.deleteHighlight(target) } },
+                        onCancel: { model.dismissHighlightMenu() }
+                    )
+                }
+                if let toast = model.toast {
+                    VStack {
+                        Spacer()
+                        Text(toast)
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(colors.text)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+                            .glassEffect(.regular, in: Capsule())
+                            .padding(.bottom, 110)
+                            .accessibilityIdentifier("reader.toast")
+                    }
+                    .allowsHitTesting(false)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                }
+            }
+            .animation(.easeInOut(duration: 0.18), value: model.menuVisible)
+            .animation(.easeInOut(duration: 0.2), value: model.toast)
+            .onAppear {
+                safeInsets = Self.edgeInsets(from: ReaderViewModel.currentSafeAreaInsets())
+                model.updateViewport(size: proxy.size)
+            }
+            .onChange(of: proxy.size) { _, newValue in
+                safeInsets = Self.edgeInsets(from: ReaderViewModel.currentSafeAreaInsets())
+                model.updateViewport(size: newValue)
+            }
+        }
+        .ignoresSafeArea()
+        .statusBarHidden(true)
+        .toolbar(.hidden, for: .navigationBar)
+        .toolbar(.hidden, for: .tabBar)
+        .task {
+            PerfProbe.shared.attach(model: model)
+            await model.start()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active {
+                Task { await model.persistProgressNow() }
+            }
+        }
+        .onDisappear {
+            PerfProbe.shared.readerDisappeared(modelID: ObjectIdentifier(model).hashValue % 100000)
+            Task { await model.persistProgressNow() }
+        }
+        .sheet(item: $model.activeSheet) { sheet in
+            let sheetColors = ReaderColors(palette: model.palette(for: scheme))
+            switch sheet {
+            case .toc:
+                ReaderTocSheet(model: model, colors: sheetColors)
+            case .bookmarks:
+                ReaderBookmarksSheet(model: model, colors: sheetColors)
+            case .progress:
+                ReaderProgressSheet(model: model, colors: sheetColors)
+            case .settings:
+                ReaderSettingsSheet(model: model, colors: sheetColors)
+            case .replace:
+                ReaderReplaceSheet(model: model, colors: sheetColors)
+            case .highlights:
+                ReaderHighlightsSheet(model: model, colors: sheetColors)
+            }
+        }
+        .alert("标注笔记", isPresented: Binding(
+            get: { model.noteEditingHighlight != nil },
+            set: { presented in if !presented { model.cancelNoteEditing() } }
+        )) {
+            TextField("笔记内容", text: Binding(
+                get: { model.noteDraft },
+                set: { model.noteDraft = $0 }
+            ))
+            .accessibilityIdentifier("reader.highlight.noteField")
+            Button("取消", role: .cancel) { model.cancelNoteEditing() }
+            Button("保存") { model.saveNoteEditing() }
+                .accessibilityIdentifier("reader.highlight.noteSave")
+        } message: {
+            if let editing = model.noteEditingHighlight {
+                Text(String(editing.bookText.prefix(80)))
+            }
+        }
+    }
+
+    // MARK: - Content states
+
+    @ViewBuilder
+    private func content(colors: ReaderColors, scheme: ReaderColorScheme) -> some View {
+        switch model.state {
+        case .idle, .loading:
+            loadingView(colors: colors)
+        case .failed(let message):
+            failureView(message: message, colors: colors)
+        case .ready:
+            ZStack {
+                ReaderPagesContainer(
+                    model: model,
+                    unit: model.currentUnit,
+                    scheme: scheme,
+                    token: model.renderToken(scheme: scheme),
+                    locked: model.isCurlLocked
+                )
+                .accessibilityIdentifier("reader.pages")
+                if model.fontDownload != nil || (model.isPaginating && !model.menuVisible) {
+                    VStack {
+                        if let download = model.fontDownload {
+                            HStack(spacing: 6) {
+                                ProgressView(value: download.progress).frame(width: 44).controlSize(.mini)
+                                Text("正在下载\(download.title)字体 \(Int((download.progress * 100).rounded()))%")
+                                    .font(.caption.monospacedDigit())
+                            }
+                            .foregroundStyle(colors.text)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .glassEffect(.regular, in: Capsule())
+                            .padding(.top, 10)
+                            .accessibilityIdentifier("reader.fontDownload")
+                        } else if model.isPaginating && !model.menuVisible {
+                            HStack(spacing: 6) {
+                                ProgressView().controlSize(.small)
+                                Text("正在排版…").font(.caption)
+                            }
+                            .foregroundStyle(colors.text)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .glassEffect(.regular, in: Capsule())
+                            .padding(.top, 10)
+                        }
+                        Spacer()
+                    }
+                    .allowsHitTesting(false)
+                }
+            }
+        }
+    }
+
+    private func loadingView(colors: ReaderColors) -> some View {
+        VStack(spacing: 14) {
+            ProgressView()
+                .controlSize(.regular)
+                .tint(colors.accent)
+            Text(model.book.name.isEmpty ? "正在打开书籍…" : "正在打开《\(model.book.name)》…")
+                .font(.footnote)
+                .foregroundStyle(colors.tip)
+                .lineLimit(1)
+                .padding(.horizontal, 24)
+            if let download = model.fontDownload {
+                Text("正在下载\(download.title)字体 \(Int((download.progress * 100).rounded()))%")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(colors.tip)
+                    .accessibilityIdentifier("reader.loading.font")
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(colors.background.ignoresSafeArea())
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("reader.loading")
+    }
+
+    private func failureView(message: String, colors: ReaderColors) -> some View {
+        VStack(spacing: 14) {
+            Image(systemName: "exclamationmark.triangle")
+                .font(.largeTitle)
+                .foregroundStyle(colors.accent)
+            Text("打开失败")
+                .font(.headline)
+                .foregroundStyle(colors.text)
+            Text(message)
+                .font(.footnote)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(colors.tip)
+                .padding(.horizontal, 28)
+            HStack(spacing: 12) {
+                Button("返回") { closeReader() }
+                    .buttonStyle(.bordered)
+                    .tint(colors.tip)
+                    .accessibilityIdentifier("reader.fail.back")
+                Button("重试") { model.retry() }
+                    .buttonStyle(.borderedProminent)
+                    .tint(colors.accent)
+                    .accessibilityIdentifier("reader.fail.retry")
+            }
+        }
+        .padding(.vertical, 24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(colors.background.ignoresSafeArea())
+        .accessibilityIdentifier("reader.failed")
+    }
+
+    /// 供 XCUITest 读取的页码探针（视觉不可见，不参与交互）。
+    private var statusProbe: some View {
+        Text("ch\(model.chapterIndex + 1).p\(model.pageIndex + 1)/\(max(1, model.pages.count)).u\(model.unitCount).f=\(ReaderFontCatalog.probeKey(for: model.config.textFont)).r\(model.replaceHitRuleCount).rm\(model.replaceMatchCount).hl\(model.currentHighlightCount).hr\(model.ruleHighlightMatchCount)")
+            .font(.system(size: 2))
+            .foregroundStyle(.clear)
+            .frame(width: 2, height: 2)
+            .opacity(0.02)
+            .allowsHitTesting(false)
+            .accessibilityIdentifier("reader.status")
+    }
+
+    private func closeReader() {
+        Task { await model.persistProgressNow() }
+        dismiss()
+    }
+
+    private static func edgeInsets(from insets: UIEdgeInsets) -> EdgeInsets {
+        EdgeInsets(top: insets.top, leading: insets.left, bottom: insets.bottom, trailing: insets.right)
+    }
+}
+
+// MARK: - Chrome (top / bottom menus)
+
+private struct ReaderChrome: View {
+    let model: ReaderViewModel
+    let colors: ReaderColors
+    let safeInsets: EdgeInsets
+    let onClose: () -> Void
+
+    var body: some View {
+        ZStack {
+            colors.text.opacity(0.16)
+                .ignoresSafeArea()
+                .onTapGesture { model.toggleMenu() }
+                .accessibilityIdentifier("reader.dim")
+            VStack(spacing: 0) {
+                topBar
+                Spacer(minLength: 0)
+                bottomBar
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, max(8, safeInsets.top))
+            .padding(.bottom, max(10, safeInsets.bottom))
+        }
+    }
+
+    private var topBar: some View {
+        HStack(spacing: 10) {
+            Button(action: onClose) {
+                Image(systemName: "chevron.left")
+                    .font(.body.weight(.semibold))
+                    .frame(width: 38, height: 38)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("返回")
+            .accessibilityIdentifier("reader.back")
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(model.book.name.isEmpty ? "阅读" : model.book.name)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(colors.text)
+                    .lineLimit(1)
+                Text(model.chapterTitle.isEmpty ? "第 \(model.chapterIndex + 1) 章" : model.chapterTitle)
+                    .font(.caption)
+                    .foregroundStyle(colors.tip)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Button {
+                model.toggleBookmark()
+            } label: {
+                Image(systemName: model.currentPageHasBookmark ? "bookmark.fill" : "bookmark")
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(model.currentPageHasBookmark ? colors.accent : colors.text)
+                    .frame(width: 38, height: 38)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(model.currentPageHasBookmark ? "移除书签" : "添加书签")
+            .accessibilityIdentifier("reader.bookmark.toggle")
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+    }
+
+    private var bottomBar: some View {
+        VStack(spacing: 10) {
+            VStack(spacing: 5) {
+                HStack(spacing: 8) {
+                    Text(model.chapterTitle.isEmpty ? "第 \(model.chapterIndex + 1) 章" : model.chapterTitle)
+                        .font(.caption)
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    Text("\(min(model.pageIndex, max(0, model.pages.count - 1)) + 1)/\(max(1, model.pages.count))")
+                        .font(.caption.monospacedDigit())
+                }
+                .foregroundStyle(colors.tip)
+                ProgressView(value: model.chapterProgress)
+                    .progressViewStyle(.linear)
+                    .tint(colors.accent)
+            }
+
+            HStack(spacing: 4) {
+                barButton("目录", icon: "list.bullet", id: "reader.toc") { model.openSheet(.toc) }
+                barButton("书签", icon: "bookmark.text", id: "reader.bookmarks") { model.openSheet(.bookmarks) }
+                barButton("进度", icon: "slider.horizontal.3", id: "reader.progress") { model.openSheet(.progress) }
+                barButton("排版", icon: "textformat.size", id: "reader.settings") { model.openSheet(.settings) }
+                barButton("标注", icon: "highlighter", id: "reader.highlights") { model.openSheet(.highlights) }
+                barButton("替换", icon: "wand.and.stars", id: "reader.replace") { model.openSheet(.replace) }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 12)
+        .padding(.bottom, 10)
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+    }
+
+    private func barButton(_ title: String, icon: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Image(systemName: icon)
+                    .font(.body.weight(.medium))
+                    .frame(height: 22)
+                Text(title)
+                    .font(.caption2)
+            }
+            .foregroundStyle(colors.text)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityIdentifier(id)
+    }
+}
+
+// MARK: - 标注操作条
+
+/// 长按选段 / 点击已有标注后的浮动操作条：5 色预设 + 笔记/复制/删除/取消。
+private struct ReaderHighlightActionBar: View {
+    let colors: ReaderColors
+    let existing: Bool
+    let onColor: (HighlightStyle) -> Void
+    let onNote: () -> Void
+    let onCopy: () -> Void
+    let onDelete: (() -> Void)?
+    let onCancel: () -> Void
+
+    private var prefix: String { existing ? "reader.highlightMenu" : "reader.highlight" }
+
+    var body: some View {
+        VStack {
+            Spacer()
+            VStack(spacing: 10) {
+                HStack(spacing: 14) {
+                    ForEach(Array(HighlightStyle.manualPresets.enumerated()), id: \.element.id) { index, preset in
+                        Button {
+                            onColor(preset.style)
+                        } label: {
+                            Circle()
+                                .fill(Color(uiColor: UIColor(preset.style.fillRGBA ?? ReaderRGBA(r: 1, g: 0.9, b: 0.4))))
+                                .frame(width: 26, height: 26)
+                                .overlay(
+                                    Circle().strokeBorder(colors.text.opacity(0.25), lineWidth: 1)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("高亮\(preset.name)")
+                        .accessibilityIdentifier("\(prefix).color.\(index)")
+                    }
+                }
+                HStack(spacing: 10) {
+                    actionButton("笔记", icon: "note.text", id: "\(prefix).note", action: onNote)
+                    actionButton("复制", icon: "doc.on.doc", id: "\(prefix).copy", action: onCopy)
+                    if let onDelete {
+                        actionButton("删除", icon: "trash", id: "\(prefix).delete", action: onDelete)
+                    }
+                    actionButton("取消", icon: "xmark", id: "\(prefix).cancel", action: onCancel)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .padding(.horizontal, 16)
+            .padding(.bottom, 92)
+        }
+    }
+
+    private func actionButton(_ title: String, icon: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: icon).font(.caption)
+                Text(title).font(.caption.weight(.medium))
+            }
+            .foregroundStyle(colors.text)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityIdentifier(id)
+    }
+}
+
+#Preview {
+    NavigationStack {
+        ReaderView(
+            app: AppEnvironment(),
+            book: Book(bookUrl: "preview", origin: Book.localOrigin, name: "示例书籍", author: "作者")
+        )
+    }
+    .legadoTheme(.light)
+}

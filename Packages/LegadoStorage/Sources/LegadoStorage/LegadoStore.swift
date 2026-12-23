@@ -1,0 +1,613 @@
+import Foundation
+import LegadoCore
+
+/// 本地持久化层：SQLite + 宽容 JSON 列，表名/字段名对齐 Android Room 实体。
+/// 以 actor 串行化写入；UI 侧通过 `@Observable` 的 Store 门面调用。
+public actor LegadoStore {
+    public static let schemaVersion = 2
+
+    private let db: SQLiteConnection
+    private let encoder: JSONEncoder
+    private let decoder: JSONDecoder
+
+    public init(path: String) throws {
+        self.db = try SQLiteConnection(path: path)
+        self.encoder = JSONEncoder()
+        self.decoder = JSONDecoder()
+        var current = try db.query("PRAGMA user_version;").first?.values.first?.int ?? 0
+        if current < 1 {
+            try db.exec(Self.schemaV1)
+            current = 1
+        }
+        if current < 2 {
+            try db.exec(Self.schemaV2)
+            try db.exec("PRAGMA user_version = 2;")
+            current = 2
+        }
+    }
+
+    public static func inMemory() throws -> LegadoStore {
+        try LegadoStore(path: ":memory:")
+    }
+
+    /// 应用默认数据库路径：Application Support/Legado/legado.db
+    public static func defaultPath() throws -> String {
+        let base = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        let dir = base.appendingPathComponent("Legado", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("legado.db").path
+    }
+
+    // MARK: - Migration
+
+    public func migrate() throws {
+        let current = try schemaVersion()
+        if current > Self.schemaVersion {
+            throw StorageError.execute("数据库版本 \(current) 高于应用支持的 \(Self.schemaVersion)")
+        }
+        if current < 1 {
+            try db.exec(Self.schemaV1)
+            try db.exec("PRAGMA user_version = 1;")
+        }
+        if (try schemaVersion()) < 2 {
+            try db.exec(Self.schemaV2)
+            try db.exec("PRAGMA user_version = 2;")
+        }
+    }
+
+    public func schemaVersion() throws -> Int {
+        let rows = try db.query("PRAGMA user_version;")
+        return Int(rows.first?.values.first?.int ?? 0)
+    }
+
+    public func tableNames() throws -> [String] {
+        try db.query("SELECT name FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' ORDER BY name;")
+            .compactMap { $0["name"]?.string }
+    }
+
+    public func count(in table: String) throws -> Int {
+        let allowed = Set(Self.allTables)
+        guard allowed.contains(table) else { throw StorageError.execute("未知表 \(table)") }
+        let rows = try db.query("SELECT COUNT(*) AS c FROM \(table);")
+        return Int(rows.first?["c"]?.int ?? 0)
+    }
+
+    // MARK: - Books
+
+    public func books() throws -> [Book] {
+        let rows = try db.query("SELECT data FROM books ORDER BY durChapterTime DESC, `order` ASC, name ASC;")
+        return try rows.map { try decode(Book.self, from: $0["data"]?.string) }
+    }
+
+    public func book(bookUrl: String) throws -> Book? {
+        let rows = try db.query("SELECT data FROM books WHERE bookUrl = ? LIMIT 1;", [.text(bookUrl)])
+        return try rows.first.map { try decode(Book.self, from: $0["data"]?.string) }
+    }
+
+    public func saveBook(_ book: Book) throws {
+        let json = try encode(book)
+        try db.run("""
+            INSERT INTO books (bookUrl, name, author, origin, groupId, `order`, durChapterIndex, durChapterTime, data)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(bookUrl) DO UPDATE SET
+              name=excluded.name, author=excluded.author, origin=excluded.origin, groupId=excluded.groupId,
+              `order`=excluded.`order`, durChapterIndex=excluded.durChapterIndex,
+              durChapterTime=excluded.durChapterTime, data=excluded.data;
+            """, [.text(book.bookUrl), .text(book.name), .text(book.author), .text(book.origin), .int(book.group),
+                  .int(Int64(book.order)), .int(Int64(book.durChapterIndex)), .int(book.durChapterTime), .text(json)])
+    }
+
+    public func saveBooks(_ books: [Book]) throws {
+        try db.transaction { for book in books { try saveBook(book) } }
+    }
+
+    public func deleteBook(bookUrl: String) throws {
+        try db.transaction {
+            try db.run("DELETE FROM chapters WHERE bookUrl = ?;", [.text(bookUrl)])
+            try db.run("DELETE FROM local_contents WHERE bookUrl = ?;", [.text(bookUrl)])
+            try db.run("DELETE FROM books WHERE bookUrl = ?;", [.text(bookUrl)])
+        }
+    }
+
+    public func updateProgress(bookUrl: String, chapterIndex: Int, chapterPos: Int, chapterTitle: String?) throws {
+        guard var book = try book(bookUrl: bookUrl) else { return }
+        book.durChapterIndex = chapterIndex
+        book.durChapterPos = chapterPos
+        book.durChapterTitle = chapterTitle ?? book.durChapterTitle
+        book.durChapterTime = Int64(Date().timeIntervalSince1970 * 1000)
+        try saveBook(book)
+    }
+
+    // MARK: - Chapters
+
+    public func chapters(bookUrl: String) throws -> [BookChapter] {
+        let rows = try db.query("SELECT data FROM chapters WHERE bookUrl = ? ORDER BY idx ASC;", [.text(bookUrl)])
+        return try rows.map { try decode(BookChapter.self, from: $0["data"]?.string) }
+    }
+
+    public func saveChapters(bookUrl: String, _ chapters: [BookChapter]) throws {
+        try db.transaction {
+            try db.run("DELETE FROM chapters WHERE bookUrl = ?;", [.text(bookUrl)])
+            for (idx, chapter) in chapters.enumerated() {
+                let json = try encode(chapter)
+                try db.run("INSERT INTO chapters (bookUrl, idx, title, url, data) VALUES (?, ?, ?, ?, ?);",
+                           [.text(bookUrl), .int(Int64(idx)), .text(chapter.title), .text(chapter.url), .text(json)])
+            }
+        }
+    }
+
+    public func deleteChapters(bookUrl: String) throws {
+        try db.run("DELETE FROM chapters WHERE bookUrl = ?;", [.text(bookUrl)])
+    }
+
+    // MARK: - Local book contents (Phase 3)
+
+    /// 本地书章节正文（TXT/EPUB 导入时写入纯文本或 XHTML 片段）。
+    public func localContent(bookUrl: String, index: Int) throws -> String? {
+        let rows = try db.query("SELECT content FROM local_contents WHERE bookUrl = ? AND idx = ? LIMIT 1;",
+                                [.text(bookUrl), .int(Int64(index))])
+        return rows.first?["content"]?.string
+    }
+
+    public func localContents(bookUrl: String) throws -> [Int: String] {
+        let rows = try db.query("SELECT idx, content FROM local_contents WHERE bookUrl = ? ORDER BY idx ASC;", [.text(bookUrl)])
+        var result: [Int: String] = [:]
+        for row in rows {
+            if let idx = row["idx"]?.int, let content = row["content"]?.string {
+                result[Int(idx)] = content
+            }
+        }
+        return result
+    }
+
+    public func saveLocalContents(bookUrl: String, contents: [String]) throws {
+        try db.transaction {
+            try db.run("DELETE FROM local_contents WHERE bookUrl = ?;", [.text(bookUrl)])
+            for (index, content) in contents.enumerated() {
+                try db.run("INSERT INTO local_contents (bookUrl, idx, content) VALUES (?, ?, ?);",
+                           [.text(bookUrl), .int(Int64(index)), .text(content)])
+            }
+        }
+    }
+
+    // MARK: - Book groups
+
+    public func bookGroups() throws -> [BookGroup] {
+        let rows = try db.query("SELECT data FROM book_groups ORDER BY `order` ASC, groupId ASC;")
+        return try rows.map { try decode(BookGroup.self, from: $0["data"]?.string) }
+    }
+
+    public func saveBookGroup(_ group: BookGroup) throws {
+        let json = try encode(group)
+        try db.run("""
+            INSERT INTO book_groups (groupId, groupName, `order`, show, data) VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(groupId) DO UPDATE SET groupName=excluded.groupName, `order`=excluded.`order`, show=excluded.show, data=excluded.data;
+            """, [.int(group.groupId), .text(group.groupName), .int(Int64(group.order)), .int(group.show ? 1 : 0), .text(json)])
+    }
+
+    public func saveBookGroups(_ groups: [BookGroup]) throws {
+        try db.transaction { for group in groups { try saveBookGroup(group) } }
+    }
+
+    /// 删除分组：组内书籍回到「全部」（groupId = 0）。
+    public func deleteBookGroup(groupId: Int64) throws {
+        try db.transaction {
+            try db.run("DELETE FROM book_groups WHERE groupId = ?;", [.int(groupId)])
+            for var book in try books() where book.group == groupId {
+                book.group = 0
+                try saveBook(book)
+            }
+        }
+    }
+
+    public func setBookGroup(bookUrls: [String], groupId: Int64) throws {
+        try db.transaction {
+            for url in bookUrls {
+                guard var book = try book(bookUrl: url) else { continue }
+                book.group = groupId
+                try saveBook(book)
+            }
+        }
+    }
+
+    // MARK: - Book sources
+
+    public func bookSources() throws -> [BookSource] {
+        let rows = try db.query("SELECT data FROM book_sources ORDER BY customOrder ASC, name ASC;")
+        return try rows.map { try decode(BookSource.self, from: $0["data"]?.string) }
+    }
+
+    public func saveBookSource(_ source: BookSource) throws {
+        let json = try encode(source)
+        try db.run("""
+            INSERT INTO book_sources (bookSourceUrl, name, groupName, enabled, customOrder, data)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(bookSourceUrl) DO UPDATE SET
+              name=excluded.name, groupName=excluded.groupName, enabled=excluded.enabled,
+              customOrder=excluded.customOrder, data=excluded.data;
+            """, [.text(source.bookSourceUrl), .text(source.bookSourceName), .text(source.bookSourceGroup ?? ""),
+                  .int(source.enabled ? 1 : 0), .int(Int64(source.customOrder)), .text(json)])
+    }
+
+    public func saveBookSources(_ sources: [BookSource]) throws {
+        try db.transaction { for source in sources { try saveBookSource(source) } }
+    }
+
+    public func deleteBookSources(_ urls: [String]) throws {
+        try db.transaction { for url in urls { try db.run("DELETE FROM book_sources WHERE bookSourceUrl = ?;", [.text(url)]) } }
+    }
+
+    // MARK: - Replace rules
+
+    public func replaceRules() throws -> [ReplaceRule] {
+        let rows = try db.query("SELECT data FROM replace_rules ORDER BY id ASC;")
+        return try rows.map { try decode(ReplaceRule.self, from: $0["data"]?.string) }
+    }
+
+    public func saveReplaceRule(_ rule: ReplaceRule) throws {
+        let json = try encode(rule)
+        try db.run("""
+            INSERT INTO replace_rules (id, name, enabled, data) VALUES (?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET name=excluded.name, enabled=excluded.enabled, data=excluded.data;
+            """, [.int(rule.id), .text(rule.name), .int(rule.isEnabled ? 1 : 0), .text(json)])
+    }
+
+    public func deleteReplaceRule(id: Int64) throws {
+        try db.run("DELETE FROM replace_rules WHERE id = ?;", [.int(id)])
+    }
+
+    // MARK: - Highlight rules
+
+    public func highlightRules() throws -> [HighlightRule] {
+        let rows = try db.query("SELECT data FROM highlight_rules ORDER BY id ASC;")
+        return try rows.map { try decode(HighlightRule.self, from: $0["data"]?.string) }
+    }
+
+    public func saveHighlightRule(_ rule: HighlightRule) throws {
+        let json = try encode(rule)
+        try db.run("""
+            INSERT INTO highlight_rules (id, data) VALUES (?, ?)
+            ON CONFLICT(id) DO UPDATE SET data=excluded.data;
+            """, [.int(rule.id), .text(json)])
+    }
+
+    public func deleteHighlightRule(id: Int64) throws {
+        try db.run("DELETE FROM highlight_rules WHERE id = ?;", [.int(id)])
+    }
+
+    // MARK: - Highlights / bookmarks / memos
+
+    public func highlights(bookUrl: String) throws -> [BookHighlight] {
+        let rows = try db.query("SELECT data FROM highlights WHERE bookUrl = ? ORDER BY chapterIndex ASC, chapterPos ASC;", [.text(bookUrl)])
+        return try rows.map { try decode(BookHighlight.self, from: $0["data"]?.string) }
+    }
+
+    public func saveHighlight(_ highlight: BookHighlight) throws {
+        let id = highlight.id ?? "\(highlight.bookUrl)|\(highlight.chapterIndex)|\(highlight.chapterPos)|\(highlight.chapterPosEnd)"
+        let json = try encode(highlight)
+        try db.run("""
+            INSERT INTO highlights (id, bookUrl, chapterIndex, chapterPos, data) VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET data=excluded.data;
+            """, [.text(id), .text(highlight.bookUrl), .int(Int64(highlight.chapterIndex)), .int(Int64(highlight.chapterPos)), .text(json)])
+    }
+
+    public func deleteHighlight(id: String) throws {
+        try db.run("DELETE FROM highlights WHERE id = ?;", [.text(id)])
+    }
+
+    public func bookmarks(bookUrl: String? = nil) throws -> [Bookmark] {
+        let rows: [[String: SQLValue]]
+        if let bookUrl {
+            rows = try db.query("SELECT data FROM bookmarks WHERE bookUrl = ? ORDER BY chapterIndex ASC, chapterPos ASC;", [.text(bookUrl)])
+        } else {
+            rows = try db.query("SELECT data FROM bookmarks ORDER BY chapterIndex DESC;")
+        }
+        return try rows.map { try decode(Bookmark.self, from: $0["data"]?.string) }
+    }
+
+    public func saveBookmark(_ bookmark: Bookmark) throws {
+        let id = bookmark.id
+        let json = try encode(bookmark)
+        try db.run("""
+            INSERT INTO bookmarks (id, bookUrl, chapterIndex, chapterPos, data) VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET data=excluded.data;
+            """, [.text(id), .text(bookmark.bookUrl ?? ""), .int(Int64(bookmark.chapterIndex)), .int(Int64(bookmark.chapterPos)), .text(json)])
+    }
+
+    public func deleteBookmark(id: String) throws {
+        try db.run("DELETE FROM bookmarks WHERE id = ?;", [.text(id)])
+    }
+
+    public func memo(bookUrl: String) throws -> BookMemo? {
+        let rows = try db.query("SELECT data FROM book_memos WHERE bookUrl = ? LIMIT 1;", [.text(bookUrl)])
+        return try rows.first.map { try decode(BookMemo.self, from: $0["data"]?.string) }
+    }
+
+    public func saveMemo(_ memo: BookMemo) throws {
+        let json = try encode(memo)
+        try db.run("""
+            INSERT INTO book_memos (bookUrl, content, updatedAt, data) VALUES (?, ?, ?, ?)
+            ON CONFLICT(bookUrl) DO UPDATE SET content=excluded.content, updatedAt=excluded.updatedAt, data=excluded.data;
+            """, [.text(memo.bookUrl), .text(memo.content), .int(memo.updatedAt), .text(json)])
+    }
+
+    // MARK: - Search history / cache
+
+    public func searchHistory(limit: Int = 30) throws -> [String] {
+        try db.query("SELECT keyword FROM search_keywords ORDER BY time DESC LIMIT ?;", [.int(Int64(limit))])
+            .compactMap { $0["keyword"]?.string }
+    }
+
+    public func addSearchHistory(_ keyword: String) throws {
+        let trimmed = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        try db.run("""
+            INSERT INTO search_keywords (keyword, time) VALUES (?, ?)
+            ON CONFLICT(keyword) DO UPDATE SET time=excluded.time;
+            """, [.text(trimmed), .int(Int64(Date().timeIntervalSince1970 * 1000))])
+    }
+
+    public func clearSearchHistory() throws {
+        try db.run("DELETE FROM search_keywords;")
+    }
+
+    public func cache(key: String) throws -> String? {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let rows = try db.query("SELECT value, expiresAt FROM caches WHERE key = ? LIMIT 1;", [.text(key)])
+        guard let row = rows.first, let value = row["value"]?.string else { return nil }
+        if let expires = row["expiresAt"]?.int, expires > 0, expires < now {
+            try db.run("DELETE FROM caches WHERE key = ?;", [.text(key)])
+            return nil
+        }
+        return value
+    }
+
+    public func setCache(key: String, value: String, expiresAt: Int64 = 0) throws {
+        try db.run("""
+            INSERT INTO caches (key, value, expiresAt) VALUES (?, ?, ?)
+            ON CONFLICT(key) DO UPDATE SET value=excluded.value, expiresAt=excluded.expiresAt;
+            """, [.text(key), .text(value), .int(expiresAt)])
+    }
+
+    // MARK: - Generic JSON collections
+
+    public func loadJSON<T: Decodable>(_ type: T.Type, table: String, where clause: String? = nil, _ params: [SQLValue] = []) throws -> [T] {
+        guard Self.allTables.contains(table) else { throw StorageError.execute("未知表 \(table)") }
+        let sql = "SELECT data FROM \(table)" + (clause.map { " WHERE \($0)" } ?? "") + ";"
+        return try db.query(sql, params).map { try decode(type, from: $0["data"]?.string) }
+    }
+
+    public func replaceJSON<T: Encodable>(table: String, values: [T]) throws {
+        guard Self.allTables.contains(table) else { throw StorageError.execute("未知表 \(table)") }
+        try db.transaction {
+            try db.run("DELETE FROM \(table);")
+            for value in values {
+                try db.run("INSERT INTO \(table) (data) VALUES (?);", [.text(try encode(value))])
+            }
+        }
+    }
+
+    public func execute(_ sql: String, _ params: [SQLValue] = []) throws {
+        try db.run(sql, params)
+    }
+
+    public func query(_ sql: String, _ params: [SQLValue] = []) throws -> [[String: SQLValue]] {
+        try db.query(sql, params)
+    }
+
+    /// 清空全部业务数据（恢复备份前使用），保留 schema。
+    public func clearAllData() throws {
+        try db.transaction {
+            for table in Self.allTables where table != "book_sources_part" {
+                try db.run("DELETE FROM \(table);")
+            }
+        }
+    }
+
+    // MARK: - Encoding
+
+    private func encode<T: Encodable>(_ value: T) throws -> String {
+        let data = try encoder.encode(value)
+        guard let string = String(data: data, encoding: .utf8) else { throw StorageError.decode("UTF-8 编码失败") }
+        return string
+    }
+
+    private func decode<T: Decodable>(_ type: T.Type, from string: String?) throws -> T {
+        guard let string, let data = string.data(using: .utf8) else { throw StorageError.decode("空数据") }
+        do { return try decoder.decode(type, from: data) } catch { throw StorageError.decode("\(T.self): \(error)") }
+    }
+
+    // MARK: - Schema
+
+    public static let allTables: [String] = [
+        "books", "book_groups", "book_sources", "chapters", "local_contents", "replace_rules", "highlight_rules",
+        "highlights", "book_memos", "bookmarks", "readRecord", "search_keywords", "caches",
+        "cookies", "servers", "ruleSubs", "auto_task_rules", "rssSources", "rssArticles",
+        "rssReadRecords", "rssStars", "txtTocRules", "dictRules", "keyboardAssists", "httpTTS",
+        "searchBooks", "bookSourceCheckStates", "book_sources_part"
+    ]
+
+    private static let schemaV1 = """
+    CREATE TABLE IF NOT EXISTS books (
+      bookUrl TEXT PRIMARY KEY,
+      name TEXT NOT NULL DEFAULT '',
+      author TEXT NOT NULL DEFAULT '',
+      origin TEXT NOT NULL DEFAULT '',
+      groupId INTEGER NOT NULL DEFAULT 0,
+      `order` INTEGER NOT NULL DEFAULT 0,
+      durChapterIndex INTEGER NOT NULL DEFAULT 0,
+      durChapterTime INTEGER NOT NULL DEFAULT 0,
+      data TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_books_group ON books(groupId);
+    CREATE INDEX IF NOT EXISTS idx_books_time ON books(durChapterTime DESC);
+
+    CREATE TABLE IF NOT EXISTS book_groups (
+      groupId INTEGER PRIMARY KEY,
+      groupName TEXT NOT NULL DEFAULT '',
+      `order` INTEGER NOT NULL DEFAULT 0,
+      show INTEGER NOT NULL DEFAULT 1,
+      data TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS book_sources (
+      bookSourceUrl TEXT PRIMARY KEY,
+      name TEXT NOT NULL DEFAULT '',
+      groupName TEXT NOT NULL DEFAULT '',
+      enabled INTEGER NOT NULL DEFAULT 1,
+      customOrder INTEGER NOT NULL DEFAULT 0,
+      data TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_sources_enabled ON book_sources(enabled, customOrder);
+
+    CREATE TABLE IF NOT EXISTS chapters (
+      bookUrl TEXT NOT NULL,
+      idx INTEGER NOT NULL,
+      title TEXT NOT NULL DEFAULT '',
+      url TEXT NOT NULL DEFAULT '',
+      data TEXT NOT NULL,
+      PRIMARY KEY (bookUrl, idx)
+    );
+
+    CREATE TABLE IF NOT EXISTS replace_rules (
+      id INTEGER PRIMARY KEY,
+      name TEXT NOT NULL DEFAULT '',
+      enabled INTEGER NOT NULL DEFAULT 1,
+      data TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS highlight_rules (
+      id INTEGER PRIMARY KEY,
+      data TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS highlights (
+      id TEXT PRIMARY KEY,
+      bookUrl TEXT NOT NULL,
+      chapterIndex INTEGER NOT NULL DEFAULT 0,
+      chapterPos INTEGER NOT NULL DEFAULT 0,
+      data TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_highlights_book ON highlights(bookUrl, chapterIndex);
+
+    CREATE TABLE IF NOT EXISTS book_memos (
+      bookUrl TEXT PRIMARY KEY,
+      content TEXT NOT NULL DEFAULT '',
+      updatedAt INTEGER NOT NULL DEFAULT 0,
+      data TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS bookmarks (
+      id TEXT PRIMARY KEY,
+      bookUrl TEXT NOT NULL DEFAULT '',
+      chapterIndex INTEGER NOT NULL DEFAULT 0,
+      chapterPos INTEGER NOT NULL DEFAULT 0,
+      data TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_bookmarks_book ON bookmarks(bookUrl, chapterIndex);
+
+    CREATE TABLE IF NOT EXISTS readRecord (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      bookName TEXT NOT NULL DEFAULT '',
+      deviceId TEXT NOT NULL DEFAULT 'local',
+      lastRead INTEGER NOT NULL DEFAULT 0,
+      readTime INTEGER NOT NULL DEFAULT 0,
+      data TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS search_keywords (
+      keyword TEXT PRIMARY KEY,
+      time INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS caches (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL DEFAULT '',
+      expiresAt INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS cookies (
+      url TEXT PRIMARY KEY,
+      cookie TEXT NOT NULL DEFAULT '',
+      data TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS servers (
+      id INTEGER PRIMARY KEY,
+      data TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS ruleSubs (
+      id INTEGER PRIMARY KEY,
+      data TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS auto_task_rules (
+      id INTEGER PRIMARY KEY,
+      data TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS rssSources (
+      sourceUrl TEXT PRIMARY KEY,
+      data TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS rssArticles (
+      id TEXT PRIMARY KEY,
+      data TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS rssReadRecords (
+      id TEXT PRIMARY KEY,
+      data TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS rssStars (
+      id TEXT PRIMARY KEY,
+      data TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS txtTocRules (
+      id INTEGER PRIMARY KEY,
+      data TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS dictRules (
+      id INTEGER PRIMARY KEY,
+      data TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS keyboardAssists (
+      id INTEGER PRIMARY KEY,
+      data TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS httpTTS (
+      id INTEGER PRIMARY KEY,
+      data TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS searchBooks (
+      id TEXT PRIMARY KEY,
+      data TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS bookSourceCheckStates (
+      bookSourceUrl TEXT PRIMARY KEY,
+      data TEXT NOT NULL
+    );
+
+    CREATE VIEW IF NOT EXISTS book_sources_part AS
+      SELECT bookSourceUrl, name, groupName, enabled, customOrder FROM book_sources;
+    """
+
+    /// v2：本地书章节正文（Phase 3）。
+    private static let schemaV2 = """
+    CREATE TABLE IF NOT EXISTS local_contents (
+      bookUrl TEXT NOT NULL,
+      idx INTEGER NOT NULL,
+      content TEXT NOT NULL DEFAULT '',
+      PRIMARY KEY (bookUrl, idx)
+    );
+    """
+}

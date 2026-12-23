@@ -1,0 +1,1519 @@
+import Foundation
+import Observation
+import SwiftUI
+import UIKit
+import LegadoCore
+import LegadoReader
+
+/// 阅读器视图模型：加载目录/章节 → 分页（CoreText 内核）→ 页图渲染缓存 → 翻页/进度/书签/排版配置。
+import Foundation
+import LegadoCore
+import LegadoReader
+
+/// Result of re-running replace rules on the current chapter for the preview sheet.
+struct ReplacePreviewResult: Sendable {
+    var originalTitle: String
+    var title: String
+    var originalText: String
+    var replacedText: String
+    /// Rules applicable to this book (enabled, scope matches either title or content), in execution order.
+    var rules: [ReplaceRule]
+    var appliedRuleIDs: Set<Int64>
+    var matches: [Int64: Int]
+    var timedOutRuleIDs: Set<Int64>
+    var manualRuleIDs: Set<Int64>
+    /// Rules temporarily skipped in this preview (not persisted).
+    var excludedRuleIDs: Set<Int64>
+    var useReplaceRule: Bool
+}
+
+/// 阅读器当前长按选中的段落（用于创建手动标注；基于段落而非字符级选区）。
+struct HighlightSelection: Identifiable, Equatable {
+    let id = UUID()
+    var chapterIndex: Int
+    var start: Int
+    var end: Int
+    var text: String
+    var paragraphNum: Int = 0
+}
+
+@MainActor
+@Observable
+final class ReaderViewModel {
+    enum Sheet: String, Identifiable {
+        case toc, bookmarks, settings, progress, replace, highlights
+        var id: String { rawValue }
+    }
+
+    enum LoadState: Equatable {
+        case idle, loading, ready, failed(String)
+    }
+
+    /// 按需字体（宋体/楷体/圆体）下载进度状态。
+    struct FontDownloadState: Equatable {
+        let postScriptName: String
+        let title: String
+        var progress: Double
+    }
+
+    private enum ChapterTarget {
+        case start
+        case end
+        case position(Int)
+        case highlight(BookHighlight)
+    }
+
+    // MARK: - Public state
+
+    private(set) var book: Book
+    @ObservationIgnored let app: AppEnvironment
+
+    private(set) var chapters: [BookChapter] = []
+    private(set) var chapterIndex: Int = 0
+    private(set) var chapterTitle: String = ""
+    private(set) var pages: [TextPage] = []
+    private(set) var pagesRevision = 0
+    private(set) var pageIndex: Int = 0
+    private(set) var plan: ReaderLayoutPlan
+    private(set) var state: LoadState = .idle
+    private(set) var isPaginating = false
+    private(set) var bookmarks: [Bookmark] = []
+    private(set) var imageVersion = 0
+    /// 当前章节替换净化摘要（命中的规则/次数/超时），供替换预览与探针使用。
+    private(set) var replaceSummary = ContentProcessor.ReplaceSummary()
+    /// 本书手动标注（按章节与字符位置排序）。
+    private(set) var highlights: [BookHighlight] = []
+    /// 当前长按选中的段落（新建标注操作条）。
+    private(set) var highlightSelection: HighlightSelection?
+    /// 当前点击命中的已有标注（标注操作条）。
+    private(set) var highlightMenuTarget: BookHighlight?
+    /// 正在编辑笔记的标注与草稿。
+    var noteEditingHighlight: BookHighlight?
+    var noteDraft: String = ""
+
+    var menuVisible = false
+    var activeSheet: Sheet?
+    var toast: String?
+    /// 正在下载的系统字体；`nil` 表示没有进行中的下载。
+    var fontDownload: FontDownloadState?
+    /// 最近一次字体下载/激活失败提示（选择其它字体会清除）。
+    var fontErrorMessage: String?
+
+    // MARK: - Private
+
+    @ObservationIgnored let imageLoader = ReaderImageLoader()
+    @ObservationIgnored private let paginationCache = PaginationCache(capacity: 6)
+    @ObservationIgnored private let pageImageCache = NSCache<NSString, UIImage>()
+    @ObservationIgnored private var contentCache: [Int: ProcessedContent] = [:]
+    @ObservationIgnored private var rawContentCache: [Int: (title: String, content: String)] = [:]
+    @ObservationIgnored private var replaceSummaries: [Int: ContentProcessor.ReplaceSummary] = [:]
+    /// 自动高亮规则匹配缓存（按章节）。
+    @ObservationIgnored private var ruleMatchesCache: [Int: HighlightRuleEngine.ChapterResult] = [:]
+    /// 渲染用高亮叠加缓存（自动规则 + 手动标注，按章节）。
+    @ObservationIgnored private var overlayCache: [Int: HighlightOverlay] = [:]
+    @ObservationIgnored private var plans: [ReaderColorScheme: ReaderLayoutPlan] = [:]
+    @ObservationIgnored private var viewportSize: CGSize = .zero
+    @ObservationIgnored private var viewportInsets: ReaderInsets = .zero
+    @ObservationIgnored private var doublePage = false
+    @ObservationIgnored private var hasViewport = false
+    @ObservationIgnored private var pendingPosition = 0
+    @ObservationIgnored private var repaginateGeneration = 0
+    @ObservationIgnored private var repaginateTask: Task<Void, Never>?
+    @ObservationIgnored private var toastTask: Task<Void, Never>?
+    @ObservationIgnored private var fontTask: Task<Void, Never>?
+    /// 最近一次页位图渲染使用的配色方案（供相邻章节边界页预渲染复用）。
+    @ObservationIgnored private var activeScheme: ReaderColorScheme = .light
+    /// 正在后台渲染的页位图缓存键，避免重复提交同一任务。
+    @ObservationIgnored private var inFlightRenderKeys: Set<String> = []
+    @ObservationIgnored private var didStart = false
+    @ObservationIgnored private var batteryMonitoringConfigured = false
+
+    private static let timeFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = "HH:mm"
+        return formatter
+    }()
+
+    // MARK: - Init
+
+    init(app: AppEnvironment, book: Book, startChapterIndex: Int? = nil, startChapterPos: Int? = nil) {
+        self.app = app
+        self.book = book
+        let targetIndex = startChapterIndex ?? book.durChapterIndex
+        let sameChapter = startChapterIndex == nil || startChapterIndex == book.durChapterIndex
+        let position = startChapterPos ?? (sameChapter ? book.durChapterPos : 0)
+        self.chapterIndex = max(0, targetIndex)
+        self.pendingPosition = max(0, position)
+        self.chapterTitle = book.durChapterTitle ?? ""
+        self.plan = ReaderLayoutPlan.resolve(
+            config: app.readerConfig,
+            pageSize: CGSize(width: 393, height: 852),
+            insets: ReaderInsets(top: 59, bottom: 34),
+            scheme: .light
+        )
+        pageImageCache.totalCostLimit = 120 * 1024 * 1024
+        pageImageCache.countLimit = 16
+        imageLoader.onImageLoaded = { [weak self] in
+            self?.handleRemoteImageLoaded()
+        }
+    }
+
+    // MARK: - Computed
+
+    var config: ReadConfig { app.readerConfig }
+
+    var appearanceMode: AppearanceMode { app.settings.appearanceMode }
+
+    var isDoublePage: Bool { doublePage }
+
+    var realPageCount: Int { pages.count }
+
+    /// 翻页单元跨度：单页模式 1 页/单元，双页模式 2 页/单元（横屏/平板按双栏跨页渲染）。
+    var unitStride: Int { doublePage ? 2 : 1 }
+
+    /// 翻页单元总数（双页模式下向上取整，最后一单元可含空白补页）。
+    var unitCount: Int {
+        guard !pages.isEmpty else { return 0 }
+        return doublePage ? (pages.count + 1) / 2 : pages.count
+    }
+
+    /// 当前单元序号（供翻页容器定位）。
+    var currentUnit: Int { pageIndex / max(1, unitStride) }
+
+    /// 翻页容器是否应锁定用户手势（加载/重排/菜单打开时置空 dataSource）。
+    var isCurlLocked: Bool { state != .ready || isPaginating || menuVisible || pages.isEmpty }
+
+    /// 交给翻页容器的页面：双页模式下若页数为奇数，补一张空白页使左右成对。
+    var displayPages: [TextPage] {
+        guard doublePage, !pages.isEmpty, pages.count % 2 == 1 else { return pages }
+        var result = pages
+        result.append(TextPage(
+            index: pages.count, text: "", title: "", chapterIndex: chapterIndex,
+            height: 0, leftLineSize: 0, lines: [], doublePage: true, isChapterEnd: true
+        ))
+        return result
+    }
+
+    var chapterProgress: Double {
+        guard !pages.isEmpty else { return 0 }
+        return Double(min(pageIndex, pages.count - 1) + 1) / Double(pages.count)
+    }
+
+    var overallProgress: Double {
+        let chapterPortion = Double(chapterIndex) + chapterProgress
+        return min(1, max(0, chapterPortion / Double(max(1, chapters.count))))
+    }
+
+    var currentPage: TextPage? {
+        guard pages.indices.contains(pageIndex) else { return nil }
+        return pages[pageIndex]
+    }
+
+    /// 当前页起始字符偏移（用于配置变化/旋转后重排锚点）。
+    var currentAnchorPosition: Int {
+        pages.indices.contains(pageIndex) ? pages[pageIndex].chapterPosition : pendingPosition
+    }
+
+    var isMenuOpen: Bool { menuVisible }
+
+    func colorScheme(systemIsDark: Bool) -> ReaderColorScheme {
+        switch app.settings.appearanceMode {
+        case .eink: return .eink
+        case .dark: return .dark
+        case .light: return .light
+        case .system: return systemIsDark ? .dark : .light
+        }
+    }
+
+    func renderToken(scheme: ReaderColorScheme) -> String {
+        "\(plans[scheme]?.renderKey ?? plan.renderKey)#\(chapterIndex)#\(pagesRevision)#\(imageVersion)"
+    }
+
+    func palette(for scheme: ReaderColorScheme) -> ReaderPalette {
+        (plans[scheme] ?? plan).palette
+    }
+
+    /// 以当前窗口安全区同步视口（旋转/分屏后尺寸变化时也会重新读取安全区）。
+    func updateViewport(size: CGSize) {
+        updateViewport(size: size, insets: Self.currentSafeAreaInsets())
+    }
+
+    static func currentSafeAreaInsets() -> UIEdgeInsets {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        if let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first,
+           let window = scene.windows.first(where: \.isKeyWindow) ?? scene.windows.first {
+            return window.safeAreaInsets
+        }
+        return UIEdgeInsets(top: 59, left: 0, bottom: 34, right: 0)
+    }
+
+    // MARK: - Lifecycle
+
+    /// ReaderView 出现时调用：读取目录 → 打开起始章节。
+    func start() async {
+        guard !didStart else { return }
+        didStart = true
+        if !hasViewport { applyFallbackViewport() }
+        rebuildPlans()
+        state = .loading
+        let loaded: [BookChapter]
+        do {
+            loaded = try await app.readingChapters(for: book)
+        } catch {
+            state = .failed(Self.message(error))
+            return
+        }
+        guard !loaded.isEmpty else {
+            state = .failed("这本书没有可读章节")
+            return
+        }
+        chapters = loaded
+        chapterIndex = min(max(0, chapterIndex), chapters.count - 1)
+        chapterTitle = chapters[chapterIndex].title
+        await loadBookmarks()
+        await loadHighlights()
+        // 按需下载的系统字体只对当前进程可见，首屏排版前先激活上次选择的字体。
+        await prepareConfiguredFont()
+        await loadChapter(chapterIndex, target: .position(pendingPosition), initial: true)
+    }
+
+    func retry() {
+        didStart = false
+        Task { await start() }
+    }
+
+    /// 退出阅读时同步保存一次进度。
+    func persistProgressNow() async {
+        guard !pages.isEmpty else { return }
+        let page = pages[min(max(0, pageIndex), pages.count - 1)]
+        await app.saveReadingProgress(
+            bookUrl: book.bookUrl,
+            chapterIndex: chapterIndex,
+            chapterPos: page.chapterPosition,
+            chapterTitle: chapterTitle
+        )
+    }
+
+    // MARK: - Viewport
+
+    func updateViewport(size: CGSize, insets: UIEdgeInsets) {
+        guard size.width > 1, size.height > 1 else { return }
+        let readerInsets = ReaderInsets(
+            top: max(0, insets.top), bottom: max(0, insets.bottom),
+            left: max(0, insets.left), right: max(0, insets.right)
+        )
+        let useDouble = Self.shouldUseDoublePage(size: size)
+        let same = hasViewport
+            && abs(size.width - viewportSize.width) < 0.5
+            && abs(size.height - viewportSize.height) < 0.5
+            && abs(readerInsets.top - viewportInsets.top) < 0.5
+            && abs(readerInsets.bottom - viewportInsets.bottom) < 0.5
+            && abs(readerInsets.left - viewportInsets.left) < 0.5
+            && abs(readerInsets.right - viewportInsets.right) < 0.5
+            && useDouble == doublePage
+        guard !same else { return }
+
+        let wasReady = state == .ready
+        let anchor = wasReady ? currentAnchorPosition : pendingPosition
+        viewportSize = size
+        viewportInsets = readerInsets
+        doublePage = useDouble
+        hasViewport = true
+        rebuildPlans()
+        guard wasReady else { return }
+        scheduleRepaginate(anchor: anchor)
+    }
+
+    private func applyFallbackViewport() {
+        var size = CGSize(width: 393, height: 852)
+        var insets = ReaderInsets(top: 59, bottom: 34)
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        if let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first,
+           let window = scene.windows.first(where: \.isKeyWindow) ?? scene.windows.first,
+           window.bounds.width > 0, window.bounds.height > 0 {
+            size = window.bounds.size
+            let safe = window.safeAreaInsets
+            insets = ReaderInsets(top: max(0, safe.top), bottom: max(0, safe.bottom), left: max(0, safe.left), right: max(0, safe.right))
+        }
+        viewportSize = size
+        viewportInsets = insets
+        doublePage = Self.shouldUseDoublePage(size: size)
+        hasViewport = true
+    }
+
+    static func shouldUseDoublePage(size: CGSize) -> Bool {
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        return size.width > size.height || (isPad && size.width >= 700)
+    }
+
+    // MARK: - Config
+
+    /// 修改排版配置：立即重排当前章节并保持阅读位置。
+    func updateConfig(_ mutate: (inout ReadConfig) -> Void) {
+        let anchor = state == .ready ? currentAnchorPosition : pendingPosition
+        app.updateReaderConfig(mutate)
+        rebuildPlans()
+        pageImageCache.removeAllObjects()
+        guard state == .ready else { return }
+        scheduleRepaginate(anchor: anchor)
+    }
+
+    func setAppearanceMode(_ mode: AppearanceMode) {
+        app.updateSettings { $0.appearanceMode = mode }
+    }
+
+    // MARK: - Fonts
+
+    /// 选择系统字体：内置（苹方）或已激活的字体立即生效；按需字体首次使用触发下载。
+    func selectFont(_ choice: ReaderFontChoice) {
+        fontErrorMessage = nil
+        if choice.isBuiltIn || ReaderFontLoader.isActive(choice.postScriptName) {
+            fontTask?.cancel()
+            fontTask = nil
+            fontDownload = nil
+            applyFont(choice)
+            return
+        }
+        let postScript = choice.postScriptName
+        if fontDownload?.postScriptName == postScript { return }
+        fontTask?.cancel()
+        fontDownload = FontDownloadState(postScriptName: postScript, title: choice.displayName, progress: 0)
+        fontTask = Task { [weak self] in
+            guard let self else { return }
+            let ok = await ReaderFontLoader.activate(postScriptName: postScript) { state in
+                Task { @MainActor in
+                    self.handleFontActivation(postScript: postScript, state: state)
+                }
+            }
+            self.finishFontActivation(postScript: postScript, success: ok)
+        }
+    }
+
+    /// 启动时激活已配置的按需字体；失败不阻塞阅读（排版回退到苹方）。
+    private func prepareConfiguredFont() async {
+        let name = app.readerConfig.textFont
+        guard !name.isEmpty, !ReaderFontLoader.isActive(name) else { return }
+        let choice = ReaderFontCatalog.choice(for: name)
+        if fontDownload == nil {
+            fontDownload = FontDownloadState(postScriptName: name, title: choice.displayName, progress: 0)
+        }
+        let ok = await ReaderFontLoader.activate(postScriptName: name) { [weak self] state in
+            Task { @MainActor [weak self] in
+                self?.handleFontActivation(postScript: name, state: state)
+            }
+        }
+        if fontDownload?.postScriptName == name { fontDownload = nil }
+        if !ok {
+            let message = "字体下载失败，已使用苹方"
+            fontErrorMessage = message
+            showToast(message)
+        }
+    }
+
+    private func handleFontActivation(postScript: String, state: ReaderFontActivationState) {
+        guard var download = fontDownload, download.postScriptName == postScript else { return }
+        if case .downloading(let progress) = state {
+            let updated = max(download.progress, progress)
+            guard updated != download.progress else { return }
+            download.progress = updated
+            fontDownload = download
+        }
+    }
+
+    private func finishFontActivation(postScript: String, success: Bool) {
+        guard fontDownload?.postScriptName == postScript else { return }
+        fontDownload = nil
+        fontTask = nil
+        guard success, let choice = ReaderFontCatalog.choices.first(where: { $0.postScriptName == postScript }) else {
+            let message = "字体下载失败，请检查网络后重试"
+            fontErrorMessage = message
+            showToast(message)
+            return
+        }
+        applyFont(choice)
+    }
+
+    private func applyFont(_ choice: ReaderFontChoice) {
+        let target = choice.postScriptName
+        guard app.readerConfig.textFont != target else { return }
+        updateConfig { config in
+            config.textFont = target
+            config.titleFont = target
+        }
+    }
+
+    private func rebuildPlans() {
+        let config = app.readerConfig
+        var resolved: [ReaderColorScheme: ReaderLayoutPlan] = [:]
+        let pageSize = viewportSize.width > 1 ? viewportSize : CGSize(width: 393, height: 852)
+        for scheme in ReaderColorScheme.allCases {
+            resolved[scheme] = ReaderLayoutPlan.resolve(
+                config: config,
+                pageSize: pageSize,
+                insets: viewportInsets,
+                doublePage: doublePage,
+                scheme: scheme
+            )
+        }
+        plans = resolved
+        if let light = resolved[.light] { plan = light }
+    }
+
+    // MARK: - Chapter loading & pagination
+
+    private func scheduleRepaginate(anchor: Int) {
+        repaginateGeneration += 1
+        let generation = repaginateGeneration
+        repaginateTask?.cancel()
+        isPaginating = true
+        repaginateTask = Task { [weak self] in
+            await self?.repaginate(anchor: anchor, generation: generation)
+        }
+    }
+
+    private func repaginate(anchor: Int, generation: Int) async {
+        let index = chapterIndex
+        let layoutPlan = plan
+        do {
+            let processed = try await processedContent(for: index)
+            let newPages = await pages(for: processed, chapterIndex: index, layoutPlan: layoutPlan)
+            guard generation == repaginateGeneration, index == chapterIndex else { return }
+            pages = newPages
+            pagesRevision += 1
+            pageIndex = normalizedPageIndex(
+                TextChapterLayout(plan: layoutPlan).pageIndex(forChapterPosition: anchor, in: newPages),
+                count: newPages.count
+            )
+            pendingPosition = newPages.isEmpty ? 0 : newPages[pageIndex].chapterPosition
+            isPaginating = false
+            state = .ready
+            replaceSummary = replaceSummaries[index] ?? ContentProcessor.ReplaceSummary()
+            persistProgress()
+            prefetchNeighbors(around: index, layoutPlan: layoutPlan)
+        } catch {
+            guard generation == repaginateGeneration else { return }
+            isPaginating = false
+            if pages.isEmpty {
+                state = .failed(Self.message(error))
+            } else {
+                showToast(Self.message(error))
+            }
+        }
+    }
+
+    private func loadChapter(_ index: Int, target: ChapterTarget, initial: Bool = false) async {
+        guard index >= 0, index < chapters.count else { return }
+        repaginateGeneration += 1
+        let generation = repaginateGeneration
+        repaginateTask?.cancel()
+        if initial { state = .loading }
+        isPaginating = true
+        do {
+            let processed = try await processedContent(for: index)
+            let layoutPlan = plan
+            let newPages = await pages(for: processed, chapterIndex: index, layoutPlan: layoutPlan)
+            guard generation == repaginateGeneration else { return }
+            let layout = TextChapterLayout(plan: layoutPlan)
+            let rawIndex: Int
+            switch target {
+            case .start:
+                rawIndex = 0
+            case .end:
+                rawIndex = max(0, newPages.count - 1)
+            case .position(let position):
+                let clamped = min(max(0, position), processed.bodyTextLength)
+                rawIndex = layout.pageIndex(forChapterPosition: clamped, in: newPages)
+            case .highlight(let highlight):
+                let anchor = HighlightAnchor.reanchor(
+                    text: processed.plainText, start: highlight.chapterPos,
+                    end: highlight.chapterPosEnd, bookText: highlight.bookText
+                )
+                let position = anchor?.start ?? highlight.chapterPos
+                let clamped = min(max(0, position), processed.bodyTextLength)
+                rawIndex = layout.pageIndex(forChapterPosition: clamped, in: newPages)
+            }
+            chapterIndex = index
+            replaceSummary = replaceSummaries[index] ?? ContentProcessor.ReplaceSummary()
+            chapterTitle = processed.title.isEmpty ? chapters[index].title : processed.title
+            pages = newPages
+            pagesRevision += 1
+            pageIndex = normalizedPageIndex(rawIndex, count: newPages.count)
+            pendingPosition = newPages.isEmpty ? 0 : newPages[pageIndex].chapterPosition
+            isPaginating = false
+            state = .ready
+            if initial { PerfProbe.shared.markModelReady() }
+            persistProgress()
+            prefetchNeighbors(around: index, layoutPlan: layoutPlan)
+        } catch {
+            guard generation == repaginateGeneration else { return }
+            isPaginating = false
+            if initial || pages.isEmpty {
+                state = .failed(Self.message(error))
+            } else {
+                showToast(Self.message(error))
+            }
+        }
+    }
+
+    private func processedContent(for index: Int) async throws -> ProcessedContent {
+        if let cached = contentCache[index] { return cached }
+        guard chapters.indices.contains(index) else { throw LegadoError.reader("章节不存在") }
+        let result = try await app.readerContent(book: book, chapter: chapters[index], chapters: chapters)
+        rawContentCache[index] = result
+        if rawContentCache.count > 8 {
+            let removable = rawContentCache.keys.filter { abs($0 - index) > 1 }.sorted { abs($0 - index) > abs($1 - index) }
+            for key in removable.prefix(rawContentCache.count - 8) { rawContentCache.removeValue(forKey: key) }
+        }
+        let useReplace = app.bookUsesReplaceRule(book)
+        let rules = useReplace ? app.replaceRules(for: book) : []
+        let highlightRules = app.highlightRules(for: book)
+        let bookName = book.name
+        let bookAuthor = book.author
+        let options = ContentProcessor.Options(
+            reSegment: book.readConfig?.reSegment ?? false,
+            removeDuplicateTitle: true,
+            replaceRules: rules,
+            bookName: book.name,
+            bookAuthor: book.author
+        )
+        // 替换净化与自动高亮匹配都在后台线程完成：高亮基于净化后的标题/正文偏移。
+        let combined = await Task.detached(priority: .userInitiated) { () -> (ContentProcessor.ProcessResult, HighlightRuleEngine.ChapterResult) in
+            let replaceResult = ContentProcessor.processDetailed(html: result.content, title: result.title, options: options)
+            let highlightResult = HighlightRuleEngine.match(
+                title: replaceResult.content.title, body: replaceResult.content.plainText,
+                rules: highlightRules, bookName: bookName, bookAuthor: bookAuthor
+            )
+            return (replaceResult, highlightResult)
+        }.value
+        let processedResult = combined.0
+        let highlightResult = combined.1
+        let timedOut = processedResult.replace.timedOutRuleIDs
+        if !timedOut.isEmpty {
+            await handleReplaceTimeouts(timedOut)
+        }
+        if !highlightResult.timedOutRuleIDs.isEmpty {
+            await handleHighlightTimeouts(highlightResult.timedOutRuleIDs)
+        }
+        let processed = processedResult.content
+        contentCache[index] = processed
+        replaceSummaries[index] = processedResult.replace
+        ruleMatchesCache[index] = highlightResult
+        overlayCache[index] = HighlightOverlay(
+            result: highlightResult,
+            manual: manualHighlightRanges(chapterIndex: index, processed: processed)
+        )
+        if index == chapterIndex {
+            replaceSummary = processedResult.replace
+        }
+        if contentCache.count > 8 {
+            let removable = contentCache.keys
+                .filter { abs($0 - index) > 1 }
+                .sorted { abs($0 - index) > abs($1 - index) }
+            for key in removable.prefix(contentCache.count - 8) {
+                contentCache.removeValue(forKey: key)
+            }
+        }
+        return processed
+    }
+
+    /// 替换规则执行超时：自动禁用并持久化，同时提示用户。
+    private func handleReplaceTimeouts(_ ids: [Int64]) async {
+        let names = ids.compactMap { id in app.replaceRules.first(where: { $0.id == id })?.name }.filter { !$0.isEmpty }
+        await app.autoDisableReplaceRules(ids: ids)
+        let label = names.first ?? "未命名规则"
+        showToast("替换规则「\(label)」执行超时，已自动禁用")
+    }
+
+    /// 高亮规则执行超时：自动禁用并持久化，同时提示用户。
+    private func handleHighlightTimeouts(_ ids: [Int64]) async {
+        let names = ids.compactMap { id in app.highlightRules.first(where: { $0.id == id })?.name }.filter { !$0.isEmpty }
+        await app.autoDisableHighlightRules(ids: ids)
+        let label = names.first ?? "未命名规则"
+        showToast("高亮规则「\(label)」执行超时，已自动禁用")
+    }
+
+    /// 本书手动标注在指定章节的渲染区间（按 `bookText` 锚点重定位）。
+    private func manualHighlightRanges(chapterIndex: Int, processed: ProcessedContent) -> [HighlightRuleEngine.Range] {
+        let plain = processed.plainText
+        let bodyLength = (plain as NSString).length
+        guard bodyLength > 0 else { return [] }
+        var ranges: [HighlightRuleEngine.Range] = []
+        for highlight in highlights where highlight.chapterIndex == chapterIndex {
+            let start = max(0, min(highlight.chapterPos, bodyLength))
+            let end = max(start, min(highlight.chapterPosEnd, bodyLength))
+            guard let anchor = HighlightAnchor.reanchor(
+                text: plain, start: start, end: end, bookText: highlight.bookText
+            ), anchor.end > anchor.start, anchor.start < bodyLength else { continue }
+            let style = HighlightStyle.decode(highlight.style) ?? HighlightStyle.defaultManual
+            ranges.append(HighlightRuleEngine.Range(
+                start: max(0, anchor.start), end: min(bodyLength, anchor.end),
+                style: style, applyToTitle: false, applyToBody: true
+            ))
+        }
+        return ranges
+    }
+
+    /// 获取/构建一页渲染用的高亮叠加（自动规则 + 手动标注）。
+    private func overlay(for chapterIndex: Int, processed: ProcessedContent? = nil) -> HighlightOverlay {
+        if let cached = overlayCache[chapterIndex] { return cached }
+        let result = ruleMatchesCache[chapterIndex] ?? HighlightRuleEngine.ChapterResult()
+        guard let content = processed ?? contentCache[chapterIndex] else {
+            return HighlightOverlay(result: result)
+        }
+        let overlay = HighlightOverlay(
+            result: result, manual: manualHighlightRanges(chapterIndex: chapterIndex, processed: content)
+        )
+        overlayCache[chapterIndex] = overlay
+        return overlay
+    }
+
+    /// 标注增删改后重建全部叠加缓存并让当前页位图失效（不重新分页）。
+    private func rebuildHighlightOverlays() {
+        overlayCache.removeAll()
+        for (index, processed) in contentCache {
+            let result = ruleMatchesCache[index] ?? HighlightRuleEngine.ChapterResult()
+            overlayCache[index] = HighlightOverlay(
+                result: result, manual: manualHighlightRanges(chapterIndex: index, processed: processed)
+            )
+        }
+        pageImageCache.removeAllObjects()
+        imageVersion += 1
+    }
+
+    private func pages(for processed: ProcessedContent, chapterIndex: Int, layoutPlan: ReaderLayoutPlan) async -> [TextPage] {
+        let fingerprint = ReaderPaginationKey.contentFingerprint(processed)
+        let key = ReaderPaginationKey.chapter(
+            bookUrl: book.bookUrl,
+            chapterIndex: chapterIndex,
+            contentFingerprint: fingerprint,
+            layoutKey: layoutPlan.layoutKey
+        )
+        if let cached = await paginationCache.pages(for: key) { return cached }
+        let layout = TextChapterLayout(plan: layoutPlan)
+        let result = await Task.detached(priority: .userInitiated) {
+            layout.paginate(processed: processed, chapterIndex: chapterIndex)
+        }.value
+        await paginationCache.store(result, for: key)
+        return result
+    }
+
+    private func normalizedPageIndex(_ index: Int, count: Int) -> Int {
+        guard count > 0 else { return 0 }
+        var value = min(max(0, index), count - 1)
+        if doublePage, value % 2 == 1 { value -= 1 }
+        return max(0, value)
+    }
+
+    /// 预取相邻章节正文/分页，并预渲染边界页位图（下一章首单元 / 上一章末单元，后台绘制）。
+    private func prefetchNeighbors(around index: Int, layoutPlan: ReaderLayoutPlan) {
+        for target in [index + 1, index - 1] where target >= 0 && target < chapters.count {
+            Task { [weak self] in
+                guard let self else { return }
+                do {
+                    let processed = try await self.processedContent(for: target)
+                    let neighborPages = await self.pages(for: processed, chapterIndex: target, layoutPlan: layoutPlan)
+                    self.prefetchBoundaryImage(
+                        target: target, processed: processed, chapterPages: neighborPages, layoutPlan: layoutPlan
+                    )
+                } catch {
+                    // 预取失败不影响当前章阅读，翻页时按需加载并给出错误提示
+                }
+            }
+        }
+    }
+
+    /// 预渲染相邻章节进入阅读时立刻需要的那一页位图：下一章首单元、上一章末单元。
+    private func prefetchBoundaryImage(
+        target: Int, processed: ProcessedContent, chapterPages: [TextPage], layoutPlan: ReaderLayoutPlan
+    ) {
+        guard !chapterPages.isEmpty, target != chapterIndex, target >= 0, target < chapters.count else { return }
+        let renderPlan = plans[activeScheme] ?? layoutPlan
+        // 章节已按旧排版重排时分页已过期：跳过，翻页时走正常分页路径。
+        guard renderPlan.layoutKey == layoutPlan.layoutKey else { return }
+        let stride = unitStride
+        let totalUnits = stride > 1 ? (chapterPages.count + 1) / 2 : chapterPages.count
+        let unit = target > chapterIndex ? 0 : max(0, totalUnits - 1)
+        let title = processed.title.isEmpty ? chapters[target].title : processed.title
+        guard let job = makeRenderJob(
+            chapterPages: chapterPages, unit: unit, stride: stride, plan: renderPlan,
+            chapterIndex: target, chapterTitle: title, chapterCount: chapters.count,
+            overlay: overlay(for: target, processed: processed)
+        ) else { return }
+        scheduleBackgroundRender(job: job, plan: renderPlan)
+    }
+
+    // MARK: - Page navigation
+
+    private struct BodyLineHit {
+        let pageIndex: Int
+        let line: TextLine
+    }
+
+    /// 将视图坐标映射到当前翻页单元内的正文行（双页按左右列区分）。
+    private func bodyLine(at point: CGPoint, in size: CGSize) -> BodyLineHit? {
+        guard state == .ready, !pages.isEmpty, size.width > 1, size.height > 1 else { return nil }
+        let pageSize = plan.geometry.pageSize
+        let scaled = CGPoint(
+            x: point.x * pageSize.width / size.width,
+            y: point.y * pageSize.height / size.height
+        )
+        let stride = unitStride
+        let start = currentUnit * stride
+        guard pages.indices.contains(start) else { return nil }
+        var pageIndex = start
+        var column = 0
+        if doublePage, pages.indices.contains(start + 1), scaled.x > pageSize.width / 2 {
+            pageIndex = start + 1
+            column = 1
+        }
+        let page = pages[pageIndex]
+        let content = plan.geometry.contentRect(column: column)
+        let localY = scaled.y - content.minY
+        guard localY >= -24, localY <= content.height + 24 else { return nil }
+        let candidates = page.lines.filter { !$0.isTitle && !$0.isImage }
+        guard let line = candidates.min(by: { lhs, rhs in
+            abs((lhs.lineTop + lhs.lineBottom) / 2 - localY) < abs((rhs.lineTop + rhs.lineBottom) / 2 - localY)
+        }) else { return nil }
+        return BodyLineHit(pageIndex: pageIndex, line: line)
+    }
+
+    /// 点击位置命中的已有手动标注入（与所在行有交集即视为命中）。
+    private func highlightHit(at point: CGPoint, in size: CGSize) -> BookHighlight? {
+        guard let hit = bodyLine(at: point, in: size), let processed = contentCache[chapterIndex] else { return nil }
+        let line = hit.line
+        let lineStart = line.chapterPosition
+        let lineEnd = lineStart + line.charLength
+        let plain = processed.plainText
+        let bodyLength = (plain as NSString).length
+        for highlight in highlights where highlight.chapterIndex == chapterIndex {
+            let start = max(0, min(highlight.chapterPos, bodyLength))
+            let end = max(start, min(highlight.chapterPosEnd, bodyLength))
+            guard let anchor = HighlightAnchor.reanchor(
+                text: plain, start: start, end: end, bookText: highlight.bookText
+            ) else { continue }
+            if lineStart < anchor.end && lineEnd > anchor.start { return highlight }
+        }
+        return nil
+    }
+
+    /// 九宫格点击：左 1/3 上一页，右 1/3 下一页，中间切换菜单；点中已有标注弹出标注菜单。
+    func handleTap(at point: CGPoint, in size: CGSize) {
+        if highlightSelection != nil {
+            highlightSelection = nil
+            return
+        }
+        if highlightMenuTarget != nil {
+            highlightMenuTarget = nil
+            return
+        }
+        if menuVisible {
+            menuVisible = false
+            return
+        }
+        guard state == .ready, !pages.isEmpty else { return }
+        if let hit = highlightHit(at: point, in: size) {
+            highlightMenuTarget = hit
+            return
+        }
+        let xRatio = point.x / max(1, size.width)
+        if xRatio < 0.34 {
+            goPrevPage()
+        } else if xRatio > 0.66 {
+            goNextPage()
+        } else {
+            menuVisible = true
+        }
+    }
+
+    func toggleMenu() {
+        menuVisible.toggle()
+    }
+
+    /// 从菜单打开面板：收起菜单与按钮态。
+    func openSheet(_ sheet: Sheet) {
+        menuVisible = false
+        activeSheet = sheet
+    }
+
+    /// 翻页容器（手势卷曲）完成翻页后回调，参数为当前展示的左侧页索引。
+    func containerDidChangePage(_ displayIndex: Int) {
+        guard state == .ready, !pages.isEmpty else { return }
+        let target = normalizedPageIndex(displayIndex, count: pages.count)
+        guard target != pageIndex else { return }
+        pageIndex = target
+        pendingPosition = pages[target].chapterPosition
+        persistProgress()
+    }
+
+    func goNextPage() {
+        guard state == .ready, !pages.isEmpty else { return }
+        let step = doublePage ? 2 : 1
+        if pageIndex + step < pages.count {
+            pageIndex = normalizedPageIndex(pageIndex + step, count: pages.count)
+            pendingPosition = pages[pageIndex].chapterPosition
+            persistProgress()
+        } else {
+            Task { await loadChapter(chapterIndex + 1, target: .start) }
+        }
+    }
+
+    func goPrevPage() {
+        guard state == .ready, !pages.isEmpty else { return }
+        let step = doublePage ? 2 : 1
+        if pageIndex - step >= 0 {
+            pageIndex = normalizedPageIndex(pageIndex - step, count: pages.count)
+            pendingPosition = pages[pageIndex].chapterPosition
+            persistProgress()
+        } else {
+            Task { await loadChapter(chapterIndex - 1, target: .end) }
+        }
+    }
+
+    func goNextChapter() {
+        guard chapterIndex + 1 < chapters.count else { showToast("已是最后一章"); return }
+        Task { await loadChapter(chapterIndex + 1, target: .start) }
+    }
+
+    func goPrevChapter() {
+        guard chapterIndex - 1 >= 0 else { showToast("已是第一章"); return }
+        Task { await loadChapter(chapterIndex - 1, target: .start) }
+    }
+
+    /// 跳转章节（可带章节内字符偏移）。
+    func jumpToChapter(_ index: Int, position: Int = 0) {
+        activeSheet = nil
+        menuVisible = false
+        guard chapters.indices.contains(index) else { return }
+        if index == chapterIndex, state == .ready {
+            jumpToPosition(position)
+            return
+        }
+        Task { await loadChapter(index, target: .position(position)) }
+    }
+
+    /// 跳转当前章节内的字符偏移。
+    func jumpToPosition(_ position: Int) {
+        guard state == .ready, !pages.isEmpty else { return }
+        let idx = TextChapterLayout(plan: plan).pageIndex(forChapterPosition: max(0, position), in: pages)
+        pageIndex = normalizedPageIndex(idx, count: pages.count)
+        pendingPosition = pages[pageIndex].chapterPosition
+        persistProgress()
+    }
+
+    /// 章节内按页跳转（进度条）。
+    func jumpToPage(_ index: Int) {
+        guard state == .ready, !pages.isEmpty else { return }
+        pageIndex = normalizedPageIndex(index, count: pages.count)
+        pendingPosition = pages[pageIndex].chapterPosition
+        persistProgress()
+    }
+
+    private func persistProgress() {
+        guard state == .ready, !pages.isEmpty else { return }
+        let page = pages[min(max(0, pageIndex), pages.count - 1)]
+        pendingPosition = page.chapterPosition
+        let index = chapterIndex
+        let title = chapterTitle
+        Task { await app.saveReadingProgress(bookUrl: book.bookUrl, chapterIndex: index, chapterPos: page.chapterPosition, chapterTitle: title) }
+    }
+
+    // MARK: - Replace rules
+
+    var useReplaceRuleEnabled: Bool { app.bookUsesReplaceRule(book) }
+
+    /// 本章命中替换规则的条数（标题/正文去重）与总替换次数，供状态探针使用。
+    var replaceHitRuleCount: Int {
+        Set(replaceSummary.titleRuleIDs + replaceSummary.contentRuleIDs).count
+    }
+
+    var replaceMatchCount: Int {
+        replaceSummary.titleMatches.values.reduce(0, +) + replaceSummary.contentMatches.values.reduce(0, +)
+    }
+
+    /// Toggle whether this book uses replace rules, then re-paginate the current chapter in place.
+    func setUseReplaceRule(_ enabled: Bool) async {
+        guard enabled != useReplaceRuleEnabled else { return }
+        do {
+            if let updated = try await app.setBookUseReplaceRule(bookUrl: book.bookUrl, enabled: enabled) {
+                book = updated
+            }
+            await reloadCurrentChapterForReplaceChange()
+        } catch {
+            showToast("保存失败")
+        }
+    }
+
+    /// Clear content/page caches and re-paginate the current chapter at the same reading anchor.
+    func reloadCurrentChapterForReplaceChange() async {
+        let anchor = state == .ready ? currentAnchorPosition : pendingPosition
+        rawContentCache.removeAll()
+        contentCache.removeAll()
+        replaceSummaries.removeAll()
+        ruleMatchesCache.removeAll()
+        overlayCache.removeAll()
+        pageImageCache.removeAllObjects()
+        imageVersion += 1
+        guard state == .ready, !pages.isEmpty else { return }
+        await loadChapter(chapterIndex, target: .position(anchor))
+    }
+
+    /// Raw chapter content (for the replace preview comparison); cached when available.
+    func rawChapterContent() async -> (title: String, content: String)? {
+        guard chapters.indices.contains(chapterIndex) else { return nil }
+        if let cached = rawContentCache[chapterIndex] { return cached }
+        guard let raw = try? await app.readerContent(book: book, chapter: chapters[chapterIndex], chapters: chapters) else {
+            return nil
+        }
+        rawContentCache[chapterIndex] = raw
+        return raw
+    }
+
+    /// Re-run purification for the current chapter with `excludedRuleIDs` temporarily skipped.
+    func previewReplace(excluding excludedRuleIDs: Set<Int64> = []) async -> ReplacePreviewResult? {
+        guard let raw = await rawChapterContent() else { return nil }
+        let allRules = app.replaceRules(for: book)
+        let useReplace = useReplaceRuleEnabled
+        let manualIDs = Set(book.readConfig?.manualReplaceRuleIds ?? [])
+        let reSegment = book.readConfig?.reSegment ?? false
+        let activeRules = useReplace ? allRules.filter { !excludedRuleIDs.contains($0.id) } : []
+
+        let originalResult = await Task.detached(priority: .userInitiated) {
+            ContentProcessor.processDetailed(
+                html: raw.content, title: raw.title,
+                options: ContentProcessor.Options(reSegment: reSegment, removeDuplicateTitle: true)
+            )
+        }.value
+        let replacedResult: ContentProcessor.ProcessResult
+        if activeRules.isEmpty {
+            replacedResult = originalResult
+        } else {
+            let options = ContentProcessor.Options(
+                reSegment: reSegment, removeDuplicateTitle: true,
+                replaceRules: activeRules, bookName: book.name, bookAuthor: book.author
+            )
+            replacedResult = await Task.detached(priority: .userInitiated) {
+                ContentProcessor.processDetailed(html: raw.content, title: raw.title, options: options)
+            }.value
+        }
+
+        let applicable = ReplaceRuleEngine.ordered(allRules).filter { rule in
+            ReplaceRuleEngine.isApplicable(rule, target: .title, bookName: book.name, bookAuthor: book.author)
+                || ReplaceRuleEngine.isApplicable(rule, target: .content, bookName: book.name, bookAuthor: book.author)
+        }
+        var matches = replacedResult.replace.titleMatches
+        for (key, value) in replacedResult.replace.contentMatches {
+            matches[key, default: 0] += value
+        }
+        let applied = Set(replacedResult.replace.titleRuleIDs + replacedResult.replace.contentRuleIDs)
+        return ReplacePreviewResult(
+            originalTitle: originalResult.content.title,
+            title: replacedResult.content.title,
+            originalText: originalResult.content.plainText,
+            replacedText: replacedResult.content.plainText,
+            rules: applicable,
+            appliedRuleIDs: applied,
+            matches: matches,
+            timedOutRuleIDs: Set(replacedResult.replace.timedOutRuleIDs),
+            manualRuleIDs: manualIDs,
+            excludedRuleIDs: excludedRuleIDs,
+            useReplaceRule: useReplace
+        )
+    }
+
+    /// Add a per-book manual replace rule. Returns an error message, or nil on success.
+    func addManualReplaceRule(
+        pattern: String, replacement: String, isRegex: Bool,
+        scopeTitle: Bool = true, scopeContent: Bool = true
+    ) async -> String? {
+        if let error = ReplaceRuleEngine.validationError(pattern: pattern, isRegex: isRegex) {
+            return error
+        }
+        let rule = ReplaceRule(
+            id: 0, name: "手动替换", pattern: pattern, replacement: replacement,
+            isRegex: isRegex, scopeTitle: scopeTitle, scopeContent: scopeContent,
+            isEnabled: true, timeoutMillisecond: 2000, order: 0
+        )
+        do {
+            _ = try await app.saveManualReplaceRule(rule, bookUrl: book.bookUrl)
+            if let updated = try? await app.requireStore().book(bookUrl: book.bookUrl) {
+                book = updated
+            }
+            await reloadCurrentChapterForReplaceChange()
+            return nil
+        } catch {
+            return "保存失败"
+        }
+    }
+
+    /// Delete a per-book manual replace rule.
+    func deleteManualReplaceRule(id: Int64) async {
+        do {
+            try await app.deleteManualReplaceRule(id: id, bookUrl: book.bookUrl)
+            if let updated = try? await app.requireStore().book(bookUrl: book.bookUrl) {
+                book = updated
+            }
+            await reloadCurrentChapterForReplaceChange()
+        } catch {
+            showToast("删除失败")
+        }
+    }
+
+    // MARK: - Highlights
+
+    /// 当前章节的手动标注条数（探针用）。
+    var currentHighlightCount: Int {
+        highlights.filter { $0.chapterIndex == chapterIndex }.count
+    }
+
+    /// 当前章节自动高亮规则命中次数（探针用）。
+    var ruleHighlightMatchCount: Int {
+        ruleMatchesCache[chapterIndex]?.matchCount ?? 0
+    }
+
+    func loadHighlights() async {
+        highlights = await app.highlights(for: book.bookUrl)
+    }
+
+    /// 长按选中落点所在正文段落，显示新建标注操作条。
+    func handleLongPress(at point: CGPoint, in size: CGSize) {
+        guard state == .ready, !pages.isEmpty, !isPaginating, activeSheet == nil, !menuVisible else { return }
+        guard let hit = bodyLine(at: point, in: size),
+              let processed = contentCache[chapterIndex] else { return }
+        let line = hit.line
+        guard line.paragraphNum > 0, processed.paragraphs.indices.contains(line.paragraphNum - 1) else { return }
+        let paragraph = processed.paragraphs[line.paragraphNum - 1]
+        guard paragraph.isText, !paragraph.text.isEmpty else { return }
+        let start = paragraph.utf16Offset
+        let end = start + (paragraph.text as NSString).length
+        highlightMenuTarget = nil
+        highlightSelection = HighlightSelection(
+            chapterIndex: chapterIndex, start: start, end: end,
+            text: paragraph.text, paragraphNum: line.paragraphNum
+        )
+    }
+
+    func cancelHighlightSelection() {
+        highlightSelection = nil
+    }
+
+    func dismissHighlightMenu() {
+        highlightMenuTarget = nil
+    }
+
+    /// 为选中段落添加/更新手动标注（默认样式或指定样式）。
+    func confirmHighlight(style: HighlightStyle = HighlightStyle.defaultManual) async {
+        guard let selection = highlightSelection else { return }
+        highlightSelection = nil
+        await saveManualHighlight(selection: selection, style: style, note: nil)
+    }
+
+    /// 为选中段落创建标注并立即打开笔记编辑。
+    func addHighlightWithNote() {
+        guard let selection = highlightSelection else { return }
+        highlightSelection = nil
+        Task {
+            if let saved = await saveManualHighlight(selection: selection, style: HighlightStyle.defaultManual, note: nil) {
+                startNoteEditing(saved)
+            }
+        }
+    }
+
+    @discardableResult
+    private func saveManualHighlight(
+        selection: HighlightSelection, style: HighlightStyle, note: String?
+    ) async -> BookHighlight? {
+        guard contentCache[selection.chapterIndex] != nil else { return nil }
+        let existing = highlights.first {
+            $0.chapterIndex == selection.chapterIndex
+                && $0.chapterPos == selection.start
+                && $0.chapterPosEnd == selection.end
+        }
+        var highlight = existing ?? BookHighlight(
+            bookUrl: book.bookUrl,
+            bookName: book.name,
+            bookAuthor: book.author,
+            chapterIndex: selection.chapterIndex,
+            chapterName: chapters.indices.contains(selection.chapterIndex) ? chapters[selection.chapterIndex].title : chapterTitle,
+            chapterUrl: chapters.indices.contains(selection.chapterIndex) ? chapters[selection.chapterIndex].url : nil,
+            chapterPos: selection.start,
+            chapterPosEnd: selection.end,
+            bookText: selection.text,
+            style: style.jsonString(),
+            note: note,
+            layoutTitleLength: nil,
+            time: Int64(Date().timeIntervalSince1970 * 1000),
+            id: "\(book.bookUrl)|\(selection.chapterIndex)|\(selection.start)|\(selection.end)"
+        )
+        if existing != nil {
+            highlight.style = style.jsonString()
+            if let note { highlight.note = note }
+        }
+        do {
+            try await app.saveHighlight(highlight)
+            await loadHighlights()
+            rebuildHighlightOverlays()
+            showToast(existing == nil ? "已添加标注" : "已更新标注")
+            return highlight
+        } catch {
+            showToast("标注保存失败")
+            return nil
+        }
+    }
+
+    func deleteHighlight(_ highlight: BookHighlight) async {
+        guard let id = highlight.id else { return }
+        do {
+            try await app.deleteHighlight(id: id)
+            if highlightMenuTarget?.id == id { highlightMenuTarget = nil }
+            await loadHighlights()
+            rebuildHighlightOverlays()
+            showToast("已删除标注")
+        } catch {
+            showToast("删除标注失败")
+        }
+    }
+
+    /// 点击已有标注后切换样式（操作条色点）。
+    func updateHighlightStyle(_ style: HighlightStyle, for highlight: BookHighlight) async {
+        var updated = highlight
+        updated.style = style.jsonString()
+        await persistHighlightUpdate(updated, toast: "已更换标注样式")
+        highlightMenuTarget = nil
+    }
+
+    private func persistHighlightUpdate(_ highlight: BookHighlight, toast message: String) async {
+        do {
+            try await app.saveHighlight(highlight)
+            await loadHighlights()
+            rebuildHighlightOverlays()
+            showToast(message)
+            if noteEditingHighlight?.id == highlight.id, let latest = highlights.first(where: { $0.id == highlight.id }) {
+                noteEditingHighlight = latest
+            }
+        } catch {
+            showToast("标注保存失败")
+        }
+    }
+
+    func startNoteEditing(_ highlight: BookHighlight) {
+        noteEditingHighlight = highlight
+        noteDraft = highlight.note ?? ""
+        highlightMenuTarget = nil
+    }
+
+    func cancelNoteEditing() {
+        noteEditingHighlight = nil
+        noteDraft = ""
+    }
+
+    func saveNoteEditing() {
+        guard var highlight = noteEditingHighlight else { return }
+        let text = noteDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        highlight.note = text.isEmpty ? nil : text
+        noteEditingHighlight = nil
+        noteDraft = ""
+        Task { await persistHighlightUpdate(highlight, toast: "笔记已保存") }
+    }
+
+    func copyHighlightText(_ text: String) {
+        UIPasteboard.general.string = text
+        showToast("已复制到剪贴板")
+    }
+
+    func jumpToHighlight(_ highlight: BookHighlight) {
+        activeSheet = nil
+        menuVisible = false
+        highlightMenuTarget = nil
+        guard chapters.indices.contains(highlight.chapterIndex) else { return }
+        if highlight.chapterIndex == chapterIndex, state == .ready {
+            jumpToPosition(resolvedHighlightPosition(highlight))
+            return
+        }
+        Task { await loadChapter(highlight.chapterIndex, target: .highlight(highlight)) }
+    }
+
+    private func resolvedHighlightPosition(_ highlight: BookHighlight) -> Int {
+        guard let processed = contentCache[highlight.chapterIndex] else { return highlight.chapterPos }
+        let anchor = HighlightAnchor.reanchor(
+            text: processed.plainText, start: highlight.chapterPos,
+            end: highlight.chapterPosEnd, bookText: highlight.bookText
+        )
+        return anchor?.start ?? highlight.chapterPos
+    }
+
+    // MARK: - Bookmarks
+
+    func loadBookmarks() async {
+        guard let store = app.store else { bookmarks = []; return }
+        bookmarks = (try? await store.bookmarks(bookUrl: book.bookUrl)) ?? []
+    }
+
+    var currentPageHasBookmark: Bool {
+        guard pages.indices.contains(pageIndex) else { return false }
+        let position = pages[pageIndex].chapterPosition
+        return bookmarks.contains { $0.chapterIndex == chapterIndex && abs($0.chapterPos - position) < 1 }
+    }
+
+    func addBookmark() {
+        guard state == .ready, !pages.isEmpty else { return }
+        let page = pages[min(pageIndex, pages.count - 1)]
+        if currentPageHasBookmark {
+            showToast("当前页已有书签")
+            return
+        }
+        let snippet = String(page.text.replacingOccurrences(of: "\n", with: " ").prefix(80))
+        let bookmark = Bookmark(
+            bookName: book.name,
+            bookAuthor: book.author,
+            chapterIndex: chapterIndex,
+            chapterPos: page.chapterPosition,
+            content: snippet.isEmpty ? chapterTitle : snippet,
+            time: Int64(Date().timeIntervalSince1970 * 1000),
+            bookUrl: book.bookUrl
+        )
+        guard let store = app.store else { return }
+        Task {
+            do {
+                try await store.saveBookmark(bookmark)
+                await loadBookmarks()
+                showToast("已添加书签")
+            } catch {
+                showToast("书签保存失败")
+            }
+        }
+    }
+
+    func toggleBookmark() {
+        if currentPageHasBookmark {
+            let page = pages[min(pageIndex, pages.count - 1)]
+            let position = page.chapterPosition
+            if let existing = bookmarks.first(where: { $0.chapterIndex == chapterIndex && abs($0.chapterPos - position) < 1 }) {
+                deleteBookmark(existing)
+            }
+        } else {
+            addBookmark()
+        }
+    }
+
+    func deleteBookmark(_ bookmark: Bookmark) {
+        guard let store = app.store else { return }
+        Task {
+            try? await store.deleteBookmark(id: bookmark.id)
+            await loadBookmarks()
+        }
+    }
+
+    func jumpToBookmark(_ bookmark: Bookmark) {
+        jumpToChapter(bookmark.chapterIndex, position: bookmark.chapterPos)
+    }
+
+    // MARK: - Image rendering
+
+    /// Snapshot of a unit render job (independent of model state; safe for background drawing).
+    private struct UnitRenderJob: Sendable {
+        let key: String
+        let pages: [TextPage]
+        let infos: [ReaderRenderInfo]
+        let overlay: HighlightOverlay
+    }
+
+    private struct ResolvedImages: @unchecked Sendable {
+        let map: [String: UIImage]
+    }
+
+    private static let renderScale: CGFloat = min(3, UIScreen.main.scale)
+
+    private func imageKey(
+        plan renderPlan: ReaderLayoutPlan, chapterIndex: Int, unit: Int, stride: Int, overlayKey: String = ""
+    ) -> String {
+        // pagesRevision is intentionally excluded: it bumps on every chapter load, so including it
+        // would prevent pre-rendered neighbor chapter pages from hitting after a chapter switch.
+        // Layout/font/color changes are covered by renderKey; remote image refresh by imageVersion;
+        // highlight changes by overlayKey.
+        "\(renderPlan.renderKey)#\(chapterIndex)#\(unit)#\(stride)#\(imageVersion)#\(overlayKey)"
+    }
+
+    /// Render one display unit (1 page, or 2 columns in double-page mode) to a full-page bitmap.
+    func image(forUnit unit: Int, scheme: ReaderColorScheme) -> UIImage? {
+        activeScheme = scheme
+        guard unit >= 0, unit < unitCount else { return nil }
+        let renderPlan = plans[scheme] ?? plan
+        let overlay = overlay(for: chapterIndex)
+        let key = imageKey(
+            plan: renderPlan, chapterIndex: chapterIndex, unit: unit,
+            stride: unitStride, overlayKey: overlay.renderSignature
+        )
+        if let cached = pageImageCache.object(forKey: key as NSString) { return cached }
+        guard let job = makeRenderJob(
+            chapterPages: pages, unit: unit, stride: unitStride, plan: renderPlan,
+            chapterIndex: chapterIndex, chapterTitle: chapterTitle, chapterCount: chapters.count,
+            overlay: overlay
+        ) else { return nil }
+        let images = resolveImages(for: job.pages)
+        guard let image = ReaderPageRenderer.render(
+            pages: job.pages, infos: job.infos, plan: renderPlan,
+            images: images, scale: Self.renderScale, overlay: job.overlay
+        ) else { return nil }
+        storePageImage(image, forKey: job.key)
+        return image
+    }
+
+    /// Pre-render neighboring units on a background thread after a page transition has settled.
+    func prewarmImages(scheme: ReaderColorScheme) {
+        activeScheme = scheme
+        guard state == .ready, !pages.isEmpty else { return }
+        let renderPlan = plans[scheme] ?? plan
+        let overlay = overlay(for: chapterIndex)
+        let total = unitCount
+        let current = currentUnit
+        for unit in max(0, current - 1)...min(total - 1, current + 1) where unit != current {
+            guard let job = makeRenderJob(
+                chapterPages: pages, unit: unit, stride: unitStride, plan: renderPlan,
+                chapterIndex: chapterIndex, chapterTitle: chapterTitle, chapterCount: chapters.count,
+                overlay: overlay
+            ) else { continue }
+            scheduleBackgroundRender(job: job, plan: renderPlan)
+        }
+    }
+
+    private func makeRenderJob(
+        chapterPages: [TextPage], unit: Int, stride: Int, plan renderPlan: ReaderLayoutPlan,
+        chapterIndex: Int, chapterTitle: String, chapterCount: Int,
+        overlay: HighlightOverlay = .empty
+    ) -> UnitRenderJob? {
+        let display = Self.displayPages(for: chapterPages, doublePage: stride > 1)
+        let totalUnits = stride > 1 ? (display.count + 1) / 2 : display.count
+        guard unit >= 0, unit < totalUnits else { return nil }
+        let start = unit * stride
+        var unitPages: [TextPage] = []
+        var infos: [ReaderRenderInfo] = []
+        for offset in 0..<stride {
+            let displayIndex = start + offset
+            guard display.indices.contains(displayIndex) else { break }
+            let page = display[displayIndex]
+            let isBlank = page.index >= chapterPages.count && page.lines.isEmpty
+            unitPages.append(page)
+            let pageNumber = chapterPages.isEmpty ? 0 : min(max(0, page.index), chapterPages.count - 1)
+            infos.append(renderInfo(
+                for: page, isBlank: isBlank,
+                chapterIndex: chapterIndex, chapterTitle: chapterTitle,
+                pageIndex: pageNumber, totalPages: chapterPages.count, chapterCount: chapterCount
+            ))
+        }
+        guard !unitPages.isEmpty else { return nil }
+        let key = imageKey(
+            plan: renderPlan, chapterIndex: chapterIndex, unit: unit,
+            stride: stride, overlayKey: overlay.renderSignature
+        )
+        return UnitRenderJob(key: key, pages: unitPages, infos: infos, overlay: overlay)
+    }
+
+    private static func displayPages(for pages: [TextPage], doublePage: Bool) -> [TextPage] {
+        guard doublePage, !pages.isEmpty, pages.count % 2 == 1 else { return pages }
+        var result = pages
+        result.append(TextPage(
+            index: pages.count, text: "", title: "", chapterIndex: pages.first?.chapterIndex ?? 0,
+            height: 0, leftLineSize: 0, lines: [], doublePage: true, isChapterEnd: true
+        ))
+        return result
+    }
+
+    /// Resolve images used on the given pages (local/cached sync; first network request returns nil).
+    private func resolveImages(for pages: [TextPage]) -> [String: UIImage] {
+        var result: [String: UIImage] = [:]
+        for page in pages {
+            for line in page.lines where line.isImage {
+                guard case .image(let column)? = line.columns.first else { continue }
+                if result[column.src] == nil, let image = imageLoader.image(for: column.src, bookUrl: book.bookUrl) {
+                    result[column.src] = image
+                }
+            }
+        }
+        return result
+    }
+
+    private func storePageImage(_ image: UIImage, forKey key: String) {
+        let cost = Int(image.size.width * image.size.height * image.scale * image.scale * 4)
+        pageImageCache.setObject(image, forKey: key as NSString, cost: cost)
+    }
+
+    /// Draw page bitmap on a background thread and store it in the cache; dedupe by cache key.
+    private func scheduleBackgroundRender(job: UnitRenderJob, plan renderPlan: ReaderLayoutPlan) {
+        if pageImageCache.object(forKey: job.key as NSString) != nil { return }
+        guard inFlightRenderKeys.insert(job.key).inserted else { return }
+        let images = ResolvedImages(map: resolveImages(for: job.pages))
+        let scale = Self.renderScale
+        let jobCopy = job
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let image = ReaderPageRenderer.render(
+                pages: jobCopy.pages, infos: jobCopy.infos, plan: renderPlan,
+                images: images.map, scale: scale, overlay: jobCopy.overlay
+            )
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.inFlightRenderKeys.remove(jobCopy.key)
+                if let image {
+                    self.storePageImage(image, forKey: jobCopy.key)
+                }
+            }
+        }
+    }
+
+    private func handleRemoteImageLoaded() {
+        pageImageCache.removeAllObjects()
+        imageVersion += 1
+    }
+
+    private func renderInfo(
+        for page: TextPage, isBlank: Bool,
+        chapterIndex: Int, chapterTitle: String, pageIndex: Int, totalPages: Int, chapterCount: Int
+    ) -> ReaderRenderInfo {
+        let config = app.readerConfig
+        let battery = Self.batteryPercent()
+        let total = max(1, totalPages)
+        let pageForProgress = totalPages == 0 ? 0 : min(max(0, pageIndex), totalPages - 1)
+        let chapterProg = totalPages == 0 ? 0 : Double(pageForProgress + 1) / Double(total)
+        let overall = (Double(chapterIndex) + chapterProg) / Double(max(1, chapterCount))
+        func tip(_ raw: Int) -> ReadTip { ReadTip(rawValue: raw) ?? .none }
+        return ReaderRenderInfo(
+            bookName: book.name,
+            chapterTitle: chapterTitle,
+            chapterIndex: chapterIndex,
+            chapterCount: max(1, chapterCount),
+            pageIndex: page.index,
+            totalPages: totalPages,
+            chapterProgress: chapterProg,
+            bookProgress: overall,
+            timeText: Self.timeFormatter.string(from: Date()),
+            batteryPercent: battery,
+            headerTips: [tip(config.tipHeaderLeft), tip(config.tipHeaderMiddle), tip(config.tipHeaderRight)],
+            footerTips: [tip(config.tipFooterLeft), tip(config.tipFooterMiddle), tip(config.tipFooterRight)],
+            isBlank: isBlank
+        )
+    }
+
+    private static func batteryPercent() -> Int {
+        let device = UIDevice.current
+        if !device.isBatteryMonitoringEnabled { device.isBatteryMonitoringEnabled = true }
+        let level = device.batteryLevel
+        guard level >= 0 else { return 100 }
+        return max(0, min(100, Int((level * 100).rounded())))
+    }
+
+    // MARK: - Toast & errors
+
+    func showToast(_ message: String) {
+        toast = message
+        toastTask?.cancel()
+        toastTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.8))
+            guard !Task.isCancelled else { return }
+            if self?.toast == message { self?.toast = nil }
+        }
+    }
+
+    static func message(_ error: Error) -> String {
+        (error as? LegadoError)?.userMessage ?? (error as? LocalBookParseError)?.errorDescription ?? error.localizedDescription
+    }
+}

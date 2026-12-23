@@ -1,0 +1,123 @@
+name: LegadoiOS
+options:
+  bundleIdPrefix: app.legado
+  deploymentTarget:
+    iOS: "26.0"
+  xcodeVersion: "27.0"
+  createIntermediateGroups: true
+  defaultConfig: Debug
+  groupSortPosition: top
+configs:
+  Debug: debug
+  Release: release
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+packages:
+  LegadoCore:
+    path: Packages/LegadoCore
+  LegadoStorage:
+    path: Packages/LegadoStorage
+  LegadoNetwork:
+    path: Packages/LegadoNetwork
+  LegadoRuleEngine:
+    path: Packages/LegadoRuleEngine
+  LegadoUI:
+    path: Packages/LegadoUI
+  LegadoReader:
+    path: Packages/LegadoReader
+targets:
+  LegadoiOS:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+        excludes:
+          - "Resources/Info.plist"
+    dependencies:
+      - package: LegadoCore
+      - package: LegadoStorage
+      - package: LegadoNetwork
+      - package: LegadoRuleEngine
+      - package: LegadoUI
+      - package: LegadoReader
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.legado.ios
+        PRODUCT_NAME: LegadoiOS
+        INFOPLIST_FILE: App/Resources/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: ""
+        SUPPORTS_MACCATALYST: NO
+        SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
+    info:
+      path: App/Resources/Info.plist
+      properties:
+        CFBundleDisplayName: 阅读
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        LSRequiresIPhoneOS: true
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        ITSAppUsesNonExemptEncryption: false
+  LegadoiOSTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests/LegadoiOSTests
+    dependencies:
+      - target: LegadoiOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.legado.ios.tests
+        GENERATE_INFOPLIST_FILE: YES
+  LegadoiOSUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: Tests/LegadoiOSUITests
+    dependencies:
+      - target: LegadoiOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.legado.ios.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: LegadoiOS
+schemes:
+  LegadoiOS:
+    build:
+      targets:
+        LegadoiOS: all
+        LegadoiOSTests: [test]
+        LegadoiOSUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      gatherCoverageData: true
+      targets:
+        - LegadoiOSTests
+        - LegadoiOSUITests
+    archive:
+      config: Release

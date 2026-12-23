@@ -1,0 +1,354 @@
+import SwiftUI
+import UIKit
+import LegadoReader
+
+/// SwiftUI 桥接：把 `ReaderPagesController`（UIPageViewController 仿真翻页）嵌入阅读器。
+struct ReaderPagesContainer: UIViewControllerRepresentable {
+    let model: ReaderViewModel
+    let unit: Int
+    let scheme: ReaderColorScheme
+    let token: String
+    let locked: Bool
+
+    func makeUIViewController(context: Context) -> ReaderPagesController {
+        let controller = ReaderPagesController()
+        controller.apply(model: model, unit: unit, scheme: scheme, token: token, locked: locked)
+        return controller
+    }
+
+    func updateUIViewController(_ controller: ReaderPagesController, context: Context) {
+        controller.apply(model: model, unit: unit, scheme: scheme, token: token, locked: locked)
+    }
+}
+
+/// 翻页容器：仅使用系统 `UIPageViewController(.pageCurl)` 仿真翻页。
+/// - 每个单元一个 `ReaderPageViewController`，承载预渲染整页位图（双页模式下为整幅双栏跨页图）。
+/// - 数据源提供前/后单元；用户卷曲完成后回调 `didFinishAnimating` 同步页码。
+/// - 程序化翻页（点击左右区域/目录/书签/进度）统一走 `setViewControllers`。
+/// - 锁定（加载/重排/菜单打开）时置空 `dataSource` 禁用用户手势。
+@MainActor
+final class ReaderPagesController: UIViewController, UIPageViewControllerDataSource, UIPageViewControllerDelegate, UIGestureRecognizerDelegate {
+    private var pageController = UIPageViewController(transitionStyle: .pageCurl, navigationOrientation: .horizontal, options: nil)
+    private var lastPageSize: CGSize = .zero
+
+    private weak var model: ReaderViewModel?
+    private var desiredUnit = 0
+    private var desiredScheme: ReaderColorScheme = .light
+    private var desiredToken = ""
+    private var desiredLocked = false
+    private var desiredUnitCount = 0
+    private var desiredStride = 1
+    private var desiredPaginating = false
+
+    private var scheme: ReaderColorScheme = .light
+    private var renderToken = ""
+    private var unitCount = 0
+    private var stride = 1
+    private var displayedUnit = 0
+    private var isLocked = false
+    private var isTransitioning = false
+    private var pendingLocked: Bool?
+    private var didTriggerPullBookmark = false
+
+    // MARK: - Lifecycle
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .clear
+        installPageController()
+        let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
+        tap.numberOfTapsRequired = 1
+        tap.cancelsTouchesInView = false
+        view.addGestureRecognizer(tap)
+        // 下拉书签手势：与卷曲 pan 并行识别，仅响应以向下为主的拖拽。
+        let pullDown = UIPanGestureRecognizer(target: self, action: #selector(handlePullDown(_:)))
+        pullDown.maximumNumberOfTouches = 1
+        pullDown.cancelsTouchesInView = false
+        pullDown.delegate = self
+        view.addGestureRecognizer(pullDown)
+        // 长按选段：用于手动标注（段落级选区），弹出高亮/笔记/复制操作条。
+        let longPress = UILongPressGestureRecognizer(target: self, action: #selector(handleLongPress(_:)))
+        longPress.minimumPressDuration = 0.45
+        longPress.numberOfTouchesRequired = 1
+        longPress.cancelsTouchesInView = true
+        view.addGestureRecognizer(longPress)
+
+        sync()
+    }
+
+    /// 安装（或重建）系统仿真翻页容器。旋转/尺寸变化后重建，避免卷曲容器沿用旧尺寸快照。
+    private func installPageController() {
+        pageController.view.backgroundColor = .clear
+        pageController.dataSource = isLocked ? nil : self
+        pageController.delegate = self
+        addChild(pageController)
+        pageController.view.frame = view.bounds
+        pageController.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.insertSubview(pageController.view, at: 0)
+        pageController.didMove(toParent: self)
+        lastPageSize = view.bounds.size
+        // 关闭系统内置点击翻页，由自定义九宫格点击接管；保留 pan 作为卷曲手势。
+        for recognizer in pageController.gestureRecognizers where recognizer is UITapGestureRecognizer {
+            recognizer.isEnabled = false
+        }
+    }
+
+    private func rebuildPageController() {
+        let old = pageController
+        old.dataSource = nil
+        old.delegate = nil
+        old.willMove(toParent: nil)
+        old.view.removeFromSuperview()
+        old.removeFromParent()
+        pageController = UIPageViewController(transitionStyle: .pageCurl, navigationOrientation: .horizontal, options: nil)
+        installPageController()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        pageController.view.frame = view.bounds
+    }
+
+    // MARK: - Inputs
+
+    func apply(model: ReaderViewModel, unit: Int, scheme: ReaderColorScheme, token: String, locked: Bool) {
+        self.model = model
+        desiredUnit = unit
+        desiredScheme = scheme
+        desiredToken = token
+        desiredLocked = locked
+        desiredUnitCount = model.unitCount
+        desiredStride = model.unitStride
+        desiredPaginating = model.state == .ready && model.isPaginating
+        guard isViewLoaded else { return }
+        sync()
+    }
+
+    private var currentPage: ReaderPageViewController? {
+        pageController.viewControllers?.compactMap { $0 as? ReaderPageViewController }.first
+    }
+
+    private func sync() {
+        applyLock(desiredLocked)
+        guard desiredUnitCount > 0, let model else { return }
+        let inputsChanged = scheme != desiredScheme || renderToken != desiredToken
+            || unitCount != desiredUnitCount || stride != desiredStride
+        scheme = desiredScheme
+        renderToken = desiredToken
+        unitCount = desiredUnitCount
+        stride = desiredStride
+        let target = max(0, min(desiredUnit, desiredUnitCount - 1))
+
+        if isTransitioning {
+            // 用户正在卷曲拖拽：desired* 已记录，didFinishAnimating 时再统一同步。
+            return
+        }
+        // 正在重排：保持旧页与旧配色，等新分页完成后一次性切换，避免旧行新样式闪烁。
+        if desiredPaginating, currentPage != nil { return }
+
+        var existing = currentPage
+        if existing != nil, lastPageSize != .zero, view.bounds.size != lastPageSize {
+            // 容器尺寸变化（旋转/分屏）：重建卷曲容器并在新尺寸下重新贴图。
+            rebuildPageController()
+            existing = currentPage
+        }
+        guard inputsChanged || existing == nil || existing?.unit != target || displayedUnit != target else { return }
+        let delta = target - displayedUnit
+        let canAnimate = !inputsChanged && existing != nil && abs(delta) == 1
+            && !desiredLocked && !desiredPaginating && view.window != nil && model.state == .ready
+        show(unit: target, animated: canAnimate, direction: delta >= 0 ? .forward : .reverse, model: model)
+    }
+
+    private func applyLock(_ locked: Bool) {
+        isLocked = locked
+        if isTransitioning {
+            pendingLocked = locked
+            return
+        }
+        let dataSource: UIPageViewControllerDataSource? = locked ? nil : self
+        if pageController.dataSource !== dataSource {
+            pageController.dataSource = dataSource
+        }
+    }
+
+    // MARK: - Page building
+
+    private func makePage(unit: Int, model: ReaderViewModel) -> ReaderPageViewController {
+        let controller = ReaderPageViewController()
+        controller.unit = unit
+        let image = model.image(forUnit: unit, scheme: scheme)
+        controller.configure(image: image, background: UIColor(model.palette(for: scheme).background))
+        return controller
+    }
+
+    private func show(unit: Int, animated: Bool, direction: UIPageViewController.NavigationDirection, model: ReaderViewModel) {
+        let controller = makePage(unit: unit, model: model)
+        displayedUnit = unit
+        PerfProbe.shared.transitionStarted(animated: animated)
+        pageController.setViewControllers([controller], direction: direction, animated: animated) { [weak self] _ in
+            MainActor.assumeIsolated {
+                // 转场结束后再在后台预热相邻页，避免与卷曲动画争抢主线程。
+                if let self, let currentModel = self.model {
+                    currentModel.prewarmImages(scheme: self.scheme)
+                }
+                PerfProbe.shared.transitionCompleted()
+            }
+        }
+    }
+
+    // MARK: - UIPageViewControllerDataSource
+
+    func pageViewController(
+        _ pageViewController: UIPageViewController, viewControllerBefore viewController: UIViewController
+    ) -> UIViewController? {
+        guard let current = viewController as? ReaderPageViewController, let model else { return nil }
+        let target = current.unit - 1
+        guard target >= 0, target < unitCount else { return nil }
+        return makePage(unit: target, model: model)
+    }
+
+    func pageViewController(
+        _ pageViewController: UIPageViewController, viewControllerAfter viewController: UIViewController
+    ) -> UIViewController? {
+        guard let current = viewController as? ReaderPageViewController, let model else { return nil }
+        let target = current.unit + 1
+        guard target >= 0, target < unitCount else { return nil }
+        return makePage(unit: target, model: model)
+    }
+
+    // MARK: - UIPageViewControllerDelegate
+
+    func pageViewController(
+        _ pageViewController: UIPageViewController, willTransitionTo pendingViewControllers: [UIViewController]
+    ) {
+        isTransitioning = true
+    }
+
+    func pageViewController(
+        _ pageViewController: UIPageViewController, didFinishAnimating finished: Bool,
+        previousViewControllers: [UIViewController], transitionCompleted completed: Bool
+    ) {
+        isTransitioning = false
+        if let visible = pageViewController.viewControllers?.compactMap({ $0 as? ReaderPageViewController }).first {
+            displayedUnit = visible.unit
+            if completed {
+                // 用户卷曲完成：先同步页码，再按模型最新状态刷新期望值，避免被旧目标拉回。
+                model?.containerDidChangePage(visible.unit * max(1, stride))
+                model?.prewarmImages(scheme: scheme)
+            }
+        }
+        if let locked = pendingLocked {
+            pendingLocked = nil
+            applyLock(locked)
+        }
+        if let model {
+            desiredUnit = model.currentUnit
+            desiredUnitCount = model.unitCount
+            desiredStride = model.unitStride
+            desiredPaginating = model.state == .ready && model.isPaginating
+            desiredToken = model.renderToken(scheme: scheme)
+        }
+        sync()
+    }
+
+    // MARK: - Gestures
+
+    @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {
+        guard recognizer.state == .ended, let model, !isTransitioning else { return }
+        model.handleTap(at: recognizer.location(in: view), in: view.bounds.size)
+    }
+
+    @objc private func handleLongPress(_ recognizer: UILongPressGestureRecognizer) {
+        guard recognizer.state == .began, let model, !isTransitioning else { return }
+        model.handleLongPress(at: recognizer.location(in: view), in: view.bounds.size)
+    }
+
+    @objc private func handlePullDown(_ recognizer: UIPanGestureRecognizer) {
+        guard let model, !isTransitioning else { return }
+        switch recognizer.state {
+        case .began:
+            didTriggerPullBookmark = false
+        case .changed, .ended:
+            guard !didTriggerPullBookmark else { return }
+            let translation = recognizer.translation(in: view)
+            let threshold = max(64, view.bounds.height * 0.08)
+            if translation.y > threshold, abs(translation.y) > abs(translation.x) * 1.6 {
+                didTriggerPullBookmark = true
+                model.toggleBookmark()
+            }
+        default:
+            break
+        }
+    }
+
+    // MARK: - UIGestureRecognizerDelegate
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return true }
+        let velocity = pan.velocity(in: view)
+        return velocity.y > 0 && abs(velocity.y) > abs(velocity.x) * 1.2
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        true
+    }
+}
+
+/// 单页承载视图控制器：展示预渲染的整页位图；图片缺失（排版中/失败）时显示占位提示。
+@MainActor
+final class ReaderPageViewController: UIViewController {
+    var unit = 0
+    private let imageView = UIImageView()
+    private let placeholderLabel = UILabel()
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .clear
+        view.clipsToBounds = true
+        imageView.contentMode = .scaleAspectFill
+        imageView.clipsToBounds = true
+        imageView.frame = view.bounds
+        imageView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        imageView.isUserInteractionEnabled = false
+        view.addSubview(imageView)
+
+        placeholderLabel.text = "正在排版…"
+        placeholderLabel.font = .preferredFont(forTextStyle: .footnote)
+        placeholderLabel.textAlignment = .center
+        placeholderLabel.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(placeholderLabel)
+        NSLayoutConstraint.activate([
+            placeholderLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            placeholderLabel.centerYAnchor.constraint(equalTo: view.centerYAnchor)
+        ])
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        imageView.frame = view.bounds
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        PerfProbe.shared.pageDidAppear()
+    }
+
+    func configure(image: UIImage?, background: UIColor) {
+        view.backgroundColor = background
+        imageView.image = image
+        imageView.isHidden = image == nil
+        placeholderLabel.isHidden = image != nil
+        placeholderLabel.textColor = background.isDark ? UIColor.white.withAlphaComponent(0.6) : UIColor.black.withAlphaComponent(0.45)
+    }
+}
+
+private extension UIColor {
+    var isDark: Bool {
+        var white: CGFloat = 0
+        var alpha: CGFloat = 0
+        if getWhite(&white, alpha: &alpha) { return white < 0.5 }
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0
+        getRed(&r, green: &g, blue: &b, alpha: &alpha)
+        return (0.299 * r + 0.587 * g + 0.114 * b) < 0.5
+    }
+}

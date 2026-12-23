@@ -1,0 +1,59 @@
+{
+  "bookSourceUrl": "https://fixture.test",
+  "bookSourceName": "夹具书源",
+  "bookSourceGroup": "测试,夹具",
+  "bookSourceType": 0,
+  "bookUrlPattern": "https://fixture\\.test/book/\\d+",
+  "customOrder": 7,
+  "enabled": true,
+  "enabledExplore": true,
+  "header": "{\"User-Agent\":\"FixtureUA/1.0\",\"X-Source\":\"legado\"}",
+  "concurrentRate": "20/1",
+  "exploreUrl": "玄幻::/explore/xuanhuan?page={{page}}",
+  "searchUrl": "https://fixture.test/search?q={{key}}&page={{page}}",
+  "ruleExplore": {
+    "bookList": "class.book-item",
+    "name": "tag.h3@text",
+    "author": "class.author@text##作者：##",
+    "kind": "class.kind@text",
+    "lastChapter": "class.latest@text",
+    "wordCount": "class.words@text",
+    "intro": "class.intro@text",
+    "coverUrl": "tag.img@src",
+    "bookUrl": "tag.a@href"
+  },
+  "ruleSearch": {
+    "bookList": "class.book-item",
+    "name": "tag.h3@text",
+    "author": "class.author@text##作者：##",
+    "kind": "class.kind@text",
+    "lastChapter": "class.latest@text",
+    "wordCount": "class.words@text",
+    "intro": "class.intro@text",
+    "coverUrl": "tag.img@data-src||tag.img@src",
+    "bookUrl": "tag.a@href"
+  },
+  "ruleBookInfo": {
+    "name": "class.book-name@text",
+    "author": "class.book-author@text",
+    "kind": "class.tags@tag.a@text",
+    "wordCount": "class.count@text##字数：##",
+    "lastChapter": "class.latest-chapter@text",
+    "intro": "id.intro@html",
+    "coverUrl": "class.cover@tag.img@src",
+    "tocUrl": "class.toc-link@href"
+  },
+  "ruleToc": {
+    "chapterList": "id.chapters@tag.li",
+    "chapterName": "tag.a@text",
+    "chapterUrl": "tag.a@href",
+    "isVip": "class.vip@text##.+##true##",
+    "nextTocUrl": "class.next@href"
+  },
+  "ruleContent": {
+    "content": "id.content@html",
+    "title": "class.chapter-title@text",
+    "nextContentUrl": "class.next-page@href",
+    "replaceRegex": "##广告：.*?。##"
+  }
+}

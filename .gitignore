@@ -1,0 +1,18 @@
+# Build outputs
+build/
+DerivedData/
+.build/
+*.xcresult
+
+# Xcode user state
+xcuserdata/
+*.xcscmblueprint
+*.xccheckout
+project.xcworkspace/xcuserdata/
+
+# macOS
+.DS_Store
+
+# SwiftPM
+.swiftpm/
+Package.resolved.bak

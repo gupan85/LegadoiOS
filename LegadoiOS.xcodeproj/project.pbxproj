@@ -1,0 +1,971 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		00D0A27C6036414AF1FA7307 /* LegadoReader in Frameworks */ = {isa = PBXBuildFile; productRef = EF80BD628C98387FE340756D /* LegadoReader */; };
+		01401C166ED64D1F874B95CF /* ReaderViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C21CA0C41883908512E971 /* ReaderViewModel.swift */; };
+		05A4E1E912DD192263EBE05B /* ExploreModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 901DCAC55C30B226BA800AC3 /* ExploreModel.swift */; };
+		07E2C594E476AF5604956579 /* Phase3FlowUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDCCBC78346207CECAFEE2F8 /* Phase3FlowUITests.swift */; };
+		0840F86EF644D44C6F2B4F06 /* RSSView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF735EF538BD17DC15F4D50C /* RSSView.swift */; };
+		0D2F2E13CDF57F06524616D7 /* SourceDebugger.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3259F99AC408FDA38D8956DC /* SourceDebugger.swift */; };
+		0E201B8F76D2019A50A425DE /* coverRule.json in Resources */ = {isa = PBXBuildFile; fileRef = C3D56C7FE0A186F60A9E912D /* coverRule.json */; };
+		0E5F135BF1CD1BB5AFE2E4C8 /* AppRoute.swift in Sources */ = {isa = PBXBuildFile; fileRef = D02463E057BBB4A454524BAC /* AppRoute.swift */; };
+		1743ED7592953A9EB5BAD565 /* AppEnvironment+Reader.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF873AF3DC51E123809BDCFB /* AppEnvironment+Reader.swift */; };
+		1A451F64B9FE8A812268FC11 /* SourceEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A6870D14088BED3E6085D3F /* SourceEditorView.swift */; };
+		1A9732F54E05E037338ED7D8 /* httpTTS.json in Resources */ = {isa = PBXBuildFile; fileRef = 42ADA642B64DE4CA9EF16910 /* httpTTS.json */; };
+		1DA7A9C33348DC3AB75461E7 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 91A00FAD05AA440D56A31FD4 /* Assets.xcassets */; };
+		1EB4B008A620F8A095EFD55D /* directLinkUpload.json in Resources */ = {isa = PBXBuildFile; fileRef = 99E9D59601D512049CD3D7C7 /* directLinkUpload.json */; };
+		2CC058288C0498BB15B63479 /* SearchService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 661832D7E657D9A2BF6E65A1 /* SearchService.swift */; };
+		338D2194916EB38A3ED0BE19 /* BookCoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C31D9647DC1819954D055CB /* BookCoverView.swift */; };
+		33B45F64C5C38607EC616DB3 /* ReaderSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC569A2E30B66ED54ABA3636 /* ReaderSheets.swift */; };
+		343E97163CB81BB0A348178F /* Phase4ReplaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5166B64244FCF05E130375 /* Phase4ReplaceTests.swift */; };
+		348DC57B47BFFBE314B55914 /* ReaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C80197134F331C3B5092805 /* ReaderView.swift */; };
+		383F460A67F9F8A91527CBB7 /* ProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5F173A82549A97C6F07BAE2 /* ProfileView.swift */; };
+		3AB776FCC49B30C11D3EEE75 /* RealSourceRegressionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B1BDA420F95E87B2A49A975 /* RealSourceRegressionTests.swift */; };
+		3D36733A0489966AB774EB48 /* Phase2FlowUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAAAE89C6DD4CB1B5E39A4F3 /* Phase2FlowUITests.swift */; };
+		3FDBFB7DBCA6BA3B6022976A /* Phase4ReplaceUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2031CD5F88A9E42DBF740BE /* Phase4ReplaceUITests.swift */; };
+		42221B66CFABE433E6A923FB /* dictRules.json in Resources */ = {isa = PBXBuildFile; fileRef = 625C264B05196324899DAC53 /* dictRules.json */; };
+		42C60C94CB1A2BEC035449B9 /* Phase2ServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11BF1674190EEE66BC2F3895 /* Phase2ServiceTests.swift */; };
+		4864526E64768CF8F9EDB3C7 /* LocalBookImporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDB61E3730069C8CB3491D6B /* LocalBookImporter.swift */; };
+		488E4EBD194D5D2D3A2C9C53 /* AppEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AA4C7B539DB198955414473 /* AppEnvironment.swift */; };
+		4B449FE0F0ECB776333075D9 /* CurlConverterSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 746AD997A3EDF35505E4A694 /* CurlConverterSheet.swift */; };
+		4BF0A9F7E7575A402323FF1F /* TabAndThemeUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27356CF7C580A860ED7FA753 /* TabAndThemeUITests.swift */; };
+		560D70D410C4F9AA46587C8F /* SourceDebugView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18CF5370483E2F972E417FFC /* SourceDebugView.swift */; };
+		566D69A46DF48A7BF68ABDF0 /* BookshelfView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F69320AEA78EC77B2C9B4FD2 /* BookshelfView.swift */; };
+		5CC990DD82C285797DF17F55 /* AppEnvironment+Replace.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0CF2DF09DFC463051BC13A /* AppEnvironment+Replace.swift */; };
+		5CDD481E91119F69D32BCD13 /* rssSources.json in Resources */ = {isa = PBXBuildFile; fileRef = BC66411DC3E756AA7C44EADA /* rssSources.json */; };
+		6034662CFB8915D2CDCD967E /* LegadoNetwork in Frameworks */ = {isa = PBXBuildFile; productRef = FEED92B766801C0223BABD6F /* LegadoNetwork */; };
+		60B5ADA32274EB9FDA5A8270 /* real-sources-subset.json in Resources */ = {isa = PBXBuildFile; fileRef = 6483D3BA985E95FA8F397AF9 /* real-sources-subset.json */; };
+		673D16DDDD8961AC7BE6E167 /* AppSmokeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2953D693DF81AD66F9F1F139 /* AppSmokeTests.swift */; };
+		698AEA78C8BEDB437AA5C579 /* SourceImportExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 285F2CA3C36E260927E98113 /* SourceImportExport.swift */; };
+		6EC8DAC8883E7DAEBF2F646C /* LegadoStorage in Frameworks */ = {isa = PBXBuildFile; productRef = 6595F836F1396D7478F0AAF6 /* LegadoStorage */; };
+		70DE72B6A2FCAA6F67879347 /* BookDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F05623E15C6CE9F601045FC /* BookDetailView.swift */; };
+		7D880B91640877080BE1EF06 /* keyboardAssists.json in Resources */ = {isa = PBXBuildFile; fileRef = 35C24A5068FBDCF4C9BCA629 /* keyboardAssists.json */; };
+		82D0A0B102ABCCC95AF05911 /* ReplaceRulesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73D268F54CED6506149F5C0D /* ReplaceRulesView.swift */; };
+		93A58A6C3B973A16015FCD13 /* Phase4HighlightTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC217771C6958EE0BB22702D /* Phase4HighlightTests.swift */; };
+		98058606CB11252E2394EEDD /* LegadoUI in Frameworks */ = {isa = PBXBuildFile; productRef = 6B676D1CB294BF789E4D35C9 /* LegadoUI */; };
+		9A3085BC0020EE8F192807DC /* bookSources.json in Resources */ = {isa = PBXBuildFile; fileRef = 1C6EBD577B5E3748A7A224F3 /* bookSources.json */; };
+		9C48DC77747CED135F4FD7BE /* TocView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4F2DEAD87154D131A29A346 /* TocView.swift */; };
+		ABADE5F6F9A7BDCDD558334C /* AppEnvironment+Highlights.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000647F6EC79D0D31273233 /* AppEnvironment+Highlights.swift */; };
+		ACB23AC3CAB0EE305E771F65 /* ExploreView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 796EDBA415183142504986F8 /* ExploreView.swift */; };
+		B1A42286FF20FAC4E4F5D872 /* readConfig.json in Resources */ = {isa = PBXBuildFile; fileRef = D53D265270F321A30A186999 /* readConfig.json */; };
+		B6E24CFE7FE9DC3F1146398D /* RootTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCBE344F1FFE392394CA7B7C /* RootTabView.swift */; };
+		B9053BBE507CAAD68AFD0AA5 /* Phase4HighlightUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8CB96ACFBEA59DD516F5B05 /* Phase4HighlightUITests.swift */; };
+		BB3A53CC681C0E42B1B36C44 /* themeConfig.json in Resources */ = {isa = PBXBuildFile; fileRef = 788D58C838A3D9A2543373DE /* themeConfig.json */; };
+		BEB243DE2A7D6650ECC4D0A3 /* LegadoRuleEngine in Frameworks */ = {isa = PBXBuildFile; productRef = A201AC5A4C285E558E85E408 /* LegadoRuleEngine */; };
+		BFFE52881AD49D0A99BE07A6 /* ReaderPageRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17D11FEAFFC5BDCF15EDF0B7 /* ReaderPageRenderer.swift */; };
+		C2F1F5B904EC2477BA57BD7B /* LegadoCore in Frameworks */ = {isa = PBXBuildFile; productRef = D743ECC837BC5C78155D8A64 /* LegadoCore */; };
+		CC35D0E9BC923B16362E09FA /* SourceListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A97C5CF8FD852922EED354B /* SourceListView.swift */; };
+		D3E528A4589801B9C3CF941A /* txtTocRule.json in Resources */ = {isa = PBXBuildFile; fileRef = D7B7F5571CE74F62912E102D /* txtTocRule.json */; };
+		D526D83353260B2E386714F1 /* ReaderPagesController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57113FA33305B3ED58545527 /* ReaderPagesController.swift */; };
+		D78353007FE675BA8D821D18 /* LegadoiOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B2E3DDE613223689F5EE715 /* LegadoiOSApp.swift */; };
+		DF1E364FE21081E046507C76 /* PerfProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BFD8EC8E4A63F90766288A1 /* PerfProbe.swift */; };
+		EEB457869AABB6D739D6489B /* ExploreModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD85E96B95F1B8CAC557BE7E /* ExploreModelTests.swift */; };
+		EEC59204DCC38E13F921E8AB /* HighlightRulesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30435D6D74A5D77B1C67FCBD /* HighlightRulesView.swift */; };
+		FF0839F49E54E0316ED934D8 /* Phase3Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD853FA902C792F8EB6A2141 /* Phase3Tests.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		38EF296F9DC8695BB9E2410B /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A4B549BD12225F7EEC36E1E8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 0F046814F3E13B3659D6809B;
+			remoteInfo = LegadoiOS;
+		};
+		E64255640D1331EFDEF19B62 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A4B549BD12225F7EEC36E1E8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 0F046814F3E13B3659D6809B;
+			remoteInfo = LegadoiOS;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		016E8A19A7480247E9439E04 /* LegadoStorage */ = {isa = PBXFileReference; lastKnownFileType = folder; name = LegadoStorage; path = Packages/LegadoStorage; sourceTree = SOURCE_ROOT; };
+		0BFD8EC8E4A63F90766288A1 /* PerfProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerfProbe.swift; sourceTree = "<group>"; };
+		11BF1674190EEE66BC2F3895 /* Phase2ServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Phase2ServiceTests.swift; sourceTree = "<group>"; };
+		13D1C997921A5961DC8E6637 /* LegadoReader */ = {isa = PBXFileReference; lastKnownFileType = folder; name = LegadoReader; path = Packages/LegadoReader; sourceTree = SOURCE_ROOT; };
+		17D11FEAFFC5BDCF15EDF0B7 /* ReaderPageRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderPageRenderer.swift; sourceTree = "<group>"; };
+		18CF5370483E2F972E417FFC /* SourceDebugView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceDebugView.swift; sourceTree = "<group>"; };
+		1C6EBD577B5E3748A7A224F3 /* bookSources.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = bookSources.json; sourceTree = "<group>"; };
+		2000647F6EC79D0D31273233 /* AppEnvironment+Highlights.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppEnvironment+Highlights.swift"; sourceTree = "<group>"; };
+		27356CF7C580A860ED7FA753 /* TabAndThemeUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabAndThemeUITests.swift; sourceTree = "<group>"; };
+		285F2CA3C36E260927E98113 /* SourceImportExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceImportExport.swift; sourceTree = "<group>"; };
+		2953D693DF81AD66F9F1F139 /* AppSmokeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSmokeTests.swift; sourceTree = "<group>"; };
+		30435D6D74A5D77B1C67FCBD /* HighlightRulesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HighlightRulesView.swift; sourceTree = "<group>"; };
+		3259F99AC408FDA38D8956DC /* SourceDebugger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceDebugger.swift; sourceTree = "<group>"; };
+		35C24A5068FBDCF4C9BCA629 /* keyboardAssists.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = keyboardAssists.json; sourceTree = "<group>"; };
+		42ADA642B64DE4CA9EF16910 /* httpTTS.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = httpTTS.json; sourceTree = "<group>"; };
+		4AA4C7B539DB198955414473 /* AppEnvironment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppEnvironment.swift; sourceTree = "<group>"; };
+		4B1BDA420F95E87B2A49A975 /* RealSourceRegressionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealSourceRegressionTests.swift; sourceTree = "<group>"; };
+		4C31D9647DC1819954D055CB /* BookCoverView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookCoverView.swift; sourceTree = "<group>"; };
+		57113FA33305B3ED58545527 /* ReaderPagesController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderPagesController.swift; sourceTree = "<group>"; };
+		5E5166B64244FCF05E130375 /* Phase4ReplaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Phase4ReplaceTests.swift; sourceTree = "<group>"; };
+		607415E6CF30E3961B148E67 /* LegadoiOSUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = LegadoiOSUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		625C264B05196324899DAC53 /* dictRules.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = dictRules.json; sourceTree = "<group>"; };
+		6483D3BA985E95FA8F397AF9 /* real-sources-subset.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "real-sources-subset.json"; sourceTree = "<group>"; };
+		661832D7E657D9A2BF6E65A1 /* SearchService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchService.swift; sourceTree = "<group>"; };
+		73D268F54CED6506149F5C0D /* ReplaceRulesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplaceRulesView.swift; sourceTree = "<group>"; };
+		746AD997A3EDF35505E4A694 /* CurlConverterSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CurlConverterSheet.swift; sourceTree = "<group>"; };
+		788D58C838A3D9A2543373DE /* themeConfig.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = themeConfig.json; sourceTree = "<group>"; };
+		796EDBA415183142504986F8 /* ExploreView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExploreView.swift; sourceTree = "<group>"; };
+		7A6870D14088BED3E6085D3F /* SourceEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceEditorView.swift; sourceTree = "<group>"; };
+		81B51266A9EAFB9974BAFFD0 /* LegadoNetwork */ = {isa = PBXFileReference; lastKnownFileType = folder; name = LegadoNetwork; path = Packages/LegadoNetwork; sourceTree = SOURCE_ROOT; };
+		901DCAC55C30B226BA800AC3 /* ExploreModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExploreModel.swift; sourceTree = "<group>"; };
+		91A00FAD05AA440D56A31FD4 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		99E9D59601D512049CD3D7C7 /* directLinkUpload.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = directLinkUpload.json; sourceTree = "<group>"; };
+		9A97C5CF8FD852922EED354B /* SourceListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceListView.swift; sourceTree = "<group>"; };
+		9B2E3DDE613223689F5EE715 /* LegadoiOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegadoiOSApp.swift; sourceTree = "<group>"; };
+		9C80197134F331C3B5092805 /* ReaderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderView.swift; sourceTree = "<group>"; };
+		9F05623E15C6CE9F601045FC /* BookDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookDetailView.swift; sourceTree = "<group>"; };
+		A5D8EA1A590E9AF4B7AE042B /* LegadoRuleEngine */ = {isa = PBXFileReference; lastKnownFileType = folder; name = LegadoRuleEngine; path = Packages/LegadoRuleEngine; sourceTree = SOURCE_ROOT; };
+		A5F173A82549A97C6F07BAE2 /* ProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileView.swift; sourceTree = "<group>"; };
+		A7C21CA0C41883908512E971 /* ReaderViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderViewModel.swift; sourceTree = "<group>"; };
+		AD85E96B95F1B8CAC557BE7E /* ExploreModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExploreModelTests.swift; sourceTree = "<group>"; };
+		BA44DE4A77FF3E1552EE7CB1 /* LegadoUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = LegadoUI; path = Packages/LegadoUI; sourceTree = SOURCE_ROOT; };
+		BB0CF2DF09DFC463051BC13A /* AppEnvironment+Replace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppEnvironment+Replace.swift"; sourceTree = "<group>"; };
+		BC66411DC3E756AA7C44EADA /* rssSources.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = rssSources.json; sourceTree = "<group>"; };
+		C2031CD5F88A9E42DBF740BE /* Phase4ReplaceUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Phase4ReplaceUITests.swift; sourceTree = "<group>"; };
+		C3D56C7FE0A186F60A9E912D /* coverRule.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = coverRule.json; sourceTree = "<group>"; };
+		CC569A2E30B66ED54ABA3636 /* ReaderSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderSheets.swift; sourceTree = "<group>"; };
+		D02463E057BBB4A454524BAC /* AppRoute.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRoute.swift; sourceTree = "<group>"; };
+		D53D265270F321A30A186999 /* readConfig.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = readConfig.json; sourceTree = "<group>"; };
+		D7B7F5571CE74F62912E102D /* txtTocRule.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = txtTocRule.json; sourceTree = "<group>"; };
+		DC3EA7EDFD178964C99C8E2E /* LegadoCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = LegadoCore; path = Packages/LegadoCore; sourceTree = SOURCE_ROOT; };
+		DCBE344F1FFE392394CA7B7C /* RootTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootTabView.swift; sourceTree = "<group>"; };
+		DD853FA902C792F8EB6A2141 /* Phase3Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Phase3Tests.swift; sourceTree = "<group>"; };
+		DDB61E3730069C8CB3491D6B /* LocalBookImporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalBookImporter.swift; sourceTree = "<group>"; };
+		DDCCBC78346207CECAFEE2F8 /* Phase3FlowUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Phase3FlowUITests.swift; sourceTree = "<group>"; };
+		DF735EF538BD17DC15F4D50C /* RSSView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RSSView.swift; sourceTree = "<group>"; };
+		E8CB96ACFBEA59DD516F5B05 /* Phase4HighlightUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Phase4HighlightUITests.swift; sourceTree = "<group>"; };
+		EA8417E189C261E8F66F6C63 /* LegadoiOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = LegadoiOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		EAAAE89C6DD4CB1B5E39A4F3 /* Phase2FlowUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Phase2FlowUITests.swift; sourceTree = "<group>"; };
+		EC217771C6958EE0BB22702D /* Phase4HighlightTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Phase4HighlightTests.swift; sourceTree = "<group>"; };
+		EF873AF3DC51E123809BDCFB /* AppEnvironment+Reader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppEnvironment+Reader.swift"; sourceTree = "<group>"; };
+		F4F2DEAD87154D131A29A346 /* TocView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TocView.swift; sourceTree = "<group>"; };
+		F69320AEA78EC77B2C9B4FD2 /* BookshelfView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookshelfView.swift; sourceTree = "<group>"; };
+		FABD472DCB586AB958B77B5D /* LegadoiOSTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = LegadoiOSTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		B7B0BB8A1B37E2B58F0F03CA /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C2F1F5B904EC2477BA57BD7B /* LegadoCore in Frameworks */,
+				6EC8DAC8883E7DAEBF2F646C /* LegadoStorage in Frameworks */,
+				6034662CFB8915D2CDCD967E /* LegadoNetwork in Frameworks */,
+				BEB243DE2A7D6650ECC4D0A3 /* LegadoRuleEngine in Frameworks */,
+				98058606CB11252E2394EEDD /* LegadoUI in Frameworks */,
+				00D0A27C6036414AF1FA7307 /* LegadoReader in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		0A35B872E8C74E9CC10FFC2D /* Bookshelf */ = {
+			isa = PBXGroup;
+			children = (
+				F69320AEA78EC77B2C9B4FD2 /* BookshelfView.swift */,
+			);
+			path = Bookshelf;
+			sourceTree = "<group>";
+		};
+		17DE12B6D0DFDA47021B692B /* RSS */ = {
+			isa = PBXGroup;
+			children = (
+				DF735EF538BD17DC15F4D50C /* RSSView.swift */,
+			);
+			path = RSS;
+			sourceTree = "<group>";
+		};
+		1E1D4037CF39A6A80FFC02ED /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				DC3EA7EDFD178964C99C8E2E /* LegadoCore */,
+				81B51266A9EAFB9974BAFFD0 /* LegadoNetwork */,
+				13D1C997921A5961DC8E6637 /* LegadoReader */,
+				A5D8EA1A590E9AF4B7AE042B /* LegadoRuleEngine */,
+				016E8A19A7480247E9439E04 /* LegadoStorage */,
+				BA44DE4A77FF3E1552EE7CB1 /* LegadoUI */,
+			);
+			path = Packages;
+			sourceTree = "<group>";
+		};
+		2044630A2DF34252936C00F7 /* Explore */ = {
+			isa = PBXGroup;
+			children = (
+				9F05623E15C6CE9F601045FC /* BookDetailView.swift */,
+				901DCAC55C30B226BA800AC3 /* ExploreModel.swift */,
+				796EDBA415183142504986F8 /* ExploreView.swift */,
+				F4F2DEAD87154D131A29A346 /* TocView.swift */,
+			);
+			path = Explore;
+			sourceTree = "<group>";
+		};
+		2486D4135FB8BA4C24390CCD /* Highlights */ = {
+			isa = PBXGroup;
+			children = (
+				30435D6D74A5D77B1C67FCBD /* HighlightRulesView.swift */,
+			);
+			path = Highlights;
+			sourceTree = "<group>";
+		};
+		33C9ECC39ED42EA3BE5F56FE /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				C4B8A707093842292F8CAC9A /* LegadoiOSTests */,
+				E668E2E0F53C66765A3A656C /* LegadoiOSUITests */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		4D6010DECA8E786A571966ED /* Perf */ = {
+			isa = PBXGroup;
+			children = (
+				0BFD8EC8E4A63F90766288A1 /* PerfProbe.swift */,
+			);
+			path = Perf;
+			sourceTree = "<group>";
+		};
+		50D7987491189988286EEDBD /* defaultData */ = {
+			isa = PBXGroup;
+			children = (
+				1C6EBD577B5E3748A7A224F3 /* bookSources.json */,
+				C3D56C7FE0A186F60A9E912D /* coverRule.json */,
+				625C264B05196324899DAC53 /* dictRules.json */,
+				99E9D59601D512049CD3D7C7 /* directLinkUpload.json */,
+				42ADA642B64DE4CA9EF16910 /* httpTTS.json */,
+				35C24A5068FBDCF4C9BCA629 /* keyboardAssists.json */,
+				D53D265270F321A30A186999 /* readConfig.json */,
+				BC66411DC3E756AA7C44EADA /* rssSources.json */,
+				788D58C838A3D9A2543373DE /* themeConfig.json */,
+				D7B7F5571CE74F62912E102D /* txtTocRule.json */,
+			);
+			path = defaultData;
+			sourceTree = "<group>";
+		};
+		5DBC1BD97BE5DF9402747635 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				746AD997A3EDF35505E4A694 /* CurlConverterSheet.swift */,
+				18CF5370483E2F972E417FFC /* SourceDebugView.swift */,
+				7A6870D14088BED3E6085D3F /* SourceEditorView.swift */,
+				9A97C5CF8FD852922EED354B /* SourceListView.swift */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		6C302ED4E5D4B9564ABFFBAD /* Reader */ = {
+			isa = PBXGroup;
+			children = (
+				17D11FEAFFC5BDCF15EDF0B7 /* ReaderPageRenderer.swift */,
+				57113FA33305B3ED58545527 /* ReaderPagesController.swift */,
+				CC569A2E30B66ED54ABA3636 /* ReaderSheets.swift */,
+				9C80197134F331C3B5092805 /* ReaderView.swift */,
+				A7C21CA0C41883908512E971 /* ReaderViewModel.swift */,
+			);
+			path = Reader;
+			sourceTree = "<group>";
+		};
+		71025BA3B3A1D778D1A6E750 /* Fixtures */ = {
+			isa = PBXGroup;
+			children = (
+				6483D3BA985E95FA8F397AF9 /* real-sources-subset.json */,
+			);
+			path = Fixtures;
+			sourceTree = "<group>";
+		};
+		7D43EA270F29226AD335C7B9 = {
+			isa = PBXGroup;
+			children = (
+				B55F5F63A6F96216C9F35892 /* App */,
+				1E1D4037CF39A6A80FFC02ED /* Packages */,
+				33C9ECC39ED42EA3BE5F56FE /* Tests */,
+				B39462CBC9E7E962227A853F /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		AA0DB01668E6E6BD80041F3B /* Components */ = {
+			isa = PBXGroup;
+			children = (
+				4C31D9647DC1819954D055CB /* BookCoverView.swift */,
+			);
+			path = Components;
+			sourceTree = "<group>";
+		};
+		B39462CBC9E7E962227A853F /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				EA8417E189C261E8F66F6C63 /* LegadoiOS.app */,
+				FABD472DCB586AB958B77B5D /* LegadoiOSTests.xctest */,
+				607415E6CF30E3961B148E67 /* LegadoiOSUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		B55F5F63A6F96216C9F35892 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				AA0DB01668E6E6BD80041F3B /* Components */,
+				EFDDBD6CA91B328EF8808124 /* Features */,
+				4D6010DECA8E786A571966ED /* Perf */,
+				FAD31A20CD3555C6BDE0ACF7 /* Resources */,
+				BEF0976491C6D260AC7594E6 /* Services */,
+				4AA4C7B539DB198955414473 /* AppEnvironment.swift */,
+				D02463E057BBB4A454524BAC /* AppRoute.swift */,
+				9B2E3DDE613223689F5EE715 /* LegadoiOSApp.swift */,
+				DCBE344F1FFE392394CA7B7C /* RootTabView.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		B7A16500E07E418A6BC11CD7 /* Profile */ = {
+			isa = PBXGroup;
+			children = (
+				A5F173A82549A97C6F07BAE2 /* ProfileView.swift */,
+			);
+			path = Profile;
+			sourceTree = "<group>";
+		};
+		BEF0976491C6D260AC7594E6 /* Services */ = {
+			isa = PBXGroup;
+			children = (
+				2000647F6EC79D0D31273233 /* AppEnvironment+Highlights.swift */,
+				EF873AF3DC51E123809BDCFB /* AppEnvironment+Reader.swift */,
+				BB0CF2DF09DFC463051BC13A /* AppEnvironment+Replace.swift */,
+				DDB61E3730069C8CB3491D6B /* LocalBookImporter.swift */,
+				661832D7E657D9A2BF6E65A1 /* SearchService.swift */,
+				3259F99AC408FDA38D8956DC /* SourceDebugger.swift */,
+				285F2CA3C36E260927E98113 /* SourceImportExport.swift */,
+			);
+			path = Services;
+			sourceTree = "<group>";
+		};
+		C4B8A707093842292F8CAC9A /* LegadoiOSTests */ = {
+			isa = PBXGroup;
+			children = (
+				71025BA3B3A1D778D1A6E750 /* Fixtures */,
+				2953D693DF81AD66F9F1F139 /* AppSmokeTests.swift */,
+				AD85E96B95F1B8CAC557BE7E /* ExploreModelTests.swift */,
+				11BF1674190EEE66BC2F3895 /* Phase2ServiceTests.swift */,
+				DD853FA902C792F8EB6A2141 /* Phase3Tests.swift */,
+				EC217771C6958EE0BB22702D /* Phase4HighlightTests.swift */,
+				5E5166B64244FCF05E130375 /* Phase4ReplaceTests.swift */,
+				4B1BDA420F95E87B2A49A975 /* RealSourceRegressionTests.swift */,
+			);
+			path = LegadoiOSTests;
+			sourceTree = "<group>";
+		};
+		CF02B90D88A8A357E585341E /* Replace */ = {
+			isa = PBXGroup;
+			children = (
+				73D268F54CED6506149F5C0D /* ReplaceRulesView.swift */,
+			);
+			path = Replace;
+			sourceTree = "<group>";
+		};
+		E668E2E0F53C66765A3A656C /* LegadoiOSUITests */ = {
+			isa = PBXGroup;
+			children = (
+				EAAAE89C6DD4CB1B5E39A4F3 /* Phase2FlowUITests.swift */,
+				DDCCBC78346207CECAFEE2F8 /* Phase3FlowUITests.swift */,
+				E8CB96ACFBEA59DD516F5B05 /* Phase4HighlightUITests.swift */,
+				C2031CD5F88A9E42DBF740BE /* Phase4ReplaceUITests.swift */,
+				27356CF7C580A860ED7FA753 /* TabAndThemeUITests.swift */,
+			);
+			path = LegadoiOSUITests;
+			sourceTree = "<group>";
+		};
+		EFDDBD6CA91B328EF8808124 /* Features */ = {
+			isa = PBXGroup;
+			children = (
+				0A35B872E8C74E9CC10FFC2D /* Bookshelf */,
+				2044630A2DF34252936C00F7 /* Explore */,
+				2486D4135FB8BA4C24390CCD /* Highlights */,
+				B7A16500E07E418A6BC11CD7 /* Profile */,
+				6C302ED4E5D4B9564ABFFBAD /* Reader */,
+				CF02B90D88A8A357E585341E /* Replace */,
+				17DE12B6D0DFDA47021B692B /* RSS */,
+				5DBC1BD97BE5DF9402747635 /* Sources */,
+			);
+			path = Features;
+			sourceTree = "<group>";
+		};
+		FAD31A20CD3555C6BDE0ACF7 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				50D7987491189988286EEDBD /* defaultData */,
+				91A00FAD05AA440D56A31FD4 /* Assets.xcassets */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		0F046814F3E13B3659D6809B /* LegadoiOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 43D2446821D692AA69673F18 /* Build configuration list for PBXNativeTarget "LegadoiOS" */;
+			buildPhases = (
+				C0D21C7EAEBBFBF94E8E9890 /* Sources */,
+				5BE65E337EAA062E63CF2567 /* Resources */,
+				B7B0BB8A1B37E2B58F0F03CA /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = LegadoiOS;
+			packageProductDependencies = (
+				D743ECC837BC5C78155D8A64 /* LegadoCore */,
+				6595F836F1396D7478F0AAF6 /* LegadoStorage */,
+				FEED92B766801C0223BABD6F /* LegadoNetwork */,
+				A201AC5A4C285E558E85E408 /* LegadoRuleEngine */,
+				6B676D1CB294BF789E4D35C9 /* LegadoUI */,
+				EF80BD628C98387FE340756D /* LegadoReader */,
+			);
+			productName = LegadoiOS;
+			productReference = EA8417E189C261E8F66F6C63 /* LegadoiOS.app */;
+			productType = "com.apple.product-type.application";
+		};
+		2605FED415D469804EC5C4C7 /* LegadoiOSUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 37737EB1313FFE8795DA7DF8 /* Build configuration list for PBXNativeTarget "LegadoiOSUITests" */;
+			buildPhases = (
+				D3298E87DD81CDE2292E7599 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				B2D12FFA7A14B6F613F6AAEE /* PBXTargetDependency */,
+			);
+			name = LegadoiOSUITests;
+			packageProductDependencies = (
+			);
+			productName = LegadoiOSUITests;
+			productReference = 607415E6CF30E3961B148E67 /* LegadoiOSUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		50E36C64B6CFB0ED9B1A19A1 /* LegadoiOSTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B1F33CE3E033E6B3168A26E8 /* Build configuration list for PBXNativeTarget "LegadoiOSTests" */;
+			buildPhases = (
+				C02B5712A7AE6AA25483EFC2 /* Sources */,
+				824EC92AD6C946F144EADF09 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				AC5083F58AA0FE9790CAB646 /* PBXTargetDependency */,
+			);
+			name = LegadoiOSTests;
+			packageProductDependencies = (
+			);
+			productName = LegadoiOSTests;
+			productReference = FABD472DCB586AB958B77B5D /* LegadoiOSTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A4B549BD12225F7EEC36E1E8 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 2700;
+				TargetAttributes = {
+					0F046814F3E13B3659D6809B = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
+					2605FED415D469804EC5C4C7 = {
+						TestTargetID = 0F046814F3E13B3659D6809B;
+					};
+				};
+			};
+			buildConfigurationList = 57127BD6F91A407AD689B1CF /* Build configuration list for PBXProject "LegadoiOS" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 7D43EA270F29226AD335C7B9;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				FD3C9179A894940F2B7E8887 /* XCLocalSwiftPackageReference "Packages/LegadoCore" */,
+				880A3109DE5350F128FE7E3F /* XCLocalSwiftPackageReference "Packages/LegadoNetwork" */,
+				1FA2D3E6740E09B2434ADC24 /* XCLocalSwiftPackageReference "Packages/LegadoReader" */,
+				1EE75347DAC48181A8F0E40C /* XCLocalSwiftPackageReference "Packages/LegadoRuleEngine" */,
+				3216EBD00B1D02F4C5D4EA56 /* XCLocalSwiftPackageReference "Packages/LegadoStorage" */,
+				AA642EED8A564990853572EE /* XCLocalSwiftPackageReference "Packages/LegadoUI" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = B39462CBC9E7E962227A853F /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				0F046814F3E13B3659D6809B /* LegadoiOS */,
+				50E36C64B6CFB0ED9B1A19A1 /* LegadoiOSTests */,
+				2605FED415D469804EC5C4C7 /* LegadoiOSUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		5BE65E337EAA062E63CF2567 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1DA7A9C33348DC3AB75461E7 /* Assets.xcassets in Resources */,
+				9A3085BC0020EE8F192807DC /* bookSources.json in Resources */,
+				0E201B8F76D2019A50A425DE /* coverRule.json in Resources */,
+				42221B66CFABE433E6A923FB /* dictRules.json in Resources */,
+				1EB4B008A620F8A095EFD55D /* directLinkUpload.json in Resources */,
+				1A9732F54E05E037338ED7D8 /* httpTTS.json in Resources */,
+				7D880B91640877080BE1EF06 /* keyboardAssists.json in Resources */,
+				B1A42286FF20FAC4E4F5D872 /* readConfig.json in Resources */,
+				5CDD481E91119F69D32BCD13 /* rssSources.json in Resources */,
+				BB3A53CC681C0E42B1B36C44 /* themeConfig.json in Resources */,
+				D3E528A4589801B9C3CF941A /* txtTocRule.json in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		824EC92AD6C946F144EADF09 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				60B5ADA32274EB9FDA5A8270 /* real-sources-subset.json in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		C02B5712A7AE6AA25483EFC2 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				673D16DDDD8961AC7BE6E167 /* AppSmokeTests.swift in Sources */,
+				EEB457869AABB6D739D6489B /* ExploreModelTests.swift in Sources */,
+				42C60C94CB1A2BEC035449B9 /* Phase2ServiceTests.swift in Sources */,
+				FF0839F49E54E0316ED934D8 /* Phase3Tests.swift in Sources */,
+				93A58A6C3B973A16015FCD13 /* Phase4HighlightTests.swift in Sources */,
+				343E97163CB81BB0A348178F /* Phase4ReplaceTests.swift in Sources */,
+				3AB776FCC49B30C11D3EEE75 /* RealSourceRegressionTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C0D21C7EAEBBFBF94E8E9890 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ABADE5F6F9A7BDCDD558334C /* AppEnvironment+Highlights.swift in Sources */,
+				1743ED7592953A9EB5BAD565 /* AppEnvironment+Reader.swift in Sources */,
+				5CC990DD82C285797DF17F55 /* AppEnvironment+Replace.swift in Sources */,
+				488E4EBD194D5D2D3A2C9C53 /* AppEnvironment.swift in Sources */,
+				0E5F135BF1CD1BB5AFE2E4C8 /* AppRoute.swift in Sources */,
+				338D2194916EB38A3ED0BE19 /* BookCoverView.swift in Sources */,
+				70DE72B6A2FCAA6F67879347 /* BookDetailView.swift in Sources */,
+				566D69A46DF48A7BF68ABDF0 /* BookshelfView.swift in Sources */,
+				4B449FE0F0ECB776333075D9 /* CurlConverterSheet.swift in Sources */,
+				05A4E1E912DD192263EBE05B /* ExploreModel.swift in Sources */,
+				ACB23AC3CAB0EE305E771F65 /* ExploreView.swift in Sources */,
+				EEC59204DCC38E13F921E8AB /* HighlightRulesView.swift in Sources */,
+				D78353007FE675BA8D821D18 /* LegadoiOSApp.swift in Sources */,
+				4864526E64768CF8F9EDB3C7 /* LocalBookImporter.swift in Sources */,
+				DF1E364FE21081E046507C76 /* PerfProbe.swift in Sources */,
+				383F460A67F9F8A91527CBB7 /* ProfileView.swift in Sources */,
+				0840F86EF644D44C6F2B4F06 /* RSSView.swift in Sources */,
+				BFFE52881AD49D0A99BE07A6 /* ReaderPageRenderer.swift in Sources */,
+				D526D83353260B2E386714F1 /* ReaderPagesController.swift in Sources */,
+				33B45F64C5C38607EC616DB3 /* ReaderSheets.swift in Sources */,
+				348DC57B47BFFBE314B55914 /* ReaderView.swift in Sources */,
+				01401C166ED64D1F874B95CF /* ReaderViewModel.swift in Sources */,
+				82D0A0B102ABCCC95AF05911 /* ReplaceRulesView.swift in Sources */,
+				B6E24CFE7FE9DC3F1146398D /* RootTabView.swift in Sources */,
+				2CC058288C0498BB15B63479 /* SearchService.swift in Sources */,
+				560D70D410C4F9AA46587C8F /* SourceDebugView.swift in Sources */,
+				0D2F2E13CDF57F06524616D7 /* SourceDebugger.swift in Sources */,
+				1A451F64B9FE8A812268FC11 /* SourceEditorView.swift in Sources */,
+				698AEA78C8BEDB437AA5C579 /* SourceImportExport.swift in Sources */,
+				CC35D0E9BC923B16362E09FA /* SourceListView.swift in Sources */,
+				9C48DC77747CED135F4FD7BE /* TocView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D3298E87DD81CDE2292E7599 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3D36733A0489966AB774EB48 /* Phase2FlowUITests.swift in Sources */,
+				07E2C594E476AF5604956579 /* Phase3FlowUITests.swift in Sources */,
+				B9053BBE507CAAD68AFD0AA5 /* Phase4HighlightUITests.swift in Sources */,
+				3FDBFB7DBCA6BA3B6022976A /* Phase4ReplaceUITests.swift in Sources */,
+				4BF0A9F7E7575A402323FF1F /* TabAndThemeUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		AC5083F58AA0FE9790CAB646 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 0F046814F3E13B3659D6809B /* LegadoiOS */;
+			targetProxy = E64255640D1331EFDEF19B62 /* PBXContainerItemProxy */;
+		};
+		B2D12FFA7A14B6F613F6AAEE /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 0F046814F3E13B3659D6809B /* LegadoiOS */;
+			targetProxy = 38EF296F9DC8695BB9E2410B /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		002286480A358CBA581E8CC2 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = App/Resources/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.legado.ios;
+				PRODUCT_NAME = LegadoiOS;
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		06B9B878911DAD578011030B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.legado.ios.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = LegadoiOS;
+			};
+			name = Debug;
+		};
+		502D0566ED70D1D6F2AF6A12 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		96FBC2831F10A2F86D0FD646 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = App/Resources/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.legado.ios;
+				PRODUCT_NAME = LegadoiOS;
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		9779B949BF782001956CDCA1 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.legado.ios.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/LegadoiOS.app/LegadoiOS";
+			};
+			name = Release;
+		};
+		979A8F9C5297EADE23E1BD96 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.legado.ios.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/LegadoiOS.app/LegadoiOS";
+			};
+			name = Debug;
+		};
+		A194E54CA1B40794E3FE0270 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.legado.ios.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = LegadoiOS;
+			};
+			name = Release;
+		};
+		D4B2DC78F69B304BF78A3BF7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		37737EB1313FFE8795DA7DF8 /* Build configuration list for PBXNativeTarget "LegadoiOSUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				06B9B878911DAD578011030B /* Debug */,
+				A194E54CA1B40794E3FE0270 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		43D2446821D692AA69673F18 /* Build configuration list for PBXNativeTarget "LegadoiOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				96FBC2831F10A2F86D0FD646 /* Debug */,
+				002286480A358CBA581E8CC2 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		57127BD6F91A407AD689B1CF /* Build configuration list for PBXProject "LegadoiOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D4B2DC78F69B304BF78A3BF7 /* Debug */,
+				502D0566ED70D1D6F2AF6A12 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		B1F33CE3E033E6B3168A26E8 /* Build configuration list for PBXNativeTarget "LegadoiOSTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				979A8F9C5297EADE23E1BD96 /* Debug */,
+				9779B949BF782001956CDCA1 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		1EE75347DAC48181A8F0E40C /* XCLocalSwiftPackageReference "Packages/LegadoRuleEngine" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/LegadoRuleEngine;
+		};
+		1FA2D3E6740E09B2434ADC24 /* XCLocalSwiftPackageReference "Packages/LegadoReader" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/LegadoReader;
+		};
+		3216EBD00B1D02F4C5D4EA56 /* XCLocalSwiftPackageReference "Packages/LegadoStorage" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/LegadoStorage;
+		};
+		880A3109DE5350F128FE7E3F /* XCLocalSwiftPackageReference "Packages/LegadoNetwork" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/LegadoNetwork;
+		};
+		AA642EED8A564990853572EE /* XCLocalSwiftPackageReference "Packages/LegadoUI" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/LegadoUI;
+		};
+		FD3C9179A894940F2B7E8887 /* XCLocalSwiftPackageReference "Packages/LegadoCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/LegadoCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		6595F836F1396D7478F0AAF6 /* LegadoStorage */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LegadoStorage;
+		};
+		6B676D1CB294BF789E4D35C9 /* LegadoUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LegadoUI;
+		};
+		A201AC5A4C285E558E85E408 /* LegadoRuleEngine */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LegadoRuleEngine;
+		};
+		D743ECC837BC5C78155D8A64 /* LegadoCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LegadoCore;
+		};
+		EF80BD628C98387FE340756D /* LegadoReader */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LegadoReader;
+		};
+		FEED92B766801C0223BABD6F /* LegadoNetwork */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LegadoNetwork;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = A4B549BD12225F7EEC36E1E8 /* Project object */;
+}

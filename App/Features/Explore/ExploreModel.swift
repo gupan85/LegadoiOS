@@ -1,0 +1,316 @@
+import Foundation
+import Observation
+import LegadoCore
+import LegadoRuleEngine
+
+/// 发现页状态机：多源并发搜索（进度/取消/失败重试/历史）+ 分类发现（分页）。
+@MainActor
+@Observable
+final class ExploreModel {
+    enum SearchFilter: String, CaseIterable, Identifiable {
+        case results, failed
+
+        var id: String { rawValue }
+    }
+
+    // MARK: - 搜索状态
+
+    var query = ""
+    var submittedQuery = ""
+    var isSearching = false
+    var isRetrying = false
+    var progress: SearchProgress?
+    var outcomes: [SourceSearchOutcome] = []
+    var searchFilter: SearchFilter = .results
+    var history: [String] = []
+    /// 搜索未能开始/被取消时的提示文案。
+    var searchNotice: String?
+
+    @ObservationIgnored private var searchTask: Task<Void, Never>?
+    @ObservationIgnored private var searchGeneration = 0
+
+    // MARK: - 发现状态
+
+    var selectedSourceUrl: String?
+    var kinds: [ExploreKind] = []
+    var selectedKind: ExploreKind?
+    var books: [SearchBook] = []
+    var page = 0
+    var isLoading = false
+    var isLoadingMore = false
+    var hasMore = true
+    var exploreError: String?
+    var loadMoreError: String?
+
+    @ObservationIgnored private var exploreTask: Task<Void, Never>?
+    @ObservationIgnored private var exploreGeneration = 0
+
+    // MARK: - 派生数据
+
+    var resultBooks: [SearchBook] { outcomes.flatMap(\.books) }
+    var successCount: Int { outcomes.filter(\.isSuccess).count }
+    var failedOutcomes: [SourceSearchOutcome] { outcomes.filter { !$0.isSuccess } }
+
+    /// 可用于发现的书源：启用、允许发现、非 JS 单文件源且配置了 exploreUrl。
+    static func exploreSources(from sources: [BookSource]) -> [BookSource] {
+        sources.filter { $0.enabled && $0.enabledExplore && !$0.isJsSource && $0.hasExplore }
+    }
+
+    // MARK: - 搜索历史
+
+    func loadHistory(app: AppEnvironment) async {
+        history = (try? await app.store?.searchHistory()) ?? []
+    }
+
+    func clearHistory(app: AppEnvironment) async {
+        try? await app.store?.clearSearchHistory()
+        history = []
+    }
+
+    // MARK: - 搜索
+
+    func submitSearch(_ keyword: String, app: AppEnvironment) {
+        let key = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { return }
+        query = key
+        let sources = SearchService.searchableSources(from: app.bookSources)
+        guard !sources.isEmpty else {
+            searchNotice = "还没有可用于搜索的书源，请先在「我的 → 书源管理」导入书源。"
+            return
+        }
+        searchNotice = nil
+        submittedQuery = key
+        searchFilter = .results
+        Task { [self] in
+            try? await app.store?.addSearchHistory(key)
+            await self.loadHistory(app: app)
+        }
+        runSearch(keyword: key, sources: sources, app: app, mode: .replace)
+    }
+
+    /// 仅重试失败的书源，成功结果保留。
+    func retryFailed(app: AppEnvironment) {
+        let failed = failedOutcomes.compactMap { app.source(for: $0.sourceUrl) }
+        let sources = SearchService.searchableSources(from: failed)
+        guard !sources.isEmpty, !isSearching else { return }
+        runSearch(keyword: submittedQuery, sources: sources, app: app, mode: .mergeFailed)
+    }
+
+    func cancelSearch() {
+        searchTask?.cancel()
+        searchTask = nil
+        searchGeneration += 1
+        isSearching = false
+        isRetrying = false
+        progress = nil
+        if outcomes.isEmpty {
+            searchNotice = "已取消搜索"
+        }
+    }
+
+    func resetSearch() {
+        searchTask?.cancel()
+        searchTask = nil
+        searchGeneration += 1
+        submittedQuery = ""
+        outcomes = []
+        progress = nil
+        isSearching = false
+        isRetrying = false
+        searchFilter = .results
+        searchNotice = nil
+    }
+
+    private enum SearchMode { case replace, mergeFailed }
+
+    private func runSearch(keyword: String, sources: [BookSource], app: AppEnvironment, mode: SearchMode) {
+        searchTask?.cancel()
+        searchGeneration += 1
+        let generation = searchGeneration
+        isSearching = true
+        isRetrying = mode == .mergeFailed
+        searchNotice = nil
+        progress = SearchProgress(completed: 0, total: sources.count, found: 0, lastSourceName: "", lastError: nil)
+        if mode == .replace {
+            outcomes = []
+        }
+        let baseOutcomes = outcomes
+        let webBook = app.webBook
+
+        searchTask = Task {
+            let results = await SearchService.search(
+                keyword: keyword,
+                sources: sources,
+                webBook: webBook,
+                onProgress: { [self] update in
+                    Task { @MainActor in
+                        guard self.searchGeneration == generation else { return }
+                        self.progress = update
+                    }
+                }
+            )
+            guard self.searchGeneration == generation, !Task.isCancelled else { return }
+            switch mode {
+            case .replace:
+                self.outcomes = results
+            case .mergeFailed:
+                self.outcomes = Self.mergeRetried(base: baseOutcomes, retried: results)
+            }
+            self.isSearching = false
+            self.isRetrying = false
+            self.progress = nil
+        }
+    }
+
+    private static func mergeRetried(base: [SourceSearchOutcome], retried: [SourceSearchOutcome]) -> [SourceSearchOutcome] {
+        let byURL = Dictionary(uniqueKeysWithValues: retried.map { ($0.sourceUrl, $0) })
+        var merged: [SourceSearchOutcome] = []
+        var consumed = Set<String>()
+        for outcome in base {
+            if let replacement = byURL[outcome.sourceUrl], !outcome.isSuccess {
+                merged.append(replacement)
+                consumed.insert(outcome.sourceUrl)
+            } else {
+                merged.append(outcome)
+            }
+        }
+        for outcome in retried where !consumed.contains(outcome.sourceUrl) {
+            merged.append(outcome)
+        }
+        return merged
+    }
+
+    // MARK: - 发现
+
+    /// 书源列表变化后同步发现状态：保持仍有效的选择，否则自动选第一个可用书源。
+    func syncExploreSources(app: AppEnvironment) {
+        let sources = Self.exploreSources(from: app.bookSources)
+        if let selected = selectedSourceUrl, let source = sources.first(where: { $0.bookSourceUrl == selected }) {
+            if kinds.isEmpty && !isLoading {
+                selectSource(source, app: app)
+            }
+            return
+        }
+        selectedSourceUrl = nil
+        kinds = []
+        selectedKind = nil
+        books = []
+        if let first = sources.first {
+            selectSource(first, app: app)
+        }
+    }
+
+    func selectSource(_ source: BookSource, app: AppEnvironment) {
+        exploreTask?.cancel()
+        exploreGeneration += 1
+        let generation = exploreGeneration
+        selectedSourceUrl = source.bookSourceUrl
+        selectedKind = nil
+        kinds = []
+        books = []
+        page = 0
+        hasMore = true
+        exploreError = nil
+        loadMoreError = nil
+        isLoading = true
+        isLoadingMore = false
+        let webBook = app.webBook
+
+        exploreTask = Task { [weak self] in
+            let loaded = await Task.detached(priority: .userInitiated) {
+                webBook.exploreKinds(source: source)
+            }.value
+            guard let self, self.exploreGeneration == generation, !Task.isCancelled else { return }
+            self.kinds = loaded
+            if let first = loaded.first(where: { !($0.url ?? "").isEmpty }) {
+                self.selectedKind = first
+                self.loadExplore(reset: true, app: app)
+            } else {
+                self.isLoading = false
+                self.exploreError = "该来源没有可用的发现分类"
+            }
+        }
+    }
+
+    func selectKind(_ kind: ExploreKind, app: AppEnvironment) {
+        guard kind.id != selectedKind?.id else { return }
+        selectedKind = kind
+        loadExplore(reset: true, app: app)
+    }
+
+    func loadMore(app: AppEnvironment) {
+        guard !isLoading, !isLoadingMore, hasMore else { return }
+        loadExplore(reset: false, app: app)
+    }
+
+    func retryExplore(app: AppEnvironment) {
+        if let url = selectedSourceUrl, let source = app.source(for: url), kinds.isEmpty {
+            selectSource(source, app: app)
+        } else {
+            loadExplore(reset: true, app: app)
+        }
+    }
+
+    private func loadExplore(reset: Bool, app: AppEnvironment) {
+        guard let sourceUrl = selectedSourceUrl,
+              let source = app.source(for: sourceUrl),
+              let kind = selectedKind,
+              let url = kind.url, !url.isEmpty else { return }
+
+        if reset {
+            exploreTask?.cancel()
+            exploreGeneration += 1
+            page = 0
+            books = []
+            hasMore = true
+            exploreError = nil
+            loadMoreError = nil
+            isLoading = true
+            isLoadingMore = false
+        } else {
+            guard !isLoadingMore, hasMore else { return }
+            loadMoreError = nil
+            isLoadingMore = true
+        }
+
+        let generation = exploreGeneration
+        let nextPage = reset ? 1 : page + 1
+        let webBook = app.webBook
+
+        exploreTask = Task { [weak self] in
+            do {
+                let result = try await webBook.explore(source: source, url: url, page: nextPage)
+                guard let self, self.exploreGeneration == generation, !Task.isCancelled else { return }
+                if reset {
+                    self.books = Self.dedupe(result)
+                    self.page = 1
+                    self.hasMore = !result.isEmpty
+                    self.isLoading = false
+                } else {
+                    let existing = Set(self.books.map(\.bookUrl))
+                    let fresh = result.filter { !existing.contains($0.bookUrl) }
+                    self.books.append(contentsOf: fresh)
+                    self.page = nextPage
+                    self.hasMore = !fresh.isEmpty
+                    self.isLoadingMore = false
+                }
+            } catch {
+                guard let self, self.exploreGeneration == generation, !Task.isCancelled else { return }
+                if error is CancellationError { return }
+                let message = (error as? LegadoError)?.userMessage ?? error.localizedDescription
+                if reset {
+                    self.exploreError = message
+                    self.isLoading = false
+                } else {
+                    self.loadMoreError = message
+                    self.isLoadingMore = false
+                }
+            }
+        }
+    }
+
+    private static func dedupe(_ books: [SearchBook]) -> [SearchBook] {
+        var seen = Set<String>()
+        return books.filter { seen.insert($0.bookUrl).inserted }
+    }
+}

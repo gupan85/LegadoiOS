@@ -1,0 +1,1168 @@
+import SwiftUI
+import LegadoCore
+import LegadoReader
+import LegadoUI
+
+// MARK: - 目录
+
+/// 目录面板：当前章高亮并自动定位，支持搜索章节；点击章节跳转阅读。
+struct ReaderTocSheet: View {
+    let model: ReaderViewModel
+    let colors: ReaderColors
+    @Environment(\.dismiss) private var dismiss
+    @State private var filter = ""
+
+    private var filteredChapters: [BookChapter] {
+        let keyword = filter.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !keyword.isEmpty else { return model.chapters }
+        return model.chapters.filter { $0.title.localizedCaseInsensitiveContains(keyword) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(filteredChapters) { chapter in
+                            Button {
+                                model.jumpToChapter(chapter.index)
+                                dismiss()
+                            } label: {
+                                row(chapter)
+                            }
+                            .buttonStyle(.plain)
+                            .id(chapter.index)
+                            Divider()
+                                .overlay(colors.divider.opacity(0.35))
+                                .padding(.leading, 60)
+                        }
+                    }
+                    .padding(.vertical, 6)
+                }
+                .scrollDismissesKeyboard(.interactively)
+                .onAppear {
+                    DispatchQueue.main.async {
+                        proxy.scrollTo(model.chapterIndex, anchor: .center)
+                    }
+                }
+                .overlay {
+                    if filteredChapters.isEmpty {
+                        ContentUnavailableView {
+                            Label("没有匹配的章节", systemImage: "magnifyingglass")
+                        } description: {
+                            Text("换个关键词试试")
+                        }
+                    }
+                }
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("定位当前章") {
+                            proxy.scrollTo(model.chapterIndex, anchor: .center)
+                        }
+                        .accessibilityIdentifier("toc.locate")
+                    }
+                }
+            }
+            .background(colors.background.ignoresSafeArea())
+            .navigationTitle("目录 · 共 \(model.chapters.count) 章")
+            .navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $filter, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索章节")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func row(_ chapter: BookChapter) -> some View {
+        let isCurrent = chapter.index == model.chapterIndex
+        return HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text("\(chapter.index + 1)")
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(isCurrent ? colors.accent : colors.tip)
+                .frame(width: 34, alignment: .trailing)
+            Text(chapter.title.isEmpty ? "第 \(chapter.index + 1) 章" : chapter.title)
+                .font(.subheadline.weight(isCurrent ? .semibold : .regular))
+                .foregroundStyle(isCurrent ? colors.accent : colors.text)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+            Spacer(minLength: 4)
+            if isCurrent {
+                Image(systemName: "bookmark.fill")
+                    .font(.caption)
+                    .foregroundStyle(colors.accent)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 11)
+        .contentShape(Rectangle())
+    }
+}
+
+// MARK: - 书签
+
+/// 书签列表：展示书签片段/章节/时间，点击跳转，左滑删除。
+struct ReaderBookmarksSheet: View {
+    let model: ReaderViewModel
+    let colors: ReaderColors
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVStack(spacing: 10) {
+                    if model.bookmarks.isEmpty {
+                        ContentUnavailableView {
+                            Label("还没有书签", systemImage: "bookmark")
+                        } description: {
+                            Text("在阅读页下拉，或点击菜单右上角的书签按钮添加当前位置。")
+                        }
+                        .padding(.top, 48)
+                    } else {
+                        ForEach(model.bookmarks) { bookmark in
+                            bookmarkCard(bookmark)
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+            }
+            .background(colors.background.ignoresSafeArea())
+            .navigationTitle("书签 · \(model.bookmarks.count)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func bookmarkCard(_ bookmark: Bookmark) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Button {
+                model.jumpToBookmark(bookmark)
+                dismiss()
+            } label: {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(bookmark.content.isEmpty ? "（无片段）" : bookmark.content)
+                        .font(.subheadline)
+                        .foregroundStyle(colors.text)
+                        .lineLimit(3)
+                        .multilineTextAlignment(.leading)
+                    HStack(spacing: 6) {
+                        Image(systemName: "bookmark.fill").font(.caption2)
+                        Text("第 \(bookmark.chapterIndex + 1) 章")
+                        Text("·")
+                        Text(Self.dateText(bookmark.time))
+                    }
+                    .font(.caption)
+                    .foregroundStyle(colors.tip)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Button(role: .destructive) {
+                model.deleteBookmark(bookmark)
+            } label: {
+                Image(systemName: "trash")
+                    .font(.footnote)
+                    .foregroundStyle(colors.tip)
+                    .frame(width: 32, height: 32)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("删除书签")
+        }
+        .padding(12)
+        .background(colors.text.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(colors.divider.opacity(0.5), lineWidth: 0.5)
+        )
+    }
+
+    private static func dateText(_ millis: Int64) -> String {
+        let date = Date(timeIntervalSince1970: Double(millis) / 1000)
+        return dateFormatter.string(from: date)
+    }
+
+    private static let dateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = "MM-dd HH:mm"
+        return formatter
+    }()
+}
+
+// MARK: - 进度
+
+/// 进度面板：本章按页跳转、全书按章跳转、上/下一章快捷入口。
+struct ReaderProgressSheet: View {
+    let model: ReaderViewModel
+    let colors: ReaderColors
+    @Environment(\.dismiss) private var dismiss
+    @State private var chapterSlider: Double = 0
+
+    private var pageCount: Int { max(1, model.pages.count) }
+    private var chapterCount: Int { max(1, model.chapters.count) }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    summaryCard
+                    chapterCard
+                    bookCard
+                    quickButtons
+                }
+                .padding(16)
+            }
+            .background(colors.background.ignoresSafeArea())
+            .navigationTitle("阅读进度")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                }
+            }
+            .onAppear { chapterSlider = Double(model.chapterIndex) }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private var summaryCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(model.book.name.isEmpty ? "未命名书籍" : model.book.name)
+                .font(.headline)
+                .foregroundStyle(colors.text)
+                .lineLimit(1)
+            Text(model.chapterTitle.isEmpty ? "第 \(model.chapterIndex + 1) 章" : model.chapterTitle)
+                .font(.subheadline)
+                .foregroundStyle(colors.tip)
+                .lineLimit(2)
+            HStack(spacing: 16) {
+                metric("本章", String(format: "%.0f%%", model.chapterProgress * 100))
+                metric("全书", String(format: "%.1f%%", model.overallProgress * 100))
+                metric("章节", "\(model.chapterIndex + 1)/\(chapterCount)")
+            }
+            .padding(.top, 4)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(colors.text.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private func metric(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value)
+                .font(.title3.weight(.semibold).monospacedDigit())
+                .foregroundStyle(colors.text)
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(colors.tip)
+        }
+    }
+
+    private var chapterCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("本章进度")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(colors.text)
+                Spacer()
+                Text("第 \(min(model.pageIndex, pageCount - 1) + 1)/\(pageCount) 页")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(colors.tip)
+            }
+            Slider(
+                value: Binding(
+                    get: { Double(min(model.pageIndex, pageCount - 1)) },
+                    set: { newValue in model.jumpToPage(Int(newValue.rounded())) }
+                ),
+                in: 0...Double(pageCount - 1),
+                step: 1
+            )
+            .tint(colors.accent)
+            .disabled(model.pages.count <= 1)
+            .accessibilityIdentifier("progress.page.slider")
+        }
+        .padding(14)
+        .background(colors.text.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private var bookCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("全书进度")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(colors.text)
+                Spacer()
+                Text("第 \(min(Int(chapterSlider.rounded()), chapterCount - 1) + 1)/\(chapterCount) 章")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(colors.tip)
+            }
+            Slider(value: $chapterSlider, in: 0...Double(chapterCount - 1), step: 1) { editing in
+                if !editing {
+                    model.jumpToChapter(Int(chapterSlider.rounded()))
+                }
+            }
+            .tint(colors.accent)
+            .disabled(chapterCount <= 1)
+            .accessibilityIdentifier("progress.chapter.slider")
+            if model.chapters.indices.contains(min(Int(chapterSlider.rounded()), chapterCount - 1)) {
+                Text(model.chapters[min(Int(chapterSlider.rounded()), chapterCount - 1)].title)
+                    .font(.caption)
+                    .foregroundStyle(colors.tip)
+                    .lineLimit(1)
+            }
+        }
+        .padding(14)
+        .background(colors.text.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private var quickButtons: some View {
+        HStack(spacing: 12) {
+            Button {
+                model.goPrevChapter()
+            } label: {
+                Label("上一章", systemImage: "backward.end")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("progress.prevChapter")
+
+            Button {
+                model.goNextChapter()
+            } label: {
+                Label("下一章", systemImage: "forward.end")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("progress.nextChapter")
+        }
+        .tint(colors.accent)
+    }
+}
+
+// MARK: - 排版设置
+
+/// 排版设置：主题、字号、行距、段距、缩进、标题样式、对齐/下划线、边距与页眉页脚。
+struct ReaderSettingsSheet: View {
+    let model: ReaderViewModel
+    let colors: ReaderColors
+    @Environment(\.dismiss) private var dismiss
+
+    private var config: ReadConfig { model.config }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                fontSection
+                appearanceSection
+                textSection
+                layoutSection
+                decorationSection
+                marginSection
+            }
+            .scrollContentBackground(.hidden)
+            .background(colors.background.ignoresSafeArea())
+            .navigationTitle("排版设置")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                }
+            }
+            .tint(colors.accent)
+        }
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+    }
+
+    // MARK: Sections
+
+    /// 字体：苹方（系统内置）/ 宋体 / 楷体 / 圆体（苹果按需下载字体，首次使用需联网）。
+    private var fontSection: some View {
+        Section {
+            HStack(spacing: 8) {
+                ForEach(ReaderFontCatalog.choices) { choice in
+                    fontChip(choice)
+                }
+            }
+            .listRowInsets(EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12))
+            if let download = model.fontDownload {
+                HStack(spacing: 8) {
+                    ProgressView(value: download.progress).controlSize(.small)
+                    Text("正在下载\(download.title)字体 \(Int((download.progress * 100).rounded()))%")
+                        .font(.footnote.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityIdentifier("settings.font.downloading")
+            }
+            if let error = model.fontErrorMessage {
+                Text(error)
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+                    .accessibilityIdentifier("settings.font.error")
+            }
+        } header: {
+            Text("字体")
+        } footer: {
+            Text("苹方为系统内置；宋体、楷体、圆体为苹果系统字体，首次使用需联网下载（与「图书」App 相同），不增加 App 体积。")
+        }
+    }
+
+    private func fontChip(_ choice: ReaderFontChoice) -> some View {
+        let selected = config.textFont == choice.postScriptName
+        let downloading = model.fontDownload?.postScriptName == choice.postScriptName
+        return Button {
+            model.selectFont(choice)
+        } label: {
+            HStack(spacing: 4) {
+                if downloading {
+                    ProgressView().controlSize(.mini)
+                }
+                Text(choice.displayName)
+                    .font(.subheadline.weight(selected ? .semibold : .regular))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+            .foregroundStyle(selected ? colors.accent : colors.text)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(selected ? colors.accent.opacity(0.16) : colors.background.opacity(0.55))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(selected ? colors.accent : colors.divider, lineWidth: selected ? 1.5 : 0.5)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("settings.font.\(choice.key)")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var appearanceSection: some View {
+        Section("外观") {
+            Picker("主题", selection: Binding(
+                get: { model.appearanceMode },
+                set: { mode in model.setAppearanceMode(mode) }
+            )) {
+                ForEach(AppearanceMode.allCases) { mode in
+                    Text(mode.label).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("settings.appearance")
+        }
+    }
+
+    private var textSection: some View {
+        Section("字号与间距") {
+            HStack(spacing: 12) {
+                Button {
+                    adjustTextSize(by: -1)
+                } label: {
+                    Image(systemName: "minus.circle")
+                        .font(.title3)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("减小字号")
+                .accessibilityIdentifier("settings.textSize.minus")
+
+                Slider(value: Binding(
+                    get: { Double(config.textSize) },
+                    set: { value in setTextSize(Int(value.rounded())) }
+                ), in: 12...36, step: 1)
+                .accessibilityIdentifier("settings.textSize")
+
+                Button {
+                    adjustTextSize(by: 1)
+                } label: {
+                    Image(systemName: "plus.circle")
+                        .font(.title3)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("增大字号")
+                .accessibilityIdentifier("settings.textSize.plus")
+
+                Text("\(config.textSize)")
+                    .font(.footnote.monospacedDigit())
+                    .frame(width: 26, alignment: .trailing)
+            }
+            sliderRow("标题字号（追加）", value: Double(config.titleSize), range: 0...16, id: "settings.titleSize") { value in
+                model.updateConfig { $0.titleSize = Int(value.rounded()) }
+            }
+            sliderRow("行距", value: Double(config.lineSpacingExtra), range: 8...32, id: "settings.lineSpacing") { value in
+                model.updateConfig { $0.lineSpacingExtra = Int(value.rounded()) }
+            }
+            sliderRow("段距", value: Double(config.paragraphSpacing), range: 0...20, id: "settings.paragraphSpacing") { value in
+                model.updateConfig { $0.paragraphSpacing = Int(value.rounded()) }
+            }
+            sliderRow("字距", value: Double(config.letterSpacing), range: 0...0.3, step: 0.02, id: "settings.letterSpacing", display: { String(format: "%.2f", $0) }) { value in
+                model.updateConfig { $0.letterSpacing = Float(value) }
+            }
+            Picker("首行缩进", selection: Binding(
+                get: { Self.indentOption(config.paragraphIndent) },
+                set: { option in model.updateConfig { $0.paragraphIndent = Self.indentString(option) } }
+            )) {
+                Text("无").tag(0)
+                Text("1 字").tag(1)
+                Text("2 字").tag(2)
+                Text("4 字").tag(4)
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("settings.indent")
+        }
+    }
+
+    private var layoutSection: some View {
+        Section("标题与对齐") {
+            Picker("标题样式", selection: Binding(
+                get: { min(max(0, config.titleMode), 3) },
+                set: { value in model.updateConfig { $0.titleMode = value } }
+            )) {
+                Text("居左").tag(0)
+                Text("居中").tag(1)
+                Text("隐藏").tag(2)
+                Text("居右").tag(3)
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("settings.titleMode")
+
+            Toggle("章节号独立样式", isOn: Binding(
+                get: { config.splitChapterTitle },
+                set: { value in model.updateConfig { $0.splitChapterTitle = value } }
+            ))
+            .accessibilityIdentifier("settings.splitTitle")
+        }
+    }
+
+    private var decorationSection: some View {
+        Section("段落与装饰") {
+            Toggle("两端对齐", isOn: Binding(
+                get: { config.textFullJustify },
+                set: { value in model.updateConfig { $0.textFullJustify = value } }
+            ))
+            .accessibilityIdentifier("settings.fullJustify")
+            Toggle("底部对齐", isOn: Binding(
+                get: { config.textBottomJustify },
+                set: { value in model.updateConfig { $0.textBottomJustify = value } }
+            ))
+            .accessibilityIdentifier("settings.bottomJustify")
+            Toggle("正文下划线", isOn: Binding(
+                get: { config.underlineMode != 0 },
+                set: { value in model.updateConfig { $0.underlineMode = value ? 1 : 0 } }
+            ))
+            .accessibilityIdentifier("settings.underline")
+        }
+    }
+
+    private var marginSection: some View {
+        Section("边距与页眉页脚") {
+            sliderRow("左右边距", value: Double(config.paddingLeft), range: 8...36, id: "settings.paddingLR") { value in
+                let pixels = Int(value.rounded())
+                model.updateConfig { $0.paddingLeft = pixels; $0.paddingRight = pixels }
+            }
+            sliderRow("上下边距", value: Double(config.paddingTop), range: 0...24, id: "settings.paddingTB") { value in
+                let pixels = Int(value.rounded())
+                model.updateConfig { $0.paddingTop = pixels; $0.paddingBottom = pixels }
+            }
+            Toggle("显示页眉", isOn: Binding(
+                get: { config.headerMode != 2 },
+                set: { value in model.updateConfig { $0.headerMode = value ? 0 : 2 } }
+            ))
+            .accessibilityIdentifier("settings.header")
+            Toggle("显示页脚", isOn: Binding(
+                get: { config.footerMode == 0 },
+                set: { value in model.updateConfig { $0.footerMode = value ? 0 : 1 } }
+            ))
+            .accessibilityIdentifier("settings.footer")
+            Toggle("页眉分割线", isOn: Binding(
+                get: { config.showHeaderLine },
+                set: { value in model.updateConfig { $0.showHeaderLine = value } }
+            ))
+            .accessibilityIdentifier("settings.headerLine")
+        }
+    }
+
+    // MARK: Helpers
+
+    private func sliderRow(
+        _ title: String,
+        value: Double,
+        range: ClosedRange<Double>,
+        step: Double = 1,
+        id: String,
+        display: @escaping (Double) -> String = { String(Int($0.rounded())) },
+        onChange: @escaping (Double) -> Void
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(title)
+                Spacer()
+                Text(display(value))
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+            Slider(value: Binding(get: { value }, set: { onChange($0) }), in: range, step: step)
+                .accessibilityIdentifier(id)
+        }
+    }
+
+    private func adjustTextSize(by delta: Int) {
+        let next = min(36, max(12, config.textSize + delta))
+        setTextSize(next)
+    }
+
+    private func setTextSize(_ size: Int) {
+        let clamped = min(36, max(12, size))
+        guard clamped != config.textSize else { return }
+        model.updateConfig { $0.textSize = clamped }
+    }
+
+    private static func indentOption(_ text: String) -> Int {
+        switch text.count {
+        case 0: 0
+        case 1: 1
+        case 2: 2
+        default: 4
+        }
+    }
+
+    private static func indentString(_ option: Int) -> String {
+        switch option {
+        case 1: "　"
+        case 2: "　　"
+        case 4: "　　　　"
+        default: ""
+        }
+    }
+}
+
+// MARK: - 替换净化预览
+
+/// 替换净化面板：本书开关、仅本次预览临时跳过的规则、原文/净化后对比、本书手动替换规则增删。
+struct ReaderReplaceSheet: View {
+    let model: ReaderViewModel
+    let colors: ReaderColors
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var preview: ReplacePreviewResult?
+    @State private var excludedRuleIDs: Set<Int64> = []
+    @State private var showOriginal = false
+    @State private var isLoading = false
+    @State private var reloadToken = 0
+    @State private var manualPattern = ""
+    @State private var manualReplacement = ""
+    @State private var manualRegex = false
+    @State private var manualScopeTitle = true
+    @State private var manualScopeContent = true
+    @State private var manualError: String?
+    @State private var addingManual = false
+    @FocusState private var focusedManualField: ManualField?
+
+    private enum ManualField: Hashable {
+        case pattern, replacement
+    }
+
+    private var taskKey: String {
+        let excluded = excludedRuleIDs.sorted().map(String.init).joined(separator: ",")
+        return "\(reloadToken)|\(excluded)|\(model.useReplaceRuleEnabled)|\(model.replaceHitRuleCount)|\(model.replaceMatchCount)"
+    }
+
+    private var manualRules: [ReplaceRule] {
+        let ids = Set(model.book.readConfig?.manualReplaceRuleIds ?? [])
+        guard !ids.isEmpty else { return [] }
+        return ReplaceRuleEngine.ordered(model.app.replaceRules(for: model.book).filter { ids.contains($0.id) })
+    }
+
+    private var applicableRules: [ReplaceRule] { preview?.rules ?? [] }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    enableCard
+                    summaryCard
+                    rulesCard
+                    comparisonCard
+                    manualSection
+                }
+                .padding(16)
+            }
+            .background(colors.background.ignoresSafeArea())
+            .scrollDismissesKeyboard(.immediately)
+            .navigationTitle("替换净化 · 本章预览")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                }
+            }
+            .task(id: taskKey) { await reloadPreview() }
+        }
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private var enableCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Toggle("本书启用替换净化", isOn: Binding(
+                get: { model.useReplaceRuleEnabled },
+                set: { value in
+                    Task {
+                        await model.setUseReplaceRule(value)
+                        reloadToken += 1
+                    }
+                }
+            ))
+            .tint(colors.accent)
+            .accessibilityIdentifier("replace.useRule")
+            Text("关闭后本书不再执行任何替换净化规则（全局与手动规则均跳过）。标题与正文分别应用适用规则。")
+                .font(.caption)
+                .foregroundStyle(colors.tip)
+        }
+        .padding(14)
+        .background(colors.text.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private var summaryCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if !model.useReplaceRuleEnabled {
+                Text("本书已关闭替换净化，以下为未净化原文。")
+                    .font(.footnote)
+                    .foregroundStyle(colors.tip)
+                    .accessibilityIdentifier("replace.preview.summary")
+            } else if let preview {
+                let hitCount = preview.appliedRuleIDs.count
+                let matchCount = preview.matches.values.reduce(0, +)
+                Text("命中 \(hitCount) 条规则 · 替换 \(matchCount) 处 · 适用规则 \(preview.rules.count) 条")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(hitCount > 0 ? colors.accent : colors.tip)
+                    .accessibilityIdentifier("replace.preview.summary")
+            } else {
+                Text(isLoading ? "正在计算预览…" : "暂无预览")
+                    .font(.footnote)
+                    .foregroundStyle(colors.tip)
+                    .accessibilityIdentifier("replace.preview.summary")
+            }
+            if let preview, !preview.timedOutRuleIDs.isEmpty {
+                Text("部分规则执行超时，已自动禁用并保存。")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .accessibilityIdentifier("replace.preview.timeout")
+            }
+        }
+    }
+
+    private var rulesCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("适用规则")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(colors.text)
+                Spacer()
+                if !excludedRuleIDs.isEmpty {
+                    Button("恢复全部") { excludedRuleIDs.removeAll() }
+                        .font(.caption)
+                        .accessibilityIdentifier("replace.preview.restoreAll")
+                }
+            }
+            if applicableRules.isEmpty {
+                Text(model.useReplaceRuleEnabled ? "没有适用于本书的已启用规则。可在「我的 → 替换净化」新增全局规则，或在下方添加手动替换。" : "本书未启用替换净化。")
+                    .font(.footnote)
+                    .foregroundStyle(colors.tip)
+                    .accessibilityIdentifier("replace.preview.empty")
+            } else {
+                ForEach(applicableRules) { rule in
+                    ruleRow(rule)
+                }
+                Text("关闭规则开关仅本次预览临时跳过，不会修改规则本身；点「完成」后不保存。")
+                    .font(.caption)
+                    .foregroundStyle(colors.tip)
+            }
+        }
+        .padding(14)
+        .background(colors.text.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private func ruleRow(_ rule: ReplaceRule) -> some View {
+        let isExcluded = excludedRuleIDs.contains(rule.id)
+        let hits = preview?.matches[rule.id] ?? 0
+        let applied = preview?.appliedRuleIDs.contains(rule.id) ?? false
+        let timedOut = preview?.timedOutRuleIDs.contains(rule.id) ?? false
+        let isManual = preview?.manualRuleIDs.contains(rule.id) ?? false
+        let statusText: String
+        if isExcluded {
+            statusText = "本次预览已跳过"
+        } else if timedOut {
+            statusText = "本次执行超时"
+        } else if applied {
+            statusText = "命中 \(hits) 次"
+        } else {
+            statusText = "未命中"
+        }
+        return HStack(alignment: .top, spacing: 8) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 5) {
+                    Text(rule.name.isEmpty ? "未命名规则" : rule.name)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(colors.text)
+                    if isManual {
+                        Text("手动")
+                            .font(.caption2)
+                            .foregroundStyle(colors.accent)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(colors.accent.opacity(0.14), in: Capsule())
+                    }
+                    if timedOut {
+                        Text("超时")
+                            .font(.caption2)
+                            .foregroundStyle(.orange)
+                    }
+                }
+                Text("\(rule.isRegex ? "正则" : "字面量") · \(rule.pattern) → \(rule.replacement)")
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(colors.tip)
+                    .lineLimit(2)
+                Text(statusText)
+                    .font(.caption2)
+                    .foregroundStyle(hits > 0 && !isExcluded ? colors.accent : colors.tip)
+                    .accessibilityIdentifier("replace.preview.ruleStatus.\(rule.id)")
+            }
+            Spacer(minLength: 4)
+            Toggle("", isOn: Binding(
+                get: { !excludedRuleIDs.contains(rule.id) },
+                set: { value in
+                    if value { excludedRuleIDs.remove(rule.id) } else { excludedRuleIDs.insert(rule.id) }
+                }
+            ))
+            .labelsHidden()
+            .tint(colors.accent)
+            .disabled(!model.useReplaceRuleEnabled)
+            .accessibilityLabel("应用规则 \(rule.name.isEmpty ? "未命名规则" : rule.name)")
+            .accessibilityIdentifier("replace.preview.rule.\(rule.id)")
+        }
+        .opacity(isExcluded ? 0.55 : 1)
+    }
+
+    private var comparisonCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("原文 / 净化后对比")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(colors.text)
+                Spacer()
+                Picker("对比", selection: $showOriginal) {
+                    Text("净化后").tag(false)
+                    Text("原文").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 150)
+                .accessibilityIdentifier("replace.preview.mode")
+            }
+            if let preview {
+                let title = showOriginal ? preview.originalTitle : preview.title
+                let text = showOriginal ? preview.originalText : preview.replacedText
+                if preview.originalTitle != preview.title {
+                    Text("标题：\(preview.originalTitle) → \(preview.title)")
+                        .font(.caption)
+                        .foregroundStyle(colors.tip)
+                        .accessibilityIdentifier("replace.preview.titleDiff")
+                }
+                Text(title.isEmpty ? "（无标题）" : title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(colors.title)
+                    .accessibilityIdentifier("replace.preview.title")
+                ScrollView {
+                    Text(text.isEmpty ? "（本章暂无正文）" : text)
+                        .font(.footnote)
+                        .foregroundStyle(colors.text)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier("replace.preview.text")
+                }
+                .frame(maxHeight: 220)
+            } else {
+                Text(isLoading ? "正在计算预览…" : "无法读取本章内容")
+                    .font(.footnote)
+                    .foregroundStyle(colors.tip)
+            }
+        }
+        .padding(14)
+        .background(colors.text.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private var manualSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("本书手动替换规则")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(colors.text)
+            Text("手动规则仅对本书生效，排在全局规则之后执行；添加后立即重新净化当前章节并持久化。")
+                .font(.caption)
+                .foregroundStyle(colors.tip)
+            TextField("查找内容（字面量或正则）", text: $manualPattern, axis: .vertical)
+                .font(.footnote.monospaced())
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .padding(10)
+                .background(colors.background.opacity(0.6), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .focused($focusedManualField, equals: .pattern)
+                .accessibilityIdentifier("replace.manual.pattern")
+            TextField("替换为（留空表示删除）", text: $manualReplacement)
+                .font(.footnote.monospaced())
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .padding(10)
+                .background(colors.background.opacity(0.6), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .focused($focusedManualField, equals: .replacement)
+                .accessibilityIdentifier("replace.manual.replacement")
+            Toggle("使用正则表达式", isOn: $manualRegex)
+                .font(.footnote)
+                .tint(colors.accent)
+                .accessibilityIdentifier("replace.manual.regex")
+            HStack(spacing: 16) {
+                Toggle("标题", isOn: $manualScopeTitle)
+                    .accessibilityIdentifier("replace.manual.scopeTitle")
+                Toggle("正文", isOn: $manualScopeContent)
+                    .accessibilityIdentifier("replace.manual.scopeContent")
+            }
+            .font(.footnote)
+            .tint(colors.accent)
+            if let manualError {
+                Text(manualError)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .accessibilityIdentifier("replace.manual.error")
+            }
+            Button {
+                addManualRule()
+            } label: {
+                HStack(spacing: 6) {
+                    if addingManual { ProgressView().controlSize(.mini) }
+                    Text("添加手动替换")
+                        .font(.footnote.weight(.semibold))
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(colors.accent)
+            .disabled(addingManual)
+            .accessibilityIdentifier("replace.manual.add")
+
+            if !manualRules.isEmpty {
+                Divider().overlay(colors.divider.opacity(0.4))
+                ForEach(manualRules) { rule in
+                    HStack(alignment: .top, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("\(rule.pattern) → \(rule.replacement)")
+                                .font(.caption.monospaced())
+                                .foregroundStyle(colors.text)
+                                .lineLimit(2)
+                            Text("排序 \(rule.order) · \(rule.isRegex ? "正则" : "字面量") · 超时 \(rule.timeoutMillisecond)ms\(rule.isEnabled ? "" : " · 已停用")")
+                                .font(.caption2)
+                                .foregroundStyle(colors.tip)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("replace.manual.row.\(rule.id)")
+                        Spacer(minLength: 4)
+                        Button(role: .destructive) {
+                            deleteManualRule(rule)
+                        } label: {
+                            Image(systemName: "trash")
+                                .font(.footnote)
+                                .foregroundStyle(colors.tip)
+                                .frame(width: 32, height: 30)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("删除手动规则")
+                        .accessibilityIdentifier("replace.manual.delete.\(rule.id)")
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .background(colors.text.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private func reloadPreview() async {
+        isLoading = true
+        let result = await model.previewReplace(excluding: excludedRuleIDs)
+        if Task.isCancelled { return }
+        preview = result
+        isLoading = false
+    }
+
+    private func addManualRule() {
+        manualError = nil
+        addingManual = true
+        Task {
+            let error = await model.addManualReplaceRule(
+                pattern: manualPattern,
+                replacement: manualReplacement,
+                isRegex: manualRegex,
+                scopeTitle: manualScopeTitle,
+                scopeContent: manualScopeContent
+            )
+            addingManual = false
+            if let error {
+                manualError = error
+            } else {
+                manualPattern = ""
+                manualReplacement = ""
+                manualRegex = false
+                manualScopeTitle = true
+                manualScopeContent = true
+                focusedManualField = nil
+                reloadToken += 1
+                model.showToast("已添加手动替换规则")
+            }
+        }
+    }
+
+    private func deleteManualRule(_ rule: ReplaceRule) {
+        Task {
+            await model.deleteManualReplaceRule(id: rule.id)
+            reloadToken += 1
+        }
+    }
+}
+
+// MARK: - 标注
+
+/// 标注页：列出本书全部手动标注（色条/原文/笔记/章节/时间），点击跳转，尾部删除。
+struct ReaderHighlightsSheet: View {
+    let model: ReaderViewModel
+    let colors: ReaderColors
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVStack(spacing: 10) {
+                    if model.highlights.isEmpty {
+                        ContentUnavailableView {
+                            Label("还没有标注", systemImage: "highlighter")
+                        } description: {
+                            Text("在阅读页长按段落选择颜色即可高亮；自动高亮规则可在「我的 → 高亮规则」中配置。")
+                        }
+                        .padding(.top, 48)
+                        .accessibilityIdentifier("reader.highlights.empty")
+                    } else {
+                        ForEach(model.highlights) { highlight in
+                            highlightCard(highlight)
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+            }
+            .background(colors.background.ignoresSafeArea())
+            .navigationTitle("标注 · \(model.highlights.count)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                        .accessibilityIdentifier("reader.highlights.done")
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func highlightCard(_ highlight: BookHighlight) -> some View {
+        let style = HighlightStyle.decode(highlight.style) ?? HighlightStyle.defaultManual
+        let accent = style.fillRGBA ?? style.underlineRGBA ?? style.textRGBA
+        let card = HStack(alignment: .top, spacing: 10) {
+            Button {
+                model.jumpToHighlight(highlight)
+                dismiss()
+            } label: {
+                HStack(alignment: .top, spacing: 10) {
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(accent.map { Color(uiColor: UIColor($0)) } ?? colors.accent)
+                        .frame(width: 4)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(highlight.bookText.isEmpty ? "（无原文片段）" : highlight.bookText)
+                            .font(.subheadline)
+                            .foregroundStyle(colors.text)
+                            .lineLimit(4)
+                            .multilineTextAlignment(.leading)
+                        if let note = highlight.note, !note.isEmpty {
+                            HStack(spacing: 4) {
+                                Image(systemName: "note.text").font(.caption2)
+                                Text(note)
+                                    .font(.caption)
+                                    .lineLimit(2)
+                            }
+                            .foregroundStyle(colors.tip)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(colors.text.opacity(0.05), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        }
+                        HStack(spacing: 6) {
+                            Text((highlight.chapterName ?? "").isEmpty ? "第 \(highlight.chapterIndex + 1) 章" : (highlight.chapterName ?? ""))
+                            Text("·")
+                            Text(Self.dateText(highlight.time))
+                        }
+                        .font(.caption)
+                        .foregroundStyle(colors.tip)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("reader.highlight.row.\(highlight.id ?? "")")
+
+            Button(role: .destructive) {
+                Task { await model.deleteHighlight(highlight) }
+            } label: {
+                Image(systemName: "trash")
+                    .font(.footnote)
+                    .foregroundStyle(colors.tip)
+                    .frame(width: 32, height: 32)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("删除标注")
+            .accessibilityIdentifier("reader.highlight.delete.\(highlight.id ?? "")")
+        }
+        .padding(12)
+        .background(colors.text.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(colors.divider.opacity(0.5), lineWidth: 0.5)
+        )
+        return card
+    }
+
+    private static func dateText(_ millis: Int64) -> String {
+        let date = Date(timeIntervalSince1970: Double(millis) / 1000)
+        return dateFormatter.string(from: date)
+    }
+
+    private static let dateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = "M月d日 HH:mm"
+        return formatter
+    }()
+}

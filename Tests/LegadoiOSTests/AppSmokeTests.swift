@@ -1,0 +1,35 @@
+import Testing
+import Foundation
+@testable import LegadoiOS
+import LegadoCore
+
+@Suite("App 资源与设置冒烟")
+struct AppSmokeTests {
+    @Test("内置 defaultData 随 App 打包且可解码")
+    func bundledDefaultData() throws {
+        let url = try #require(Bundle.main.url(forResource: "bookSources", withExtension: "json"))
+        let data = try Data(contentsOf: url)
+        let sources = try JSONDecoder().decode([BookSource].self, from: data)
+        #expect(!sources.isEmpty)
+
+        let themeURL = try #require(Bundle.main.url(forResource: "themeConfig", withExtension: "json"))
+        let themes = try JSONDecoder().decode([ThemeConfig].self, from: Data(contentsOf: themeURL))
+        #expect(themes.count == 4)
+    }
+
+    @Test("AppSettings 默认值与编解码")
+    func settingsRoundTrip() throws {
+        let defaults = AppSettings()
+        #expect(defaults.appearanceMode == .system)
+        #expect(defaults.selectedThemeName == "默认")
+        #expect(defaults.searchThreadCount == 6)
+        let data = try JSONEncoder().encode(defaults)
+        let decoded = try JSONDecoder().decode(AppSettings.self, from: data)
+        #expect(decoded == defaults)
+    }
+
+    @Test("App 主入口类型可用")
+    func appEntryExists() {
+        #expect(String(describing: LegadoiOSApp.self) == "LegadoiOSApp")
+    }
+}

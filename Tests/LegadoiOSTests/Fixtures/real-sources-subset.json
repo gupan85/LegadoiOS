@@ -1,0 +1,1114 @@
+[
+ {
+  "bookSourceComment": "//2024.11.1◎GEd520◎",
+  "bookSourceGroup": "30s 成功检验,15s 成功检验,✔️2026-6-4 检验去重（优质 380）",
+  "bookSourceName": "必去楼",
+  "bookSourceType": 0,
+  "bookSourceUrl": "http://www.bequ6.org/",
+  "bookUrlPattern": "",
+  "concurrentRate": "",
+  "customOrder": 82,
+  "enabled": true,
+  "enabledCookieJar": true,
+  "enabledExplore": true,
+  "exploreUrl": "[{\"title\":\"全部🏷分类\",\"url\":\"\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":1}},\n{\"title\":\"玄幻小说\",\"url\":\"/xuanhuanxiaoshuo/<,1_{{page+1}}.html>\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},\n{\"title\":\"修真小说\",\"url\":\"/xiuzhenxiaoshuo/<,2_{{page+1}}.html>\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},\n{\"title\":\"都市小说\",\"url\":\"/dushixiaoshuo/<,3_{{page+1}}.html>l\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},\n{\"title\":\"穿越小说\",\"url\":\"/chuanyuexiaoshuo/<,4_{{page+1}}.html>\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},\n{\"title\":\"网游小说\",\"url\":\"/wangyouxiaoshuo/<,5_{{page+1}}.html>\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},\n{\"title\":\"科幻小说\",\"url\":\"/kehuanxiaoshuo/<,6_{{page+1}}.html>\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},\n{\"title\":\"完本小说\",\"url\":\"/wanben/1_{{page}}.html\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}}\n]",
+  "header": "",
+  "jsLib": "",
+  "lastUpdateTime": 1746197369208,
+  "loginCheckJs": "",
+  "loginUi": "",
+  "loginUrl": "",
+  "respondTime": 21480,
+  "ruleBookInfo": {
+   "author": "[property=\"og:novel:author\"]@content",
+   "coverUrl": "[property=\"og:image\"]@content",
+   "intro": "[property=\"og:description\"]@content",
+   "kind": "[property~=category|status|update_time]@content",
+   "lastChapter": "[property~=las?test_chapter_name]@content",
+   "name": "[property=\"og:novel:book_name\"]@content"
+  },
+  "ruleContent": {
+   "content": "#content@html",
+   "imageDecode": "",
+   "imageStyle": "",
+   "payAction": "",
+   "replaceRegex": "##中文.+8w.|最新网址.*",
+   "sourceRegex": "",
+   "title": "",
+   "webJs": ""
+  },
+  "ruleExplore": {
+   "author": ".s5@text",
+   "bookList": ".l@ul@li",
+   "bookUrl": "a@href",
+   "coverUrl": "a@href##.+\\D((\\d+)\\d{3})\\D##http://www.bequ6.org/files/article/image/$2/$1/$1s.jpg###",
+   "lastChapter": ".s3@a@text",
+   "name": ".s2@a.0@text"
+  },
+  "ruleSearch": {
+   "author": ".odd.1@text",
+   "bookList": "#content@tr!0",
+   "bookUrl": "a@href",
+   "coverUrl": "a@href##.+\\D((\\d+)\\d{3})\\D##http://www.bequ6.org/files/article/image/$2/$1/$1s.jpg###",
+   "kind": "{{@@.odd.0@text}}  {{@@.odd.3@text}}",
+   "lastChapter": ".odd@a.0@text",
+   "name": "a.0@text"
+  },
+  "ruleToc": {
+   "chapterList": "#list@dt:nth-of-type(2)~dd@a",
+   "chapterName": "text",
+   "chapterUrl": "href"
+  },
+  "searchUrl": "search,{\n \"body\": \"searchkey={{key}}&searchtype=all\",\n \"method\": \"POST\"\n}",
+  "variableComment": "",
+  "weight": 0
+ },
+ {
+  "bookSourceComment": "",
+  "bookSourceGroup": "30s 成功检验,15s 成功检验,✔️2026-6-4 检验去重（优质 380）",
+  "bookSourceName": "笔趣阁",
+  "bookSourceType": 0,
+  "bookSourceUrl": "https://www.biqusa.com/#",
+  "bookUrlPattern": "https://www.biqusa.com/\\d+_\\d+/",
+  "concurrentRate": "",
+  "customOrder": 97,
+  "enabled": true,
+  "enabledCookieJar": false,
+  "enabledExplore": true,
+  "exploreUrl": "玄幻小说::/xuanhuanxiaoshuo/1_{{page}}.html\n修真小说::/xiuzhenxiaoshuo/2_{{page}}.html\n都市小说::/dushixiaoshuo/3_{{page}}.html\n穿越小说::/chuanyuexiaoshuo/4_{{page}}.html\n网游小说::/wangyouxiaoshuo/5_{{page}}.html\n科幻小说::/kehuanxiaoshuo/6_{{page}}.html\n其它小说::/qitaxiaoshuo/7_{{page}}.html",
+  "header": "",
+  "jsLib": "",
+  "lastUpdateTime": 1736568612384,
+  "loginCheckJs": "",
+  "loginUi": "",
+  "loginUrl": "",
+  "respondTime": 22695,
+  "ruleBookInfo": {
+   "author": "id.info@tag.p.0@a@text",
+   "coverUrl": "id.fmimg@img@src",
+   "intro": "id.intro@text",
+   "kind": "id.info@tag.p.2@text##最后更新：",
+   "lastChapter": "id.info@tag.p.3@a@text##免费章节 |正文卷 |正文 |VIP章节 ",
+   "name": "id.bookdetail@id.info@h1@text##\\（.*|\\(.*|免费阅读|全文.*阅读|最新章节"
+  },
+  "ruleContent": {
+   "content": "id.content@textNodes##本小说.*无广告免费阅读。|：。：",
+   "imageDecode": "",
+   "imageStyle": "",
+   "payAction": "",
+   "sourceRegex": "",
+   "title": "",
+   "webJs": ""
+  },
+  "ruleExplore": {
+   "author": "class.s4@a@text",
+   "bookList": "class.l@li",
+   "bookUrl": "class.s2@tag.a@href",
+   "coverUrl": "class.s2@tag.a@href<js>\nvar id = result.match(/(\\d+)\\/?$/)[1];\nvar iid = parseInt(id/1000);\n'https://www.biqusa.com/files/article/image/'+iid+'/'+id+'/'+id+'s.jpg';\n</js>",
+   "kind": "class.s5@text",
+   "lastChapter": "class.s3@a@text##免费章节 |正文卷 |正文 |VIP章节 ",
+   "name": "class.s2@a@text##\\（.*|\\(.*|免费阅读|全文.*阅读|最新章节"
+  },
+  "ruleSearch": {
+   "author": "class.s4@a@text",
+   "bookList": "class.novelslist2@ul@li",
+   "bookUrl": "class.s2@a@href",
+   "coverUrl": "class.s2@tag.a@href<js>\nvar id = result.match(/(\\d+)\\/?$/)[1];\nvar iid = parseInt(id/1000);\n'https://www.biqusa.com/files/article/image/'+iid+'/'+id+'/'+id+'s.jpg';\n</js>",
+   "kind": "class.s6@text",
+   "lastChapter": "class.s3@a@text##免费章节 |正文卷 |正文 |VIP章节 ",
+   "name": "class.s2@a@text##\\（.*|\\(.*|免费阅读|全文.*阅读|最新章节"
+  },
+  "ruleToc": {
+   "chapterList": "//*[@id=\"list\"]//dt[2]/following-sibling::dd/a",
+   "chapterName": "text",
+   "chapterUrl": "href"
+  },
+  "searchUrl": "https://www.biqusa.com/search.html?name={{key}}",
+  "variableComment": "",
+  "weight": 0
+ },
+ {
+  "bookSourceComment": "",
+  "bookSourceGroup": "30s 成功检验,15s 成功检验,✔️2026-6-4 检验去重（优质 380）",
+  "bookSourceName": "笔趣阁#85",
+  "bookSourceType": 0,
+  "bookSourceUrl": "http://www.biqugewx.info#",
+  "bookUrlPattern": "https://www.biquger.com/biquge/\\d+/",
+  "concurrentRate": "",
+  "customOrder": 194,
+  "enabled": true,
+  "enabledCookieJar": true,
+  "enabledExplore": true,
+  "exploreUrl": "玄幻小说::/category/1_{{page}}.html\n修真小说::/category/2_{{page}}.html\n都市小说::/category/3_{{page}}.html\n穿越重生::/category/4_{{page}}.html\n网游小说::/category/5_{{page}}.html\n科幻小说::/category/6_{{page}}.html\n灵异小说::/category/7_{{page}}.html",
+  "header": "",
+  "jsLib": "",
+  "lastUpdateTime": 0,
+  "loginCheckJs": "",
+  "loginUi": "",
+  "loginUrl": "",
+  "respondTime": 21157,
+  "ruleBookInfo": {
+   "author": "id.info@tag.p.0@text##作    者：",
+   "coverUrl": "id.fmimg@tag.img@src",
+   "intro": "id.list@tag.p.0@text",
+   "kind": "id.info@tag.p.3@text##更新时间：",
+   "lastChapter": "@css:[property=og:novel:latest_chapter_name]@content##免费章节 |正文卷 |正文 |VIP章节|卷1",
+   "name": "id.info@tag.h1.0@text##\\（.*|\\(.*|免费阅读|全文.*阅读|最新章节|笔趣阁|小说"
+  },
+  "ruleContent": {
+   "content": "class.content@html##您可以在百度里.*查找最新章节！|一秒记住.*无弹窗免费阅读！|百度搜索笔趣.*小说免费阅读。|高速文字手打.*http.*biquge.*",
+   "imageDecode": "",
+   "imageStyle": "",
+   "payAction": "",
+   "sourceRegex": "",
+   "title": "",
+   "webJs": ""
+  },
+  "ruleExplore": {
+   "author": "class.s4@text",
+   "bookList": "class.l@li",
+   "bookUrl": "class.s2@a@href",
+   "coverUrl": "class.s2@a@href<js>\nvar id = result.match(/(\\d+)\\/?$/)[1];\nvar iid = parseInt(id/1000);\n'https://www.biquger.com/files/article/image/'+iid+'/'+id+'/'+id+'s.jpg';\n</js>",
+   "kind": "class.s5@text",
+   "lastChapter": "class.s3@a@text",
+   "name": "class.s2@a@text"
+  },
+  "ruleSearch": {
+   "author": "tag.td.2@text",
+   "bookList": "class.grid@tag.tr!0",
+   "bookUrl": "tag.td.0@tag.a@href",
+   "coverUrl": "tag.td.0@tag.a.0@href<js>\nvar id = result.match(/(\\d+)\\/?$/)[1];\nvar iid = parseInt(id/1000);\n'https://www.biquger.com/files/article/image/'+iid+'/'+id+'/'+id+'s.jpg';\n</js>",
+   "lastChapter": "tag.td.1@tag.a@text##免费章节 |正文卷 |正文 |VIP章节|卷1",
+   "name": "tag.td.0@tag.a@text##\\（.*|\\(.*|免费阅读|全文.*阅读|最新章节|笔趣阁|小说"
+  },
+  "ruleToc": {
+   "chapterList": "id.list@tag.dd",
+   "chapterName": "tag.a@text",
+   "chapterUrl": "tag.a@href"
+  },
+  "searchUrl": "/modules/article/search.php?searchkey={{key}}",
+  "variableComment": "",
+  "weight": 0
+ },
+ {
+  "bookSourceComment": "",
+  "bookSourceGroup": "30s 成功检验,15s 成功检验,✔️2026-6-4 检验去重（优质 380）",
+  "bookSourceName": "必去小说",
+  "bookSourceType": 0,
+  "bookSourceUrl": "http://www.ibiquw.info",
+  "bookUrlPattern": "",
+  "concurrentRate": "",
+  "customOrder": 216,
+  "enabled": true,
+  "enabledCookieJar": true,
+  "enabledExplore": true,
+  "exploreUrl": "[{\"title\":\"榜单\",\"url\":\"\",\"style\":{\"layout_flexBasisPercent\":1,\"layout_flexGrow\":1}},\n{\"title\":\"默认\",\"url\":\"/xs/quanbu-default-0-0-0-0-0-0-{{page}}.html\",\"style\":{\"layout_flexBasisPercent\":0.2,\"layout_flexGrow\":1}},\n{\"title\":\"总榜\",\"url\":\"/xs/quanbu-allvisit-0-0-0-0-0-0-{{page}}.html\",\"style\":{\"layout_flexBasisPercent\":0.2,\"layout_flexGrow\":1}},\n{\"title\":\"月榜\",\"url\":\"/xs/quanbu-monthvisit-0-0-0-0-0-0-{{page}}.html\",\"style\":{\"layout_flexBasisPercent\":0.2,\"layout_flexGrow\":1}},\n{\"title\":\"周榜\",\"url\":\"/xs/quanbu-weekvisit-0-0-0-0-0-0-{{page}}.html\",\"style\":{\"layout_flexBasisPercent\":0.2,\"layout_flexGrow\":1}},\n{\"title\":\"日榜\",\"url\":\"/xs/quanbu-dayvisit-0-0-0-0-0-0-{{page}}.html\",\"style\":{\"layout_flexBasisPercent\":0.2,\"layout_flexGrow\":1}},\n{\"title\":\"总推\",\"url\":\"/xs/quanbu-allvote-0-0-0-0-0-0-{{page}}.html\",\"style\":{\"layout_flexBasisPercent\":0.2,\"layout_flexGrow\":1}},\n{\"title\":\"月推\",\"url\":\"/xs/quanbu-monthvote-0-0-0-0-0-0-{{page}}.html\",\"style\":{\"layout_flexBasisPercent\":0.2,\"layout_flexGrow\":1}},\n{\"title\":\"周推\",\"url\":\"/xs/quanbu-weekvote-0-0-0-0-0-0-{{page}}.html\",\"style\":{\"layout_flexBasisPercent\":0.2,\"layout_flexGrow\":1}},\n{\"title\":\"日推\",\"url\":\"/xs/quanbu-dayvote-0-0-0-0-0-0-{{page}}.html\",\"style\":{\"layout_flexBasisPercent\":0.2,\"layout_flexGrow\":1}},\n{\"title\":\"收藏\",\"url\":\"/xs/quanbu-goodnum-0-0-0-0-0-0-{{page}}.html\",\"style\":{\"layout_flexBasisPercent\":0.2,\"layout_flexGrow\":1}},\n{\"title\":\"字数\",\"url\":\"/xs/quanbu-size-0-0-0-0-0-0-{{page}}.html\",\"style\":{\"layout_flexBasisPercent\":0.2,\"layout_flexGrow\":1}},\n{\"title\":\"最新\",\"url\":\"/xs/quanbu-postdate-0-0-0-0-0-0-{{page}}.html\",\"style\":{\"layout_flexBasisPercent\":0.2,\"layout_flexGrow\":1}},\n{\"title\":\"连载\",\"url\":\"\",\"style\":{\"layout_flexBasisPercent\":1,\"layout_flexGrow\":1}},\n{\"title\":\"玄幻\",\"url\":\"/xs/1-default-0-0-0-0-1-0-{{page}}.html\",\"style\":{\"layout_flexBasisPercent\":0.25,\"layout_flexGrow\":1}},\n{\"title\":\"仙侠\",\"url\":\"/xs/1-default-0-0-0-0-1-0-{{page}}.html\",\"style\":{\"layout_flexBasisPercent\":0.25,\"layout_flexGrow\":1}},\n{\"title\":\"都市\",\"url\":\"/xs/3-default-0-0-0-0-1-0-{{page}}.html\",\"style\":{\"layout_flexBasisPercent\":0.25,\"layout_flexGrow\":1}},\n{\"title\":\"军史\",\"url\":\"/xs/4-default-0-0-0-0-1-0-{{page}}.html\",\"style\":{\"layout_flexBasisPercent\":0.25,\"layout_flexGrow\":1}},\n{\"title\":\"网游\",\"url\":\"/xs/5-default-0-0-0-0-1-0-{{page}}.html\",\"style\":{\"layout_flexBasisPercent\":0.25,\"layout_flexGrow\":1}},\n{\"title\":\"科幻\",\"url\":\"/xs/6-default-0-0-0-0-1-0-{{page}}.html\",\"style\":{\"layout_flexBasisPercent\":0.25,\"layout_flexGrow\":1}},\n{\"title\":\"灵异\",\"url\":\"/xs/7-default-0-0-0-0-1-0-{{page}}.html\",\"style\":{\"layout_flexBasisPercent\":0.25,\"layout_flexGrow\":1}},\n{\"title\":\"言情\",\"url\":\"/xs/8-default-0-0-0-0-1-0-{{page}}.html\",\"style\":{\"layout_flexBasisPercent\":0.25,\"layout_flexGrow\":1}},\n{\"title\":\"其他\",\"url\":\"/xs/9-default-0-0-0-0-1-0-{{page}}.html\",\"style\":{\"layout_flexBasisPercent\":0.25,\"layout_flexGrow\":1}},\n{\"title\":\"完结\",\"url\":\"\",\"style\":{\"layout_flexBasisPercent\":1,\"layout_flexGrow\":1}},\n{\"title\":\"玄幻\",\"url\":\"/xs/1-default-0-0-0-0-2-0-{{page}}.html\",\"style\":{\"layout_flexBasisPercent\":0.25,\"layout_flexGrow\":1}},\n{\"title\":\"仙侠\",\"url\":\"/xs/2-default-0-0-0-0-2-0-{{page}}.html\",\"style\":{\"layout_flexBasisPercent\":0.25,\"layout_flexGrow\":1}},\n{\"title\":\"都市\",\"url\":\"/xs/3-default-0-0-0-0-2-0-{{page}}.html\",\"style\":{\"layout_flexBasisPercent\":0.25,\"layout_flexGrow\":1}},\n{\"title\":\"军史\",\"url\":\"/xs/4-default-0-0-0-0-2-0-{{page}}.html\",\"style\":{\"layout_flexBasisPercent\":0.25,\"layout_flexGrow\":1}},\n{\"title\":\"网游\",\"url\":\"/xs/5-default-0-0-0-0-2-0-{{page}}.html\",\"style\":{\"layout_flexBasisPercent\":0.25,\"layout_flexGrow\":1}},\n{\"title\":\"科幻\",\"url\":\"/xs/6-default-0-0-0-0-2-0-{{page}}.html\",\"style\":{\"layout_flexBasisPercent\":0.25,\"layout_flexGrow\":1}},\n{\"title\":\"灵异\",\"url\":\"/xs/7-default-0-0-0-0-2-0-{{page}}.html\",\"style\":{\"layout_flexBasisPercent\":0.25,\"layout_flexGrow\":1}},\n{\"title\":\"言情\",\"url\":\"/xs/8-default-0-0-0-0-2-0-{{page}}.html\",\"style\":{\"layout_flexBasisPercent\":0.25,\"layout_flexGrow\":1}},\n{\"title\":\"其他\",\"url\":\"/xs/9-default-0-0-0-0-2-0-{{page}}.html\",\"style\":{\"layout_flexBasisPercent\":0.25,\"layout_flexGrow\":1}}]",
+  "header": "",
+  "jsLib": "",
+  "lastUpdateTime": 1748428039352,
+  "loginCheckJs": "",
+  "loginUi": "",
+  "loginUrl": "",
+  "respondTime": 23056,
+  "ruleBookInfo": {
+   "author": ".options@span.0@text",
+   "coverUrl": ".pic@img@src",
+   "intro": ".bookinfo_intro@textNodes##(^|[。！？]+[”」）】]?)##$1<br>@js:result.replace(/您要是觉得《|》还不错.*/g,\"\")",
+   "kind": ".title@a.1@text&&.update@ownText##小说|.*\\(|\\s..:.*",
+   "lastChapter": ".update@a@text##正文卷.|正文.|VIP卷.|默认卷.|卷_|VIP章节.|免费章节.|章节目录.|最新章节.|[\\(（【].*?[求更票谢乐发订合补加架字修Kk].*?[】）\\)]",
+   "name": "id.info@h1@text"
+  },
+  "ruleContent": {
+   "content": "id.htmlContent@html",
+   "imageDecode": "",
+   "imageStyle": "",
+   "payAction": "",
+   "sourceRegex": "",
+   "title": "",
+   "webJs": ""
+  },
+  "ruleExplore": {
+   "author": "span.1@text",
+   "bookList": ".sitebox@dl",
+   "bookUrl": "a.1@href",
+   "coverUrl": "img@src",
+   "intro": "dd.2@text",
+   "kind": "span.0@text##\\s.*",
+   "lastChapter": "a.2@text##正文卷.|正文.|VIP卷.|默认卷.|卷_|VIP章节.|免费章节.|章节目录.|最新章节.|[\\(（【].*?[求更票谢乐发订合补加架字修Kk].*?[】）\\)]",
+   "name": "a.1@text"
+  },
+  "ruleSearch": {
+   "author": ".s3@text",
+   "bookList": ".toplist@li",
+   "bookUrl": "a.0@href",
+   "coverUrl": "a.0@href@js:var o=result.match(/\\/book\\/(\\d+)/); if(o!=null){'/files/article/image/'+parseInt(o[1]/1000)+'/'+o[1]+'/'+o[1]+'s.jpg';}",
+   "kind": ".s5,.s6@text",
+   "lastChapter": ".s2@text##正文卷.|正文.|VIP卷.|默认卷.|卷_|VIP章节.|免费章节.|章节目录.|最新章节.|[\\(（【].*?[求更票谢乐发订合补加架字修Kk].*?[】）\\)]",
+   "name": ".s1@text",
+   "wordCount": ".s4@text"
+  },
+  "ruleToc": {
+   "chapterList": ".book_list@li",
+   "chapterName": "a@text##正文卷.|正文.|VIP卷.|默认卷.|卷_|VIP章节.|免费章节.|章节目录.|最新章节.|[\\(（【].*?[求更票谢乐发订合补加架字修Kk].*?[】）\\)]",
+   "chapterUrl": "a@href"
+  },
+  "searchUrl": "/modules/article/search.php,{\n  \"method\": \"post\",\n  \"body\": \"action=login&searchkey={{key}}\"\n}",
+  "variableComment": "",
+  "weight": 0
+ },
+ {
+  "bookSourceComment": "",
+  "bookSourceGroup": "30s 成功检验,15s 成功检验,✔️2026-6-4 检验去重（优质 380）",
+  "bookSourceName": "纵横中文网",
+  "bookSourceType": 0,
+  "bookSourceUrl": "http://www.zongheng.com",
+  "bookUrlPattern": "",
+  "concurrentRate": "",
+  "customOrder": 410,
+  "enabled": true,
+  "enabledCookieJar": false,
+  "enabledExplore": true,
+  "exploreUrl": "[{\"title\":\"༺ˇ»`ʚ 排行 ɞ´«ˇ༻\",\"url\":\"\",\"style\":{\"layout_flexBasisPercent\":1}},{\"title\":\"月票榜\",\"url\":\"https://www.zongheng.com/api/rank/details,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"cateFineId=0&cateType=0&pageNum={{page}}&pageSize=20&period=0&rankNo=&rankType=3\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"新书榜\",\"url\":\"https://www.zongheng.com/api/rank/details,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"cateFineId=0&cateType=0&pageNum={{page}}&pageSize=20&period=0&rankNo=&rankType=4\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"点击榜\",\"url\":\"https://www.zongheng.com/api/rank/details,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"cateFineId=0&cateType=0&pageNum={{page}}&pageSize=20&period=0&rankNo=&rankType=5\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"推荐榜\",\"url\":\"https://www.zongheng.com/api/rank/details,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"cateFineId=0&cateType=0&pageNum={{page}}&pageSize=20&period=0&rankNo=&rankType=6\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"捧场榜\",\"url\":\"https://www.zongheng.com/api/rank/details,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"cateFineId=0&cateType=0&pageNum={{page}}&pageSize=20&period=0&rankNo=&rankType=7\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"完结榜\",\"url\":\"https://www.zongheng.com/api/rank/details,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"cateFineId=0&cateType=0&pageNum={{page}}&pageSize=20&period=0&rankNo=&rankType=8\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"新书订阅榜\",\"url\":\"https://www.zongheng.com/api/rank/details,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"cateFineId=0&cateType=0&pageNum={{page}}&pageSize=20&period=0&rankNo=&rankType=9\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.47}},{\"title\":\"24小时畅销榜\",\"url\":\"https://www.zongheng.com/api/rank/details,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"cateFineId=0&cateType=0&pageNum={{page}}&pageSize=20&period=0&rankNo=&rankType=3\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.47}},{\"title\":\"24小时更新榜\",\"url\":\"https://www.zongheng.com/api/rank/details,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"cateFineId=0&cateType=0&pageNum={{page}}&pageSize=20&period=0&rankNo=&rankType=10\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.47}},{\"title\":\"作者人气榜\",\"url\":\"https://www.zongheng.com/api/rank/details,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"cateFineId=0&cateType=0&pageNum={{page}}&pageSize=20&period=0&rankNo=&rankType=12\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.47}},{\"title\":\"༺ˇ»`ʚ 男生免费 ɞ´«ˇ༻\",\"url\":\"\",\"style\":{\"layout_flexBasisPercent\":1}},{\"title\":\"全部\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=0&bookType=0&subWorksTypes=0&totalWord=0&serialStatus=9&vip=0&naodongFilter=0&pageNum={{page}}&pageSize=20&categoryId=0&categoryPid=0\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"完本\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=0&bookType=0&subWorksTypes=0&totalWord=0&serialStatus=1&vip=0&totalWold=0&categoryId=0&categoryPid=0&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"玄幻\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6101&bookType=0&subWorksTypes=0&totalWord=0&serialStatus=9&vip=0&categoryId=0&categoryPid=6101&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"王朝争霸\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6101&bookType=0&subWorksTypes=6201&totalWord=0&serialStatus=9&vip=0&categoryId=6201&categoryPid=6101&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"异世大陆\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6101&bookType=0&subWorksTypes=6202&totalWord=0&serialStatus=9&vip=0&categoryId=6202&categoryPid=6101&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"东方玄幻\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6101&bookType=0&subWorksTypes=6203&totalWord=0&serialStatus=9&vip=0&categoryId=6203&categoryPid=6101&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"转世重生\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6101&bookType=0&subWorksTypes=6204&totalWord=0&serialStatus=9&vip=0&categoryId=6204&categoryPid=6101&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"上古神话\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6101&bookType=0&subWorksTypes=6205&totalWord=0&serialStatus=9&vip=0&categoryId=6205&categoryPid=6101&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"绝世无敌\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6101&bookType=0&subWorksTypes=6206&totalWord=0&serialStatus=9&vip=0&categoryId=6206&categoryPid=6101&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"系统升级\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6101&bookType=0&subWorksTypes=6207&totalWord=0&serialStatus=9&vip=0&categoryId=6207&categoryPid=6101&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"高武世界\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6101&bookType=0&subWorksTypes=6208&totalWord=0&serialStatus=9&vip=0&categoryId=6208&categoryPid=6101&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"仙侠\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6102&bookType=0&subWorksTypes=0&totalWord=0&serialStatus=9&vip=0&categoryId=0&categoryPid=6102&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"奇幻修真\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6102&bookType=0&subWorksTypes=6231&totalWord=0&serialStatus=9&vip=0&categoryId=6231&categoryPid=6102&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"古典仙侠\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6102&bookType=0&subWorksTypes=6232&totalWord=0&serialStatus=9&vip=0&categoryId=6232&categoryPid=6102&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"现代修真\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6102&bookType=0&subWorksTypes=6233&totalWord=0&serialStatus=9&vip=0&categoryId=6233&categoryPid=6102&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"修仙系统\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6102&bookType=0&subWorksTypes=6234&totalWord=0&serialStatus=9&vip=0&categoryId=6234&categoryPid=6102&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"洪荒神话\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6102&bookType=0&subWorksTypes=6235&totalWord=0&serialStatus=9&vip=0&categoryId=6235&categoryPid=6102&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"修真文明\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6102&bookType=0&subWorksTypes=6236&totalWord=0&serialStatus=9&vip=0&categoryId=6236&categoryPid=6102&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"历史\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6103&bookType=0&subWorksTypes=0&totalWord=0&serialStatus=9&vip=0&categoryId=0&categoryPid=6103&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"历史传记\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6103&bookType=0&subWorksTypes=6261&totalWord=0&serialStatus=9&vip=0&categoryId=6261&categoryPid=6103&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"架空历史\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6103&bookType=0&subWorksTypes=6262&totalWord=0&serialStatus=9&vip=0&categoryId=6262&categoryPid=6103&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"穿越历史\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6103&bookType=0&subWorksTypes=6263&totalWord=0&serialStatus=9&vip=0&categoryId=6263&categoryPid=6103&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"唐宋元明\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6103&bookType=0&subWorksTypes=6264&totalWord=0&serialStatus=9&vip=0&categoryId=6264&categoryPid=6103&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"秦汉三国\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6103&bookType=0&subWorksTypes=6265&totalWord=0&serialStatus=9&vip=0&categoryId=6265&categoryPid=6103&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"外国历史\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6103&bookType=0&subWorksTypes=6266&totalWord=0&serialStatus=9&vip=0&categoryId=6266&categoryPid=6103&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"谍战特工\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6103&bookType=0&subWorksTypes=6267&totalWord=0&serialStatus=9&vip=0&categoryId=6267&categoryPid=6103&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"抗日烽火\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6103&bookType=0&subWorksTypes=6268&totalWord=0&serialStatus=9&vip=0&categoryId=6268&categoryPid=6103&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"都市\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6104&bookType=0&subWorksTypes=0&totalWord=0&serialStatus=9&vip=0&categoryId=0&categoryPid=6104&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"江湖情仇\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6104&bookType=0&subWorksTypes=6291&totalWord=0&serialStatus=9&vip=0&categoryId=6291&categoryPid=6104&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"都市重生\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6104&bookType=0&subWorksTypes=6292&totalWord=0&serialStatus=9&vip=0&categoryId=6292&categoryPid=6104&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"都市异能\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6104&bookType=0&subWorksTypes=6293&totalWord=0&serialStatus=9&vip=0&categoryId=6293&categoryPid=6104&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"都市生活\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6104&bookType=0&subWorksTypes=6294&totalWord=0&serialStatus=9&vip=0&categoryId=6294&categoryPid=6104&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"现实题材\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6104&bookType=0&subWorksTypes=6295&totalWord=0&serialStatus=9&vip=0&categoryId=6295&categoryPid=6104&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"职场商战\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6104&bookType=0&subWorksTypes=6296&totalWord=0&serialStatus=9&vip=0&categoryId=6296&categoryPid=6104&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"青春校园\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6104&bookType=0&subWorksTypes=6297&totalWord=0&serialStatus=9&vip=0&categoryId=6297&categoryPid=6104&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"灵气复苏\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6104&bookType=0&subWorksTypes=6298&totalWord=0&serialStatus=9&vip=0&categoryId=6298&categoryPid=6104&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"明星娱乐\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6104&bookType=0&subWorksTypes=6299&totalWord=0&serialStatus=9&vip=0&categoryId=6299&categoryPid=6104&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"乡村生活\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6104&bookType=0&subWorksTypes=6300&totalWord=0&serialStatus=9&vip=0&categoryId=6300&categoryPid=6104&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"科幻\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6105&bookType=0&subWorksTypes=0&totalWord=0&serialStatus=9&vip=0&categoryId=0&categoryPid=6105&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"未来世界\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6105&bookType=0&subWorksTypes=6321&totalWord=0&serialStatus=9&vip=0&categoryId=6321&categoryPid=6105&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"诸天万界\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6105&bookType=0&subWorksTypes=6322&totalWord=0&serialStatus=9&vip=0&categoryId=6322&categoryPid=6105&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"末世求生\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6105&bookType=0&subWorksTypes=6323&totalWord=0&serialStatus=9&vip=0&categoryId=6323&categoryPid=6105&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"进化变异\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6105&bookType=0&subWorksTypes=6324&totalWord=0&serialStatus=9&vip=0&categoryId=6324&categoryPid=6105&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"星际争霸\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6105&bookType=0&subWorksTypes=6325&totalWord=0&serialStatus=9&vip=0&categoryId=6325&categoryPid=6105&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"星际机甲\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6105&bookType=0&subWorksTypes=6326&totalWord=0&serialStatus=9&vip=0&categoryId=6326&categoryPid=6105&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"武侠\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6106&bookType=0&subWorksTypes=0&totalWord=0&serialStatus=9&vip=0&categoryId=0&categoryPid=6106&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"新派武侠\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6106&bookType=0&subWorksTypes=6351&totalWord=0&serialStatus=9&vip=0&categoryId=6351&categoryPid=6106&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"传统武侠\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6106&bookType=0&subWorksTypes=6352&totalWord=0&serialStatus=9&vip=0&categoryId=6352&categoryPid=6106&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"奇幻\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6107&bookType=0&subWorksTypes=0&totalWord=0&serialStatus=9&vip=0&categoryId=0&categoryPid=6107&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"异术超能\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6107&bookType=0&subWorksTypes=6381&totalWord=0&serialStatus=9&vip=0&categoryId=6381&categoryPid=6107&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"西方奇幻\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6107&bookType=0&subWorksTypes=6382&totalWord=0&serialStatus=9&vip=0&categoryId=6382&categoryPid=6107&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"魔法校园\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6107&bookType=0&subWorksTypes=6383&totalWord=0&serialStatus=9&vip=0&categoryId=6383&categoryPid=6107&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"吸血传奇\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6107&bookType=0&subWorksTypes=6384&totalWord=0&serialStatus=9&vip=0&categoryId=6384&categoryPid=6107&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"变身情缘\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6107&bookType=0&subWorksTypes=6385&totalWord=0&serialStatus=9&vip=0&categoryId=6385&categoryPid=6107&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"奇闻轶事\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6108&bookType=0&subWorksTypes=0&totalWord=0&serialStatus=9&vip=0&categoryId=0&categoryPid=6108&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"推理悬疑\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6108&bookType=0&subWorksTypes=6411&totalWord=0&serialStatus=9&vip=0&categoryId=6411&categoryPid=6108&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"恐怖灵异\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6108&bookType=0&subWorksTypes=6412&totalWord=0&serialStatus=9&vip=0&categoryId=6412&categoryPid=6108&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"探险诡闻\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6108&bookType=0&subWorksTypes=6413&totalWord=0&serialStatus=9&vip=0&categoryId=6413&categoryPid=6108&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"都市怪谈\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6108&bookType=0&subWorksTypes=6414&totalWord=0&serialStatus=9&vip=0&categoryId=6414&categoryPid=6108&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"神秘文化\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6108&bookType=0&subWorksTypes=6415&totalWord=0&serialStatus=9&vip=0&categoryId=6415&categoryPid=6108&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"游戏\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6109&bookType=0&subWorksTypes=0&totalWord=0&serialStatus=9&vip=0&categoryId=0&categoryPid=6109&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"电子竞技\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6109&bookType=0&subWorksTypes=6441&totalWord=0&serialStatus=9&vip=0&categoryId=6441&categoryPid=6109&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"虚拟网游\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6109&bookType=0&subWorksTypes=6442&totalWord=0&serialStatus=9&vip=0&categoryId=6442&categoryPid=6109&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"游戏衍生\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6109&bookType=0&subWorksTypes=6443&totalWord=0&serialStatus=9&vip=0&categoryId=6443&categoryPid=6109&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"游戏异界\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6109&bookType=0&subWorksTypes=6444&totalWord=0&serialStatus=9&vip=0&categoryId=6444&categoryPid=6109&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"N次元\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6110&bookType=0&subWorksTypes=0&totalWord=0&serialStatus=9&vip=0&categoryId=0&categoryPid=6110&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"原生幻想\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6110&bookType=0&subWorksTypes=6471&totalWord=0&serialStatus=9&vip=0&categoryId=6471&categoryPid=6110&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"衍生同人\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6110&bookType=0&subWorksTypes=6472&totalWord=0&serialStatus=9&vip=0&categoryId=6472&categoryPid=6110&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"游戏同人\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6110&bookType=0&subWorksTypes=6473&totalWord=0&serialStatus=9&vip=0&categoryId=6473&categoryPid=6110&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"轻小说\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6110&bookType=0&subWorksTypes=6474&totalWord=0&serialStatus=9&vip=0&categoryId=6474&categoryPid=6110&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"恋爱日常\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6110&bookType=0&subWorksTypes=6475&totalWord=0&serialStatus=9&vip=0&categoryId=6475&categoryPid=6110&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"体育\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6111&bookType=0&subWorksTypes=0&totalWord=0&serialStatus=9&vip=0&categoryId=0&categoryPid=6111&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"其他竞技\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6111&bookType=0&subWorksTypes=6501&totalWord=0&serialStatus=9&vip=0&categoryId=6501&categoryPid=6111&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"竞技比赛\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6111&bookType=0&subWorksTypes=6502&totalWord=0&serialStatus=9&vip=0&categoryId=6502&categoryPid=6111&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"足球天下\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6111&bookType=0&subWorksTypes=6503&totalWord=0&serialStatus=9&vip=0&categoryId=6503&categoryPid=6111&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"篮球风云\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6111&bookType=0&subWorksTypes=6504&totalWord=0&serialStatus=9&vip=0&categoryId=6504&categoryPid=6111&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"文集\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6112&bookType=0&subWorksTypes=0&totalWord=0&serialStatus=9&vip=0&categoryId=0&categoryPid=6112&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"个人文集\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6112&bookType=0&subWorksTypes=6531&totalWord=0&serialStatus=9&vip=0&categoryId=6531&categoryPid=6112&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"集体创作\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6112&bookType=0&subWorksTypes=6532&totalWord=0&serialStatus=9&vip=0&categoryId=6532&categoryPid=6112&naodongFilter=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"༺ˇ»`ʚ 女生免费 ɞ´«ˇ༻\",\"url\":\"\",\"style\":{\"layout_flexBasisPercent\":1}},{\"title\":\"全部\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=0&bookType=1&subWorksTypes=0&totalWord=0&serialStatus=9&vip=0&naodongFilter=0&categoryId=0&categoryPid=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"完本\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=0&bookType=1&subWorksTypes=0&totalWord=0&serialStatus=1&vip=0&totalWold=0&naodongFilter=0&categoryId=0&categoryPid=0&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"古代言情\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6161&bookType=1&subWorksTypes=0&totalWord=0&serialStatus=9&vip=0&naodongFilter=0&categoryId=0&categoryPid=6161&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"宫闱宅斗\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6161&bookType=1&subWorksTypes=6561&totalWord=0&serialStatus=9&vip=0&naodongFilter=0&categoryId=6561&categoryPid=6161&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"重生穿越\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6161&bookType=1&subWorksTypes=6562&totalWord=0&serialStatus=9&vip=0&naodongFilter=0&categoryId=6562&categoryPid=6161&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"架空历史\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6161&bookType=1&subWorksTypes=6563&totalWord=0&serialStatus=9&vip=0&naodongFilter=0&categoryId=6563&categoryPid=6161&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"种田经商\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6161&bookType=1&subWorksTypes=6564&totalWord=0&serialStatus=9&vip=0&naodongFilter=0&categoryId=6564&categoryPid=6161&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"武侠江湖\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6161&bookType=1&subWorksTypes=6565&totalWord=0&serialStatus=9&vip=0&naodongFilter=0&categoryId=6565&categoryPid=6161&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"都市言情\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6162&bookType=1&subWorksTypes=0&totalWord=0&serialStatus=9&vip=0&naodongFilter=0&categoryId=0&categoryPid=6162&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"职场情缘\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6162&bookType=1&subWorksTypes=6591&totalWord=0&serialStatus=9&vip=0&naodongFilter=0&categoryId=6591&categoryPid=6162&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"现实生活\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6162&bookType=1&subWorksTypes=6592&totalWord=0&serialStatus=9&vip=0&naodongFilter=0&categoryId=6592&categoryPid=6162&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"总裁豪门\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6162&bookType=1&subWorksTypes=6593&totalWord=0&serialStatus=9&vip=0&naodongFilter=0&categoryId=6593&categoryPid=6162&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"都市重生\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6162&bookType=1&subWorksTypes=6594&totalWord=0&serialStatus=9&vip=0&naodongFilter=0&categoryId=6594&categoryPid=6162&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"青春校园\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6162&bookType=1&subWorksTypes=6595&totalWord=0&serialStatus=9&vip=0&naodongFilter=0&categoryId=6595&categoryPid=6162&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"娱乐明星\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6162&bookType=1&subWorksTypes=6596&totalWord=0&serialStatus=9&vip=0&naodongFilter=0&categoryId=6596&categoryPid=6162&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"民国旧影\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6162&bookType=1&subWorksTypes=6597&totalWord=0&serialStatus=9&vip=0&naodongFilter=0&categoryId=6597&categoryPid=6162&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"都市奇幻\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6162&bookType=1&subWorksTypes=6598&totalWord=0&serialStatus=9&vip=0&naodongFilter=0&categoryId=6598&categoryPid=6162&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"幻想言情\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6163&bookType=1&subWorksTypes=0&totalWord=0&serialStatus=9&vip=0&naodongFilter=0&categoryId=0&categoryPid=6163&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"玄幻仙侠\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6163&bookType=1&subWorksTypes=6621&totalWord=0&serialStatus=9&vip=0&naodongFilter=0&categoryId=6621&categoryPid=6163&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"未来科幻\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6163&bookType=1&subWorksTypes=6622&totalWord=0&serialStatus=9&vip=0&naodongFilter=0&categoryId=6622&categoryPid=6163&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"灵异悬疑\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6163&bookType=1&subWorksTypes=6623&totalWord=0&serialStatus=9&vip=0&naodongFilter=0&categoryId=6623&categoryPid=6163&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"无限快穿\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6163&bookType=1&subWorksTypes=6624&totalWord=0&serialStatus=9&vip=0&naodongFilter=0&categoryId=6624&categoryPid=6163&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"异世幻想\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6163&bookType=1&subWorksTypes=6625&totalWord=0&serialStatus=9&vip=0&naodongFilter=0&categoryId=6625&categoryPid=6163&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"远古大陆\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6163&bookType=1&subWorksTypes=6626&totalWord=0&serialStatus=9&vip=0&naodongFilter=0&categoryId=6626&categoryPid=6163&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"衍生言情\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6164&bookType=1&subWorksTypes=0&totalWord=0&serialStatus=9&vip=0&naodongFilter=0&categoryId=0&categoryPid=6164&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"经典衍生\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6164&bookType=1&subWorksTypes=6651&totalWord=0&serialStatus=9&vip=0&naodongFilter=0&categoryId=6651&categoryPid=6164&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"次元衍生\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6164&bookType=1&subWorksTypes=6652&totalWord=0&serialStatus=9&vip=0&naodongFilter=0&categoryId=6652&categoryPid=6164&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"游戏竞技\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6165&bookType=1&subWorksTypes=0&totalWord=0&serialStatus=9&vip=0&naodongFilter=0&categoryId=0&categoryPid=6165&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"运动竞技\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6165&bookType=1&subWorksTypes=6681&totalWord=0&serialStatus=9&vip=0&naodongFilter=0&categoryId=6681&categoryPid=6165&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"网游电竞\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6165&bookType=1&subWorksTypes=6682&totalWord=0&serialStatus=9&vip=0&naodongFilter=0&categoryId=6682&categoryPid=6165&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"短篇美文\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6166&bookType=1&subWorksTypes=0&totalWord=0&serialStatus=9&vip=0&naodongFilter=0&categoryId=0&categoryPid=6166&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"散文诗歌\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6166&bookType=1&subWorksTypes=6711&totalWord=0&serialStatus=9&vip=0&naodongFilter=0&categoryId=6711&categoryPid=6166&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}},{\"title\":\"小说文集\",\"url\":\"https://www.zongheng.com/api2/catefine/storeSearch,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"worksTypes=6166&bookType=1&subWorksTypes=6712&totalWord=0&serialStatus=9&vip=0&naodongFilter=0&categoryId=6712&categoryPid=6166&pageNum={{page}}&pageSize=20\\\"}\",\"style\":{\"layout_flexBasisPercent\":0.29}}]",
+  "header": "{\"User-Agent\": \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/58.0.3029.110 Safari/537.36\"}",
+  "jsLib": "",
+  "lastUpdateTime": 0,
+  "loginCheckJs": "",
+  "loginUi": "",
+  "loginUrl": "",
+  "respondTime": 14986,
+  "ruleBookInfo": {},
+  "ruleContent": {
+   "content": ".content@p@text",
+   "imageDecode": "",
+   "imageStyle": "",
+   "payAction": "",
+   "sourceRegex": "",
+   "title": "",
+   "webJs": ""
+  },
+  "ruleExplore": {
+   "author": "pseudonym||authorName",
+   "bookList": "result.resultList||result.bookList",
+   "bookUrl": "https://bookapi.zongheng.com/api/chapter/getChapterList,{\"method\":\"POST\",\"body\":\"bookId={$.bookId}\"}",
+   "coverUrl": "bookCover||picUrl",
+   "intro": "description",
+   "kind": "{{$.cateFineName||$.categoryName}}\n{{$.latestChapterTime||$.orderColumnInfo}}\n连载{{$.serialStatus}}完结@js:result.replace(/连载1完结/g,'完结').replace(/连载0完结/g,'连载')",
+   "lastChapter": "{{$.latestChapterName||$.theNewChapter}}{{$.latestChapterTime||$.orderColumnInfo}}",
+   "name": "bookName||name",
+   "wordCount": "number||totalWords"
+  },
+  "ruleSearch": {
+   "author": "authorName",
+   "bookList": "data.datas.list",
+   "bookUrl": "https://bookapi.zongheng.com/api/chapter/getChapterList,{\"method\":\"POST\",\"body\":\"bookId={$.bookId}\"}",
+   "coverUrl": "https://static.zongheng.com/upload{{$.coverUrl}}",
+   "intro": "description",
+   "kind": "{{$.cateFineName&&$.tomeName&&$.catePName&&$.keyword&&$.updateTime}}\n连载{{$.serialStatus}}完结##\\<font color\\=\\\"RED\\\"\\>|\\<\\/font\\>\n@js:result.replace(/连载1完结/g,'完结').replace(/连载0完结/g,'连载')",
+   "lastChapter": "chapterName&&updateTime",
+   "name": "name##\\<font color\\=\\\"RED\\\"\\>|\\<\\/font\\>",
+   "wordCount": "totalWord"
+  },
+  "ruleToc": {
+   "chapterList": "result.chapterList[*].chapterViewList[*]",
+   "chapterName": "chapterName",
+   "chapterUrl": "https://read.zongheng.com/chapter/{$.bookId}/{$.chapterId}.html",
+   "isVip": "level",
+   "updateTime": "{{$.createTime}} 字数：{{$.wordNums}}"
+  },
+  "searchUrl": "https://search.zongheng.com/search/book?keyword={{key}}&sort=null&pageNo=1&pageNum=20&isFromHuayu=0",
+  "variableComment": "",
+  "weight": 0
+ },
+ {
+  "bookSourceComment": "",
+  "bookSourceGroup": "30s 成功检验,15s 成功检验,✔️2026-6-4 检验去重（优质 380）",
+  "bookSourceName": "笔趣阁",
+  "bookSourceType": 0,
+  "bookSourceUrl": "https://www.xbiquge.la/pb",
+  "bookUrlPattern": "https://www.xbiquge.la/\\d+/\\d+/",
+  "concurrentRate": "",
+  "customOrder": 412,
+  "enabled": true,
+  "enabledCookieJar": false,
+  "enabledExplore": true,
+  "exploreUrl": "玄幻小说::/fenlei/1_{{page}}.html\n修真小说::/fenlei/2_{{page}}.html\n都市小说::/fenlei/3_{{page}}.html\n穿越小说::/fenlei/4_{{page}}.html\n网游小说::/fenlei/5_{{page}}.html\n科幻小说::/fenlei/6_{{page}}.html",
+  "header": "{\n  \"User-Agent\": \"Mozilla/5.0 (Windows; U; Windows NT 5.2;. en-US) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/78.0.3904.108 Safari/537.36 Quark/4.6.6.164\"\n}",
+  "jsLib": "",
+  "lastUpdateTime": 1731431622462,
+  "loginCheckJs": "",
+  "loginUi": "",
+  "loginUrl": "",
+  "respondTime": 16591,
+  "ruleBookInfo": {
+   "author": "id.info@tag.p.0@text##作    者：",
+   "coverUrl": "id.fmimg@tag.img@src",
+   "intro": "id.intro@text",
+   "kind": "id.info@tag.p.2@text##最后更新：",
+   "lastChapter": "id.info@tag.p.3@a@text",
+   "name": "id.info@tag.h1.0@text##\\（.*|\\(.*|免费阅读|全文.*阅读|最新章节|笔趣阁|小说"
+  },
+  "ruleContent": {
+   "content": "id.content@html##亲,点击进去,给个好.*漂亮的老婆哦!|手机站全新改版.*广告清新阅读！",
+   "imageDecode": "",
+   "imageStyle": "",
+   "payAction": "",
+   "sourceRegex": "",
+   "title": "",
+   "webJs": ""
+  },
+  "ruleExplore": {
+   "author": "class.s5@text",
+   "bookList": "class.l@li",
+   "bookUrl": "class.s2@a@href",
+   "coverUrl": "class.s2@a@href<js>\nvar id = result.match(/(\\d+)\\/?$/)[1];\nvar iid = parseInt(id/1000);\n'https://www.xbiquge.la/files/article/image/'+iid+'/'+id+'/'+id+'s.jpg';\n</js>",
+   "lastChapter": "class.s3@a@text",
+   "name": "class.s2@a@text"
+  },
+  "ruleSearch": {
+   "author": "tag.td.2@text",
+   "bookList": "class.grid@tag.tr!0",
+   "bookUrl": "tag.td.0@tag.a@href",
+   "coverUrl": "tag.td.0@tag.a@href<js>\nvar id = result.match(/(\\d+)\\/?$/)[1];\nvar iid = parseInt(id/1000);\n'https://www.xbiquge.la/files/article/image/'+iid+'/'+id+'/'+id+'s.jpg';\n</js>",
+   "lastChapter": "tag.td.1@tag.a@text",
+   "name": "tag.td.0@tag.a@text##\\（.*|\\(.*|免费阅读|全文.*阅读|最新章节|笔趣阁|小说"
+  },
+  "ruleToc": {
+   "chapterList": "id.list@tag.dd",
+   "chapterName": "tag.a@text",
+   "chapterUrl": "tag.a@href"
+  },
+  "searchUrl": "https://www.xbiquge.la/modules/article/waps.php?searchkey={{key}}",
+  "variableComment": "",
+  "weight": 0
+ },
+ {
+  "bookSourceComment": "",
+  "bookSourceGroup": "30s 成功检验,15s 成功检验,✔️2026-6-4 检验去重（优质 380）",
+  "bookSourceName": "快眼看书",
+  "bookSourceType": 0,
+  "bookSourceUrl": "http://www.xbotaodz.com#",
+  "bookUrlPattern": "",
+  "concurrentRate": "",
+  "customOrder": 463,
+  "enabled": true,
+  "enabledCookieJar": true,
+  "enabledExplore": true,
+  "exploreUrl": "  总点击  ::/top/allvisit/{{page}}\n  月点击  ::/top/monthvisit/{{page}}\n  周点击  ::/top/weekvisit/{{page}}\n 玄幻 ::/category/xuanhuan/\n 奇幻 ::/category/qihuan/\n 武侠 ::/category/wuxia/\n 仙侠 ::/category/xianxia\n 都市 ::/category/dushi\n 历史 ::/category/lishi\n 军事 ::/category/junshi\n 游戏 ::/category/youxi\n 竞技 ::/category/jingji\n 科幻 ::/category/kehuan\n 灵异 ::/category/lingyi\n 同人 ::/category/tongren\n 女生 ::/category/nvsheng\n 其他 ::/category/qita",
+  "header": "",
+  "jsLib": "",
+  "lastUpdateTime": 1765455296416,
+  "loginCheckJs": "",
+  "loginUi": "",
+  "loginUrl": "",
+  "respondTime": 14068,
+  "ruleBookInfo": {
+   "author": "class.novelinfo-l@li:eq(0)@text##作者：",
+   "coverUrl": "class.novelinfo-r@tag.a@tag.img@src",
+   "intro": "class.novelintro@text",
+   "name": "class.w-left@tag.h1@text"
+  },
+  "ruleContent": {
+   "content": "id.chaptercontent@textNodes",
+   "imageDecode": "",
+   "imageStyle": "",
+   "payAction": "",
+   "sourceRegex": "",
+   "title": "",
+   "webJs": ""
+  },
+  "ruleExplore": {},
+  "ruleSearch": {
+   "author": "class.info@span:eq(1)@text",
+   "bookList": "class.librarylist@tag.li",
+   "bookUrl": "class.info@span:eq(0)@a@href",
+   "coverUrl": "class.pt-ll-l@tag.a@tag.img@src",
+   "lastChapter": "class.last@tag.a@text",
+   "name": "class.info@span:eq(0)@a@text"
+  },
+  "ruleToc": {
+   "chapterList": "class.fulldir@tag.ul@tag.li@tag.a",
+   "chapterName": "text",
+   "chapterUrl": "href"
+  },
+  "searchUrl": "/modules/article/search.php?searchkey={{key}}",
+  "variableComment": "",
+  "weight": 0
+ },
+ {
+  "bookSourceComment": "",
+  "bookSourceGroup": "30s 成功检验,15s 成功检验,✔️2026-6-4 检验去重（优质 380）",
+  "bookSourceName": "️天域小说️net",
+  "bookSourceType": 0,
+  "bookSourceUrl": "http://www.tycqzw.net",
+  "bookUrlPattern": "",
+  "concurrentRate": "",
+  "customOrder": 555,
+  "enabled": true,
+  "enabledCookieJar": false,
+  "enabledExplore": true,
+  "exploreUrl": "[{\"title\":\"全部小说\",\"url\":\"https://m.tycqzw.com/xclass/0/{{page}}.html\",\"style\":{\"layout_flexGrow\":0.25}},{\"title\":\"玄幻小说\",\"url\":\"https://m.tycqzw.com/xclass/1/{{page}}.html\",\"style\":{\"layout_flexGrow\":0.25}},{\"title\":\"修真小说\",\"url\":\"https://m.tycqzw.com/xclass/2/{{page}}.html\",\"style\":{\"layout_flexGrow\":0.25}},{\"title\":\"都市小说\",\"url\":\"https://m.tycqzw.com/xclass/3/{{page}}.html\",\"style\":{\"layout_flexGrow\":0.25}},{\"title\":\"穿越小说\",\"url\":\"https://m.tycqzw.com/xclass/4/{{page}}.html\",\"style\":{\"layout_flexGrow\":0.25}},{\"title\":\"网游小说\",\"url\":\"https://m.tycqzw.com/xclass/5/{{page}}.html\",\"style\":{\"layout_flexGrow\":0.25}},{\"title\":\"科幻小说\",\"url\":\"https://m.tycqzw.com/xclass/6/{{page}}.html\",\"style\":{\"layout_flexGrow\":0,\"layout_flexBasisPercent\":0.29}},{\"title\":\"其他小说\",\"url\":\"https://m.tycqzw.com/xclass/7/{{page}}.html\",\"style\":{\"layout_flexGrow\":0,\"layout_flexBasisPercent\":0.29}}]",
+  "header": "",
+  "jsLib": "",
+  "lastUpdateTime": 1769590811565,
+  "loginCheckJs": "",
+  "loginUi": "",
+  "loginUrl": "",
+  "respondTime": 15768,
+  "ruleBookInfo": {
+   "author": "id.info@tag.p.0@text##作\\s*者：",
+   "coverUrl": "id.fmimg@tag.img@src",
+   "intro": "id.intro@text",
+   "kind": "[property=og:novel:update_time]@content&&\n[property=og:novel:category]@content&&\n[property=og:novel:status]@content",
+   "lastChapter": "id.list@tag.dd.0@a@text##免费章节 |正文卷 |正文 |VIP章节 ",
+   "name": "id.info@tag.h1.0@text"
+  },
+  "ruleContent": {
+   "content": "id.content@html##推荐.*新书.*|手机用户.*阅读体验。",
+   "imageDecode": "",
+   "imageStyle": "",
+   "payAction": "",
+   "sourceRegex": "",
+   "title": "",
+   "webJs": ""
+  },
+  "ruleExplore": {
+   "author": "class.author@text##作者：",
+   "bookList": "class.hot_sale",
+   "bookUrl": "tag.a.0@href@js:\nr=result.match(/_(\\d+)/)\nid=r[1]\nvar iid = parseInt(id/1000);\n'https://www.tycqzw.com/'+iid+'_'+id+'/'",
+   "coverUrl": "img@data-original",
+   "intro": "class.review@text##简介：",
+   "name": "class.title@text"
+  },
+  "ruleSearch": {
+   "author": "class.even.1@text",
+   "bookList": "class.grid@tag.tr!0",
+   "bookUrl": "class.even.0@tag.a.0@href",
+   "coverUrl": "class.even.0@tag.a.0@href<js>\nvar id = result.match(/(\\d+)\\/?$/)[1];\nvar iid = parseInt(id/1000);\n'https://www.tycqzw.com/files/article/image/'+iid+'/'+id+'/'+id+'s.jpg';\n</js>",
+   "lastChapter": "class.odd.0@tag.a.0@text##免费章节 |正文卷 |正文 |VIP章节 ",
+   "name": "class.even.0@tag.a.0@text"
+  },
+  "ruleToc": {
+   "chapterList": "id.list@tag.dd@tag.a",
+   "chapterName": "text",
+   "chapterUrl": "href"
+  },
+  "searchUrl": "/search.php?searchkey={{key}}",
+  "variableComment": "",
+  "weight": 100
+ },
+ {
+  "bookSourceComment": "",
+  "bookSourceGroup": "30s 成功检验,15s 成功检验,✔️2026-6-4 检验去重（优质 380）",
+  "bookSourceName": "笔趣网吧",
+  "bookSourceType": 0,
+  "bookSourceUrl": "http://www.biquw.info/",
+  "bookUrlPattern": "http://www.biquw.info/book/\\d+/",
+  "concurrentRate": "",
+  "customOrder": 651,
+  "enabled": true,
+  "enabledCookieJar": false,
+  "enabledExplore": true,
+  "exploreUrl": "[{\"title\":\"书库全部\",\"url\":\"/xs/quanbu-default-0-0-0-0-0-0-{{page}}.html\",\"style\":{\"layout_flexGrow\":0.25}},{\"title\":\"玄幻小说\",\"url\":\"/xs/1-default-0-0-0-0-0-0-{{page}}.html\",\"style\":{\"layout_flexGrow\":0.25}},{\"title\":\"仙侠小说\",\"url\":\"/xs/2-default-0-0-0-0-0-0-{{page}}.html\",\"style\":{\"layout_flexGrow\":0.25}},{\"title\":\"都市小说\",\"url\":\"/xs/3-default-0-0-0-0-0-0-{{page}}.html\",\"style\":{\"layout_flexGrow\":0.25}},{\"title\":\"军史小说\",\"url\":\"/xs/4-default-0-0-0-0-0-0-{{page}}.html\",\"style\":{\"layout_flexGrow\":0.25}},{\"title\":\"网游小说\",\"url\":\"/xs/5-default-0-0-0-0-0-0-{{page}}.html\",\"style\":{\"layout_flexGrow\":0.25}},{\"title\":\"科幻小说\",\"url\":\"/xs/6-default-0-0-0-0-0-0-{{page}}.html\",\"style\":{\"layout_flexGrow\":0.25}},{\"title\":\"灵异小说\",\"url\":\"/xs/7-default-0-0-0-0-0-0-{{page}}.html\",\"style\":{\"layout_flexGrow\":0.25}},{\"title\":\"言情小说\",\"url\":\"/xs/8-default-0-0-0-0-0-0-{{page}}.html\",\"style\":{\"layout_flexGrow\":0.25}},{\"title\":\"其他小说\",\"url\":\"/xs/9-default-0-0-0-0-0-0-{{page}}.html\",\"style\":{\"layout_flexGrow\":0.25}},{\"title\":\"全本小说\",\"url\":\"/xs/quanbu-default-0-0-0-0-0-0-{{page}}.html\",\"style\":{\"layout_flexGrow\":0.25}},{\"title\":\"最新小说\",\"url\":\"/xs/0-lastupdate-0-0-0-0-0-0-{{page}}.html\",\"style\":{\"layout_flexGrow\":0.25}}]",
+  "header": "",
+  "jsLib": "",
+  "lastUpdateTime": 1734862232246,
+  "loginCheckJs": "",
+  "loginUi": "",
+  "loginUrl": "",
+  "respondTime": 15241,
+  "ruleBookInfo": {
+   "author": "class.options@tag.span.0@text",
+   "coverUrl": "class.pic@img@src",
+   "intro": ".bookinfo_intro@text",
+   "kind": "[property=og:novel:update_time]@content&&\n[property=og:novel:category]@content&&\n[property=og:novel:status]@content",
+   "lastChapter": "class.update@a@text",
+   "name": "id.info@h1@text"
+  },
+  "ruleContent": {
+   "content": "id.htmlContent@html",
+   "imageDecode": "",
+   "imageStyle": "",
+   "payAction": "",
+   "sourceRegex": "",
+   "title": "",
+   "webJs": ""
+  },
+  "ruleExplore": {
+   "author": "tag.dd.1@span@text",
+   "bookList": "class.sitebox@dl",
+   "bookUrl": "h3@a@href",
+   "coverUrl": "img@src",
+   "intro": "tag.dd.2@text",
+   "kind": "class.uptime@text",
+   "lastChapter": "tag.dd.3@a@text",
+   "name": "h3@a@text"
+  },
+  "ruleSearch": {
+   "author": "class.s3@text",
+   "bookList": "class.toplist@li",
+   "bookUrl": "class.s1@a@href",
+   "coverUrl": "class.s1@tag.a@href<js>\nvar id = result.match(/(\\d+)\\/?$/)[1];\nvar iid = parseInt(id/1000);\n'http://www.biquw.info/files/article/image/'+iid+'/'+id+'/'+id+'s.jpg';\n</js>",
+   "kind": "class.s5@text&&\nclass.s6@text",
+   "lastChapter": "class.s2@a@text",
+   "name": "class.s1@a@text",
+   "wordCount": "class.s4@text"
+  },
+  "ruleToc": {
+   "chapterList": "class.book_list@li",
+   "chapterName": "tag.a@text",
+   "chapterUrl": "tag.a@href"
+  },
+  "searchUrl": "/modules/article/search.php?action=login&searchkey={{key}}",
+  "variableComment": "",
+  "weight": 0
+ },
+ {
+  "bookSourceComment": "",
+  "bookSourceGroup": "30s 成功检验,15s 成功检验,✔️2026-6-4 检验去重（优质 380）",
+  "bookSourceName": "快眼小说",
+  "bookSourceType": 0,
+  "bookSourceUrl": "http://www.kyxsw.org#",
+  "bookUrlPattern": "",
+  "concurrentRate": "",
+  "customOrder": 885,
+  "enabled": true,
+  "enabledCookieJar": true,
+  "enabledExplore": true,
+  "exploreUrl": "[{\"title\":\"分类\",\"url\":\"\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":1}},\n{\"title\":\"玄幻魔法\",\"url\":\"/fenlei1_{{page}}.html\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},\n{\"title\":\"武侠修真\",\"url\":\"/fenlei2_{{page}}.html\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},\n{\"title\":\"都市青春\",\"url\":\"/fenlei3_{{page}}.html\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},\n{\"title\":\"历史军事\",\"url\":\"/fenlei4_{{page}}.html\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},\n{\"title\":\"侦探推理\",\"url\":\"/fenlei5_{{page}}.html\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},\n{\"title\":\"网游动漫\",\"url\":\"/fenlei6_{{page}}.html\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},\n{\"title\":\"科幻小说\",\"url\":\"/fenlei7_{{page}}.html\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},\n{\"title\":\"恐怖灵异\",\"url\":\"/fenlei8_{{page}}.html\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},\n{\"title\":\"完本小说\",\"url\":\"/quanben/{{page}}\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},\n{\"title\":\"排行\",\"url\":\"\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":1}},\n{\"title\":\"最近更新\",\"url\":\"/toplastupdate/{{page}}.html\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},\n{\"title\":\"最新入库\",\"url\":\"/toppostdate/{{page}}.html\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},\n{\"title\":\"日排行榜\",\"url\":\"/topdayvisit/{{page}}.html\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},\n{\"title\":\"周排行榜\",\"url\":\"/topweekvisit/{{page}}.html\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},\n{\"title\":\"月排行榜\",\"url\":\"/topmonthvisit/{{page}}.html\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},\n{\"title\":\"总排行榜\",\"url\":\"/topallvisit/{{page}}.html\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},\n{\"title\":\"日推荐榜\",\"url\":\"/topdayvote/{{page}}.html\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},\n{\"title\":\"周推荐榜\",\"url\":\"/topweekvote/{{page}}.html\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},\n{\"title\":\"月推荐榜\",\"url\":\"/topmonthvote/{{page}}.html\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},\n{\"title\":\"总推荐榜\",\"url\":\"/topallvote/{{page}}.html\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},\n{\"title\":\"字数排行\",\"url\":\"/topsize/{{page}}.html\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},\n{\"title\":\"总收藏榜\",\"url\":\"/topgoodnum/{{page}}.html\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},\n{\"title\":\"本站推荐\",\"url\":\"/toptoptime/{{page}}.html\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}}]",
+  "header": "",
+  "jsLib": "",
+  "lastUpdateTime": 1749884678915,
+  "loginCheckJs": "",
+  "loginUi": "",
+  "loginUrl": "",
+  "respondTime": 21326,
+  "ruleBookInfo": {
+   "author": "[property$=author]@content",
+   "coverUrl": "[property$=image]@content",
+   "init": ".small&&meta",
+   "intro": "[property$=description]@content##(^|[。！？]+[”」）】]?)##$1<br>",
+   "kind": "[property~=category|status|update_time]@content##\\s.*",
+   "lastChapter": "[property$=chapter_name]@content##[\\(（【].*?[求更谢乐发订合补加].*?[】）\\)]",
+   "name": "[property$=book_name]@content",
+   "wordCount": "span.3@text##字数："
+  },
+  "ruleContent": {
+   "content": "#content@textNodes##\\/.+快眼小说网.*\\/|\\n.*$|{{baseUrl}}|.{0,3}阅读本书.{35}也喜欢.\\s*\\S*",
+   "imageDecode": "",
+   "imageStyle": "",
+   "payAction": "",
+   "sourceRegex": "",
+   "title": "",
+   "webJs": ""
+  },
+  "ruleExplore": {
+   "author": ".s4l@text",
+   "bookList": ".l li||.novelslistss li",
+   "bookUrl": "@get:{u}",
+   "coverUrl": "@get:{u}##/book/(\\d+)/(\\d+)/##/files/article/image/$1/$2/$2s.jpg",
+   "kind": ".s1,.s5l@text||.s1l,.s7l@text&&.s5l@text##\\[|]",
+   "lastChapter": ".s3l@text",
+   "name": ".s2l@text@put:{u:\"a.0@href\"}"
+  },
+  "ruleSearch": {
+   "author": ".author@text",
+   "bookList": "+@css:.bookbox",
+   "bookUrl": "@get:{u}",
+   "coverUrl": "img@src",
+   "kind": ".cat@text##分类：",
+   "lastChapter": ".update a@text##[\\(（【].*?[求更谢乐发订合补加].*?[】）\\)]",
+   "name": ".bookname@text@put:{u:\"a.0@href\"}"
+  },
+  "ruleToc": {
+   "chapterList": ":正文卷[\\s\\S]*?/dl&&href =\"([^\"]+)\">([^<]+)",
+   "chapterName": "$2##[\\(（【].*?[求更谢乐发订合补加].*?[】）\\)]",
+   "chapterUrl": "$1"
+  },
+  "searchUrl": "/modules/article/search.php?ie=utf-8&s=00000&q={{key}}",
+  "variableComment": "",
+  "weight": 100
+ },
+ {
+  "bookSourceComment": "",
+  "bookSourceGroup": "30s 成功检验,15s 成功检验,✔️2026-6-4 检验去重（优质 380）",
+  "bookSourceName": "鬼吹灯",
+  "bookSourceType": 0,
+  "bookSourceUrl": "http://www.cxzz.com",
+  "bookUrlPattern": "",
+  "concurrentRate": "",
+  "customOrder": 1222,
+  "enabled": true,
+  "enabledCookieJar": true,
+  "enabledExplore": true,
+  "exploreUrl": "@js:\nsort=[];\npush=(title,url,type1,type2)=>sort.push({\n\t\ttitle: title,\n\t\turl: url,\n\t\tstyle: {\n\t\t\t\tlayout_flexGrow: type1,\n\t\t\t\tlayout_flexBasisPercent: type2\n\t\t\t}\n\t});\npush(\"全部🌊分类\",null,1,1)\npush(\"🌊全本🌊\",`http://m.cxzz958.com/wanben/{{page}}.html`,1,1)\n\tarList=[\"玄幻小说\",\"仙侠小说\",\"都市小说\",\"军史小说\",\"网游小说\",\"科幻小说\",\"恐怖小说\",\"其它小说\"]\n\tarList.map((tag,index)=>{\n\t\turl=`/fenlei/${index+1}/{{page}}.html`;\n\t\tpush(tag, url, 1, 0.25);\n\t\t});\n//java.log(JSON.stringify(sort))\nJSON.stringify(sort)",
+  "header": "{'User-Agent':'Mozilla/5.0 (Linux; Android 14; V2304A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/123.0.6312.118 Mobile Safari/537.36',\n\"Referer\":\"http://www.cxzz958.com/\"}",
+  "jsLib": "",
+  "lastUpdateTime": 0,
+  "loginCheckJs": "",
+  "loginUi": "",
+  "loginUrl": "",
+  "respondTime": 10256,
+  "ruleBookInfo": {
+   "author": "[property=\"og:novel:author\"]@content",
+   "coverUrl": "[property=\"og:image\"]@content",
+   "intro": "[property=\"og:description\"]@content",
+   "kind": "[property~=category|status|update_time]@content",
+   "lastChapter": "[property~=las?test_chapter_name]@content",
+   "name": "[property=\"og:novel:book_name\"]@content"
+  },
+  "ruleContent": {
+   "content": "#content@html",
+   "imageDecode": "",
+   "imageStyle": "",
+   "payAction": "",
+   "replaceRegex": "##.*首发域名.*|.*\\.html",
+   "sourceRegex": "",
+   "title": "",
+   "webJs": ""
+  },
+  "ruleExplore": {
+   "author": "{{@@.s4@text}}{{@@##a\\>\\/(.*?)\\<\\/##$1###}}",
+   "bookList": ".bd@ul@li&&.cover@p",
+   "bookUrl": "a.0@href\n<js>\nif(result!=\"\"){\n\tlet pi=result.match(/\\/(.*?)\\/$/)[1];\nurl=\"http://www.cxzz958.com/\"+pi\n}\nresult=url\n</js>",
+   "kind": "{{@@span.0@text##\\[|\\]}}{{@@.line@text##\\[|\\].*}}",
+   "lastChapter": "span.2@a@text",
+   "name": "a.0@text",
+   "wordCount": "span.-1@text"
+  },
+  "ruleSearch": {
+   "author": ".author@text",
+   "bookList": ".bookbox",
+   "bookUrl": "h4@a@href",
+   "coverUrl": "img@src",
+   "kind": ".cat@text##分类：",
+   "lastChapter": ".update@text##最新章节：",
+   "name": "h4@a@text"
+  },
+  "ruleToc": {
+   "chapterList": "dl@dt:nth-of-type(2)~dd",
+   "chapterName": "a@text",
+   "chapterUrl": "a@href"
+  },
+  "searchUrl": "http://www.cxzz958.com/s.php?ie=utf-8&q={{key}}",
+  "variableComment": "",
+  "weight": 0
+ },
+ {
+  "bookSourceComment": "乃星",
+  "bookSourceGroup": "✔️2026-6-4 检验去重（优质 380）",
+  "bookSourceName": "无极小说",
+  "bookSourceType": 0,
+  "bookSourceUrl": "http://wujixiaoshuo.com",
+  "bookUrlPattern": "",
+  "concurrentRate": "",
+  "customOrder": 1425,
+  "enabled": true,
+  "enabledCookieJar": true,
+  "enabledExplore": true,
+  "exploreUrl": "玄幻小说::https://ajnnan.com/xuanhuanxiaoshuo/1_1.html\n修真小说::https://ajnnan.com/xiuzhenxiaoshuo/2_1.html\n都市小说::https://ajnnan.com/dushixiaoshuo/3_1.html\n穿越小说::https://ajnnan.com/chuanyuexiaoshuo/4_1.html\n网游小说::https://ajnnan.com/wangyouxiaoshuo/5_1.html\n科幻小说::https://ajnnan.com/kehuanxiaoshuo/6_1.html\n其他小说::https://ajnnan.com/qitaxiaoshuo/7_1.html\n完本小说::https://ajnnan.com/wanben/1_1/",
+  "header": "",
+  "jsLib": "",
+  "lastUpdateTime": 1623946915880,
+  "loginCheckJs": "",
+  "loginUi": "",
+  "loginUrl": "",
+  "respondTime": 12534,
+  "ruleBookInfo": {
+   "intro": "id.intro@html",
+   "lastChapter": "id.info@tag.p.-1@text##最新章节："
+  },
+  "ruleContent": {
+   "content": "#content@textNodes",
+   "imageDecode": "",
+   "imageStyle": "",
+   "payAction": "",
+   "replaceRegex": "##欢迎广大书友光临阅读.*",
+   "sourceRegex": "",
+   "title": "",
+   "webJs": ""
+  },
+  "ruleExplore": {
+   "author": "##<a href=\"/author/\\d+/\">(.*?)</a>##$1###<js>result.replace(/<span>/g,'').replace(/<.*span>/g,'')</js>",
+   "bookList": ".ll dl,.r ul li,.l ul li",
+   "bookUrl": "##<a href=\"(/\\d+_\\d+/)\"##https://ajnnan.com$1###",
+   "intro": "dd@text",
+   "kind": ".s1@text##\\[|\\]",
+   "lastChapter": ".s3@text",
+   "name": ".s2@text||tag.a.1@text",
+   "wordCount": "##<span class=\"s5\">(\\d+-\\d+)</span>##$1###"
+  },
+  "ruleSearch": {
+   "author": ".s4.wid@text",
+   "bookList": "class.novelslist2@ul@li!0",
+   "bookUrl": ".s2.wid a@href",
+   "lastChapter": "{{@@class.s3 wid3@text}} • {{@@class.s6 wid6@text}}",
+   "name": ".s2.wid@text"
+  },
+  "ruleToc": {
+   "chapterList": "dd",
+   "chapterName": "a@text",
+   "chapterUrl": "a@href"
+  },
+  "searchUrl": "https://ajnnan.com/search.html?name={{key}}",
+  "variableComment": "",
+  "weight": 0
+ },
+ {
+  "bookSourceComment": "by二月无雪\n交流群：756138903",
+  "bookSourceGroup": "快速书源,正版书源",
+  "bookSourceName": "笔趣阁bqquge",
+  "bookSourceType": 0,
+  "bookSourceUrl": "https://www.bqquge.com",
+  "customOrder": 11,
+  "enabled": true,
+  "enabledCookieJar": true,
+  "enabledExplore": true,
+  "exploreUrl": "玄幻::/xuanhuan\n奇幻::/qihuan\n武侠::/wuxia\n仙侠::/xianxia\n都市::/dushi\n军事::/junshi\n历史::/lishi\n游戏::/youxi\n科幻::/kehuan\n悬疑::/xuanyi\n穿越::/chuanyue\n言情::/yanqing\n连载::/lianzai\n完结::/wanjie",
+  "header": "{\"User-Agent\": \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36\", \"Referer\": \"https://www.bqquge.com/\", \"Accept\": \"text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8\"}",
+  "lastUpdateTime": 1784685994111,
+  "respondTime": 16686,
+  "ruleBookInfo": {
+   "author": ".booktxt p a@text##作者：",
+   "coverUrl": ".bookdetail img@src",
+   "intro": ".des p@text",
+   "kind": ".booktxt p.1@text##类别：",
+   "lastChapter": ".newest h3 a@text",
+   "name": ".booktxt h1@text",
+   "wordCount": ".booktxt p.3@text##字数："
+  },
+  "ruleContent": {
+   "content": ".con@html##<h1[^>]*>[\\s\\S]*?</h1>##",
+   "nextContentUrl": "text.下一页@href"
+  },
+  "ruleExplore": {
+   "author": ".itemtxt p a@text##作者：",
+   "bookList": ".item, .list.top li",
+   "bookUrl": ".itemtxt h3 a@href||.imga@href||p a@href",
+   "coverUrl": "img@src",
+   "kind": ".itemtxt p span.1@text",
+   "lastChapter": ".itemtxt ul li.-1 a@text",
+   "name": ".itemtxt h3 a@text||p a@text"
+  },
+  "ruleSearch": {
+   "author": ".itemtxt p a@text##作者：",
+   "bookList": ".item",
+   "bookUrl": ".itemtxt h3 a@href",
+   "coverUrl": "img@src",
+   "kind": ".itemtxt p span.1@text",
+   "lastChapter": ".itemtxt ul li.-1 a@text",
+   "name": ".itemtxt h3 a@text"
+  },
+  "ruleToc": {
+   "chapterList": "#list li a",
+   "chapterName": "text",
+   "chapterUrl": "href"
+  },
+  "searchUrl": "/so/{{key}}",
+  "weight": 0
+ },
+ {
+  "bookSourceGroup": "快速书源,通常书源",
+  "bookSourceName": "鬼吹灯吧",
+  "bookSourceType": 0,
+  "bookSourceUrl": "http://www.gdbzkz.com/",
+  "customOrder": 19,
+  "enabled": true,
+  "enabledCookieJar": false,
+  "enabledExplore": true,
+  "exploreUrl": "玄幻小说::/fenlei/1/{{page}}.html\n仙侠小说::/fenlei/2/{{page}}.html\n都市小说::/fenlei/3/{{page}}.html\n军史小说::/fenlei/4/{{page}}.html\n网游小说::/fenlei/5/{{page}}.html\n科幻小说::/fenlei/6/{{page}}.html\n恐怖小说::/fenlei/7/{{page}}.html",
+  "lastUpdateTime": 1782365417759,
+  "respondTime": 3045,
+  "ruleBookInfo": {
+   "author": "class.small@tag.span.0@text##作 者：",
+   "coverUrl": "class.cover@img@src",
+   "intro": "class.intro@textNodes##作者.*|无弹窗.*",
+   "kind": "[property=og:novel:update_time]@content&&\n[property=og:novel:category]@content&&\n[property=og:novel:status]@content ",
+   "lastChapter": "class.small@tag.span.5@a@text##百度搜索.*",
+   "name": "class.info@h2@text##\\（.*|\\(.*|免费阅读|全文.*阅读|最新章节|笔趣阁|小说",
+   "wordCount": "class.info@class.small@tag.span.3@text##字数："
+  },
+  "ruleContent": {
+   "content": "id.content@html##http.*html|天才一秒记住.*org|请记住本书首发域.*org"
+  },
+  "ruleExplore": {
+   "author": "class.s4@text",
+   "bookList": "class.l@li",
+   "bookUrl": "class.s2@a@href",
+   "kind": "class.s5@text",
+   "lastChapter": "class.s3@a@text",
+   "name": "class.s2@a@text##\\（.*|\\(.*|免费阅读|全文.*阅读|最新章节|笔趣阁|小说"
+  },
+  "ruleSearch": {
+   "author": "class.author@text##作者：",
+   "bookList": "class.bookbox@class.p10",
+   "bookUrl": "class.bookname@tag.a@href",
+   "coverUrl": "class.bookimg@img@src",
+   "intro": "class.bookinfo@p@text",
+   "kind": "class.cat@text##分类：",
+   "lastChapter": "class.update@tag.a@text##百度搜索.*",
+   "name": "class.bookname@tag.a@text##\\（.*|\\(.*|免费阅读|全文.*阅读|最新章节|笔趣阁|小说"
+  },
+  "ruleToc": {
+   "chapterList": "class.listmain@dd!0:1:2:3:4:5:6:7:8:9:10:11",
+   "chapterName": "tag.a@text",
+   "chapterUrl": "tag.a@href"
+  },
+  "searchUrl": "http://www.gdbzkz.com/s.php?ie=utf-8&q={{key}}",
+  "weight": 0
+ },
+ {
+  "bookSourceComment": "",
+  "bookSourceGroup": "通常书源",
+  "bookSourceName": "天域小说网",
+  "bookSourceType": 0,
+  "bookSourceUrl": "https://www.tycqzw.la/",
+  "bookUrlPattern": "https://www.tycqzw.la/\\d+_\\d+/",
+  "customOrder": 33,
+  "enabled": true,
+  "enabledCookieJar": false,
+  "enabledExplore": true,
+  "exploreUrl": "[{\"title\":\"全部小说\",\"url\":\"https://m.tycqzw.la/xclass/0/{{page}}.html\",\"style\":{\"layout_flexGrow\":0.25}},{\"title\":\"玄幻小说\",\"url\":\"https://m.tycqzw.la/xclass/1/{{page}}.html\",\"style\":{\"layout_flexGrow\":0.25}},{\"title\":\"修真小说\",\"url\":\"https://m.tycqzw.la/xclass/2/{{page}}.html\",\"style\":{\"layout_flexGrow\":0.25}},{\"title\":\"都市小说\",\"url\":\"https://m.tycqzw.la/xclass/3/{{page}}.html\",\"style\":{\"layout_flexGrow\":0.25}},{\"title\":\"穿越小说\",\"url\":\"https://m.tycqzw.la/xclass/4/{{page}}.html\",\"style\":{\"layout_flexGrow\":0.25}},{\"title\":\"网游小说\",\"url\":\"https://m.tycqzw.la/xclass/5/{{page}}.html\",\"style\":{\"layout_flexGrow\":0.25}},{\"title\":\"科幻小说\",\"url\":\"https://m.tycqzw.la/xclass/6/{{page}}.html\",\"style\":{\"layout_flexGrow\":0,\"layout_flexBasisPercent\":0.29}},{\"title\":\"其他小说\",\"url\":\"https://m.tycqzw.la/xclass/7/{{page}}.html\",\"style\":{\"layout_flexGrow\":0,\"layout_flexBasisPercent\":0.29}}]",
+  "lastUpdateTime": 1772364546146,
+  "respondTime": 14827,
+  "ruleBookInfo": {
+   "author": "id.info@tag.p.0@text##作\\s*者：",
+   "coverUrl": "id.fmimg@tag.img@src",
+   "intro": "id.intro@text",
+   "kind": "[property=og:novel:update_time]@content&&\n[property=og:novel:category]@content&&\n[property=og:novel:status]@content",
+   "lastChapter": "id.list@tag.dd.0@a@text##免费章节 |正文卷 |正文 |VIP章节 ",
+   "name": "id.info@tag.h1.0@text"
+  },
+  "ruleContent": {
+   "content": "id.content@html##推荐.*新书.*|手机用户.*阅读体验。"
+  },
+  "ruleExplore": {
+   "author": "class.author@text##作者：",
+   "bookList": "class.hot_sale",
+   "bookUrl": "tag.a.0@href@js:\nr=result.match(/_(\\d+)/)\nid=r[1]\nvar iid = parseInt(id/1000);\n'https://www.tycqzw.la/'+iid+'_'+id+'/'",
+   "coverUrl": "img@data-original",
+   "intro": "class.review@text##简介：",
+   "name": "class.title@text"
+  },
+  "ruleSearch": {
+   "author": "class.even.1@text",
+   "bookList": "class.grid@tag.tr!0",
+   "bookUrl": "class.even.0@tag.a.0@href",
+   "coverUrl": "class.even.0@tag.a.0@href<js>\nvar id = result.match(/(\\d+)\\/?$/)[1];\nvar iid = parseInt(id/1000);\n'https://www.tycqzw.la/files/article/image/'+iid+'/'+id+'/'+id+'s.jpg';\n</js>",
+   "lastChapter": "class.odd.0@tag.a.0@text##免费章节 |正文卷 |正文 |VIP章节 ",
+   "name": "class.even.0@tag.a.0@text"
+  },
+  "ruleToc": {
+   "chapterList": "id.list@tag.dd@tag.a",
+   "chapterName": "text",
+   "chapterUrl": "href"
+  },
+  "searchUrl": "/search.php?searchkey={{key}}",
+  "weight": 0
+ },
+ {
+  "bookSourceComment": "",
+  "bookSourceGroup": "快速书源,通常书源",
+  "bookSourceName": "爱笔楼吧",
+  "bookSourceType": 0,
+  "bookSourceUrl": "https://www.ibiquge.info/",
+  "bookUrlPattern": "https://www.ibiquge.net/\\d+_\\d+/",
+  "customOrder": 59,
+  "enabled": true,
+  "enabledCookieJar": true,
+  "enabledExplore": true,
+  "exploreUrl": "[{\"title\":\"玄幻奇幻\",\"url\":\"/xuanhuanxiaoshuo/1_{{page}}.html\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},{\"title\":\"修真仙侠\",\"url\":\"/xiuzhenxiaoshuo/2_{{page}}.html\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},{\"title\":\"都市青春\",\"url\":\"/dushixiaoshuo/3_{{page}}.html\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},{\"title\":\"历史军事\",\"url\":\"/lishixiaoshuo/4_{{page}}.html\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},{\"title\":\"网游竞技\",\"url\":\"/wangyouxiaoshuo/5_{{page}}.html\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},{\"title\":\"科幻灵异\",\"url\":\"/kehuanxiaoshuo/6_{{page}}.html\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},{\"title\":\"其它小说\",\"url\":\"/qitaxiaoshuo/7_{{page}}.html\",\"style\":{\"layout_flexGrow\":0,\"layout_flexBasisPercent\":0.295}}]",
+  "lastUpdateTime": 1738403741779,
+  "loginUrl": "",
+  "respondTime": 5254,
+  "ruleBookInfo": {
+   "author": "id.info@tag.p.0@a@text",
+   "coverUrl": "id.fmimg@tag.img@src",
+   "intro": "id.intro@text",
+   "kind": "id.info@tag.p.2@text##最后更新：",
+   "lastChapter": "id.info@tag.p.3@a@text##免费章节 |正文卷 |正文 |VIP章节 ",
+   "name": "id.info@h1@text"
+  },
+  "ruleContent": {
+   "content": "id.content@html##天才一秒记住.*无广告！|断更反馈|章节错误.*请耐心等待。"
+  },
+  "ruleExplore": {
+   "author": "class.s4@tag.a@text",
+   "bookList": "class.l@li",
+   "bookUrl": "class.s2@tag.a@href",
+   "coverUrl": "class.s2@tag.a@href<js>\nvar id = result.match(/(\\d+)\\/?$/)[1];\nvar iid = parseInt(id/1000);\n'https://www.ibiquge.net/files/article/image/'+iid+'/'+id+'/'+id+'s.jpg';\n</js>",
+   "kind": "class.s5@text",
+   "lastChapter": "class.s3@tag.a@text##免费章节 |正文卷 |正文 |VIP章节 ",
+   "name": "class.s2@tag.a@text"
+  },
+  "ruleSearch": {
+   "author": "class.s4@tag.a@text",
+   "bookList": "class.novelslist2@tag.li!0",
+   "bookUrl": "class.s2@tag.a@href",
+   "coverUrl": "class.s2@tag.a@href<js>\nvar id = result.match(/(\\d+)\\/?$/)[1];\nvar iid = parseInt(id/1000);\n'https://www.ibiquge.net/files/article/image/'+iid+'/'+id+'/'+id+'s.jpg';\n</js>",
+   "lastChapter": "class.s3@tag.a@text##免费章节 |正文卷 |正文 |VIP章节 ",
+   "name": "class.s2@tag.a@text"
+  },
+  "ruleToc": {
+   "chapterList": "id.list@tag.dd",
+   "chapterName": "tag.a@text",
+   "chapterUrl": "tag.a@href"
+  },
+  "searchUrl": "/search.html?name={{key}}",
+  "weight": 0
+ },
+ {
+  "bookSourceComment": "24.12.28 by 明月",
+  "bookSourceGroup": "特殊书源",
+  "bookSourceName": "📚 梦书中文",
+  "bookSourceType": 0,
+  "bookSourceUrl": "http://www.mcmssc.la",
+  "concurrentRate": "1500",
+  "customOrder": 64,
+  "enabled": true,
+  "enabledCookieJar": true,
+  "enabledExplore": true,
+  "exploreUrl": "玄幻奇幻::/xuanhuanxiaoshuo/<,1-{{page}}.html>\n修真仙侠::/xiuzhenxiaoshuo/<,1-{{page}}.html>\n都市青春::/dushixiaoshuo/<,1-{{page}}.html>\n历史穿越::/chuanyuexiaoshuo/<,1-{{page}}.html>\n网游竞技::/wangyouxiaoshuo/<,1-{{page}}.html>\n科幻灵异::/kehuanxiaoshuo/<,1-{{page}}.html>\n其它小说::/qitaxiaoshuo/<,1-{{page}}.html>\n完本小说::/wanben/1_{{page}}\n最近更新::http://www.mcmssc.la",
+  "lastUpdateTime": 1782297025386,
+  "respondTime": 8318,
+  "ruleBookInfo": {
+   "author": "p:nth-child(2) > a@text",
+   "coverUrl": "img@src",
+   "intro": "#intro@html",
+   "lastChapter": "p:nth-child(5) > a@text",
+   "name": "h1@text"
+  },
+  "ruleContent": {
+   "content": "#content@textNodes",
+   "replaceRegex": "##[\\u0041-\\u005A\\u0061-\\u007A\\uFF21-\\uFF3A\\uFF41-\\uFF5A]+\\.[\\u0041-\\u005A\\u0061-\\u007A\\uFF21-\\uFF3A\\uFF41-\\uFF5A0-9\\uFF10-\\uFF19-]+\\.[\\u0041-\\u005A\\u0061-\\u007A\\uFF21-\\uFF3A\\uFF41-\\uFF5A]{2,}.*|{{chapter.title}}|第[0-9一二两三四五六七八九十百千万]{1,9}章.*|[(（]?本章未?完[）)]?.*|\\(第.+页\\)|.?加入书签.*|.*下一页(翻页)?继续阅读.*|.*退出阅读模式.*|.*点击下载{{book.name}}.*|.*最新永久域名.*|.*一秒记住本站地址.*"
+  },
+  "ruleExplore": {
+   "author": ".s4 > a@text",
+   "bookList": ".l li",
+   "bookUrl": ".s2 > a@href",
+   "coverUrl": ".s2 > a@href\n<js>\nvar id = result.match(/(\\d+)\\/?$/)[1];\nvar iid = parseInt(id/1000);\n'/files/article/image/'+iid+'/'+id+'/'+id+'s.jpg';\n</js>",
+   "kind": ".s1@text##\\[|\\]",
+   "lastChapter": ".s3 > a@text",
+   "name": ".s2 > a@text"
+  },
+  "ruleSearch": {
+   "author": ".s4 > a@text",
+   "bookList": "#main > div.novelslist2 > ul > li",
+   "bookUrl": ".s2 > a@href",
+   "coverUrl": ".s2 > a@href\n<js>\nvar id = result.match(/(\\d+)\\/?$/)[1];\nvar iid = parseInt(id/1000);\n'/files/article/image/'+iid+'/'+id+'/'+id+'s.jpg';\n</js>",
+   "lastChapter": "{{@@.s6@text}} {{@@.s3 > a@text}}",
+   "name": ".s2 > a@text"
+  },
+  "ruleToc": {
+   "chapterList": "dd >a",
+   "chapterName": "text",
+   "chapterUrl": "href"
+  },
+  "searchUrl": "http://www.mcmssc.la/search.html?name={{key}}",
+  "weight": 0
+ },
+ {
+  "bookSourceGroup": "快速书源,通常书源",
+  "bookSourceName": "文桑小说",
+  "bookSourceType": 0,
+  "bookSourceUrl": "http://www.wensang.net#🎃",
+  "customOrder": 66,
+  "enabled": true,
+  "enabledCookieJar": true,
+  "enabledExplore": true,
+  "exploreUrl": "奇幻玄幻::/xuanhuan/page_{{page}}.html\n武侠仙侠::/xiuzhen/page_{{page}}.html\n都市言情::/dushi/page_{{page}}.html\n历史军事::/lishi/page_{{page}}.html\n网游竞技::/wangyou/page_{{page}}.html\n科幻悬疑::/kehuan/page_{{page}}.html\n女生小说::/nvpin/page_{{page}}.html\n青春校园::/qingchun/page_{{page}}.html\n耽美同人::/bl/page_{{page}}.html\n乡村小说::/xiangcun/page_{{page}}.html\n其它小说::/qita/page_{{page}}.html\n文桑视界::/wensang/page_{{page}}.html",
+  "lastUpdateTime": 1782368042840,
+  "respondTime": 2694,
+  "ruleBookInfo": {
+   "author": ".field@a.0@text",
+   "coverUrl": "id.bookCover@img@src",
+   "intro": ".desc-short@text##(^|[。！？]+[”」）】]?)##$1<br>",
+   "kind": ".field@span.1:2:5@text##.*：|\\s..:.*",
+   "lastChapter": ".logs@a.1@text##正文卷.|正文.|VIP卷.|默认卷.|卷_|VIP章节.|免费章节.|章节目录.|最新章节.|[\\(（【].*?[求更票谢乐发订合补加架字修Kk].*?[】）\\)]",
+   "name": ".infos@h1@text"
+  },
+  "ruleContent": {
+   "content": "id.BookText@textNodes"
+  },
+  "ruleExplore": {
+   "author": ".d1@ownText",
+   "bookList": ".filter-ret@li",
+   "bookUrl": "a.1@href",
+   "coverUrl": "img@src",
+   "intro": ".d2@text",
+   "lastChapter": "a.2@text##正文卷.|正文.|VIP卷.|默认卷.|卷_|VIP章节.|免费章节.|章节目录.|最新章节.|[\\(（【].*?[求更票谢乐发订合补加架字修Kk].*?[】）\\)]",
+   "name": "a.1@text"
+  },
+  "ruleSearch": {
+   "author": "span.1@text",
+   "bookList": "id.sitebox@dl",
+   "bookUrl": "a.1@href",
+   "coverUrl": "img@src",
+   "kind": "span.3:2:0@text##\\s.*",
+   "lastChapter": "a.4@text##正文卷.|正文.|VIP卷.|默认卷.|卷_|VIP章节.|免费章节.|章节目录.|最新章节.|[\\(（【].*?[求更票谢乐发订合补加架字修Kk].*?[】）\\)]",
+   "name": "a.1@text"
+  },
+  "ruleToc": {
+   "chapterList": ".chapter@li@a",
+   "chapterName": "text##正文卷.|正文.|VIP卷.|默认卷.|卷_|VIP章节.|免费章节.|章节目录.|最新章节.|[\\(（【].*?[求更票谢乐发订合补加架字修Kk].*?[】）\\)]",
+   "chapterUrl": "href"
+  },
+  "searchUrl": "/home/search?type=action&q={{key}}",
+  "weight": 0
+ },
+ {
+  "bookSourceComment": "",
+  "bookSourceGroup": "通常书源",
+  "bookSourceName": "4020",
+  "bookSourceType": 0,
+  "bookSourceUrl": "http://www.xwurexs.com",
+  "bookUrlPattern": "http://www.xwurexs.com/read/\\d+/",
+  "customOrder": 47,
+  "enabled": true,
+  "enabledCookieJar": true,
+  "enabledExplore": true,
+  "exploreUrl": "[{\"title\":\"🔹排行🔹\",\"url\":\"\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":1}},{\"title\":\"最新小说\",\"url\":\"/new/{{page==1?'':'index_'+page+'.html'}}\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},{\"title\":\"小说推荐\",\"url\":\"/tuijian/{{page==1?'':'index_'+page+'.html'}}\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},{\"title\":\"金牌推荐\",\"url\":\"/jinpaituijian/{{page==1?'':'index_'+page+'.html'}}\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},{\"title\":\"封推小说\",\"url\":\"/fengtui/{{page==1?'':'index_'+page+'.html'}}\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},{\"title\":\"日排行榜\",\"url\":\"/dpaihangbang/{{page==1?'':'index_'+page+'.html'}}\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},{\"title\":\"周排行榜\",\"url\":\"/wpaihangbang/{{page==1?'':'index_'+page+'.html'}}\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},{\"title\":\"月排行榜\",\"url\":\"/mpaihangbang/{{page==1?'':'index_'+page+'.html'}}\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},{\"title\":\"总排行榜\",\"url\":\"/paihangbang/{{page==1?'':'index_'+page+'.html'}}\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},{\"title\":\"\",\"url\":\"\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},{\"title\":\"🔹分类🔹\",\"url\":\"\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":1}},{\"title\":\"武侠仙侠\",\"url\":\"/wuxia/{{page==1?'':'index_'+page+'.html'}}\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},{\"title\":\"都市言情\",\"url\":\"/yanqing/{{page==1?'':'index_'+page+'.html'}}\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},{\"title\":\"耽美小说\",\"url\":\"/danmei/{{page==1?'':'index_'+page+'.html'}}\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},{\"title\":\"玄幻小说\",\"url\":\"/xuanhuan/{{page==1?'':'index_'+page+'.html'}}\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},{\"title\":\"青春校园\",\"url\":\"/qingchun/{{page==1?'':'index_'+page+'.html'}}\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},{\"title\":\"网游竞技\",\"url\":\"/wangyou/{{page==1?'':'index_'+page+'.html'}}\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},{\"title\":\"灵异推理\",\"url\":\"/kongbu/{{page==1?'':'index_'+page+'.html'}}\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},{\"title\":\"纪实文学\",\"url\":\"/jishi/{{page==1?'':'index_'+page+'.html'}}\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},{\"title\":\"军事历史\",\"url\":\"/lishi/{{page==1?'':'index_'+page+'.html'}}\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},{\"title\":\"科幻小说\",\"url\":\"/kehuan/{{page==1?'':'index_'+page+'.html'}}\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},{\"title\":\"管理哲学\",\"url\":\"/zhexue/{{page==1?'':'index_'+page+'.html'}}\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},{\"title\":\"学习资料\",\"url\":\"/xuexi/{{page==1?'':'index_'+page+'.html'}}\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}}]",
+  "header": "{\"User-Agent\": \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/116.0.0.0 Safari/537.36\"}",
+  "lastUpdateTime": 1743169815622,
+  "respondTime": 11046,
+  "ruleBookInfo": {
+   "author": ".small.0@text",
+   "coverUrl": "img@src",
+   "init": ".detail_info",
+   "intro": ".small.4@text##作者：.*|简介：",
+   "kind": ".small.2@text##更新日期：",
+   "lastChapter": ".small.3@text##最新章节：",
+   "name": "h1@text"
+  },
+  "ruleContent": {
+   "content": "#content@textNodes",
+   "replaceRegex": "##请记住本书首发域名：.*"
+  },
+  "ruleExplore": {
+   "author": "text.作者@text##\\s.*",
+   "bookList": ".listBox ul li",
+   "bookUrl": "a.0@href##(\\d+)##http://www.xwurexs.com/read/$1/###",
+   "coverUrl": "a.0@href<js>\nvar id = result.match(/(\\d+)/)[1];\nvar iid = parseInt(id/1000);\n'http://www.xwurexs.com/headimgs/'+iid+'/'+id+'/s'+id+'.jpg';\n</js>",
+   "intro": ".u@text",
+   "kind": "text.更新@text##.*更新：",
+   "lastChapter": "div@a@text",
+   "name": "a.0@text##txt下载"
+  },
+  "ruleSearch": {
+   "author": ".even.1@text",
+   "bookList": ".detail_info tr!0",
+   "bookUrl": ".even.0@a@href",
+   "checkKeyWord": "逼我重生是吧",
+   "coverUrl": ".even.0@a@href<js>\nvar id = result.match(/(\\d+)/)[1];\nvar iid = parseInt(id/1000);\n'http://www.xwurexs.com/headimgs/'+iid+'/'+id+'/s'+id+'.jpg';\n</js>",
+   "kind": ".odd.2@text",
+   "lastChapter": ".odd.1@text",
+   "name": ".even.0@text"
+  },
+  "ruleToc": {
+   "chapterList": ".showInfo.1@li@a",
+   "chapterName": "text@js:result\n.replace(\"••\",\"\")\n.replace(/^(\\d+).第/,'第')\n.replace(/^(正文|VIP章节|最新章节)?(\\s+|_)|[\\(\\{（｛【].*[求含理更谢乐发推票盟补加字Kk\\/].*/g,'')\n.replace(/^(\\d+)[、．]第.+章/,'第$1章')\n.replace(/^(\\d+)、\\d+、/,'第$1章 ')\n.replace(/^(\\d+)、\\d+/,'第$1章')\n.replace(/^(第.+章)\\s?\\d+/,'$1')\n.replace(/^(\\d+)、/,'第$1章 ')\n.replace(/^(第.+章)\\s?第.+章/,'$1')\n.replace(/第\\s(.+)\\s章/,'第$1章')\n.replace(/.*(chapter|Chapter)\\s?(\\d+)\\s?/,'$1 $2 ')\n.replace(/\\(.+\\)/,'')\n.replace(/\\[|。/,'')\n.replace(/第([零一二两三四五六七八九十百千]+)章/g,java.toNumChapter(result))\n##(章)([^\\s]+)(\\s·)##$1 $2$3",
+   "chapterUrl": "href"
+  },
+  "searchUrl": "/so.html?q={{key}}",
+  "weight": 0
+ }
+]
