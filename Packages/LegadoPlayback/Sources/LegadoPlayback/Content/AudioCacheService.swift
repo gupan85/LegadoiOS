@@ -40,8 +40,9 @@ public actor AudioCacheService {
     private let loader: Loader
     private let fileManager = FileManager.default
     private var inFlight: [String: Task<LoadResult, Error>] = [:]
+    private var policy: AudioCachePolicy
 
-    public init(directory: URL? = nil, loader: @escaping Loader) {
+    public init(directory: URL? = nil, loader: @escaping Loader, policy: AudioCachePolicy = .default) {
         if let directory {
             self.directory = directory
         } else {
@@ -50,6 +51,61 @@ public actor AudioCacheService {
             self.directory = base.appendingPathComponent("legado-tts", isDirectory: true)
         }
         self.loader = loader
+        self.policy = policy
+    }
+
+    // MARK: - Policy / stats
+
+    public func currentPolicy() -> AudioCachePolicy { policy }
+
+    /// 更新上限策略（调用后可按需 `enforceLimit()` 立即生效）。
+    public func updatePolicy(_ newPolicy: AudioCachePolicy) {
+        policy = newPolicy
+    }
+
+    public func stats() -> AudioCacheStats {
+        let snapshot = cacheEntries()
+        let bytes = snapshot.reduce(Int64(0)) { $0 + Int64($1.size) }
+        return AudioCacheStats(totalBytes: bytes, fileCount: snapshot.count, policy: policy)
+    }
+
+    /// 按「总字节数 + 文件数」双上限执行 LRU 淘汰（最久未修改/访问的文件先删），返回删除文件数。
+    /// 在写入缓存后、启动时（App bootstrap）与手动清理时调用。
+    @discardableResult
+    public func enforceLimit() -> Int {
+        var entries = cacheEntries()
+        var total = entries.reduce(Int64(0)) { $0 + Int64($1.size) }
+        guard entries.count > policy.maxFiles || total > policy.maxTotalBytes else { return 0 }
+        // 最旧在前；同时间按文件名稳定排序。
+        entries.sort {
+            if $0.modified != $1.modified { return $0.modified < $1.modified }
+            return $0.url.lastPathComponent < $1.url.lastPathComponent
+        }
+        var removed = 0
+        for entry in entries {
+            if entries.count - removed <= policy.maxFiles && total <= policy.maxTotalBytes { break }
+            if (try? fileManager.removeItem(at: entry.url)) != nil {
+                removed += 1
+                total -= Int64(entry.size)
+            }
+        }
+        return removed
+    }
+
+    private func cacheEntries() -> [(url: URL, size: Int, modified: Date)] {
+        guard let urls = try? fileManager.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey]
+        ) else { return [] }
+        return urls.compactMap { url in
+            let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey])
+            guard values?.isRegularFile != false else { return nil }
+            return (url, values?.fileSize ?? 0, values?.contentModificationDate ?? .distantPast)
+        }
+    }
+
+    /// 访问命中时刷新修改时间，作为 LRU 的「最近使用」依据。
+    private func touch(_ url: URL) {
+        try? fileManager.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path)
     }
 
     // MARK: - Naming
@@ -98,6 +154,7 @@ public actor AudioCacheService {
             try? fileManager.removeItem(at: url)
             return nil
         }
+        touch(url)
         return data
     }
 
@@ -136,6 +193,8 @@ public actor AudioCacheService {
                 do {
                     try self.fileManager.createDirectory(at: self.directory, withIntermediateDirectories: true)
                     try response.data.write(to: url, options: .atomic)
+                    self.touch(url)
+                    self.enforceLimit()
                     savedURL = url
                 } catch {
                     savedURL = nil
