@@ -174,9 +174,12 @@ struct SearchServiceTests {
         ]
         let progressLog = ProgressBox()
         let started = Date()
-        let outcomes = await SearchService.search(keyword: "斗破", sources: sources, webBook: web, maxConcurrency: 2, perSourceTimeout: 0.3) { progress in
-            progressLog.append(progress)
-        }
+        let outcomes = await SearchService.search(
+            keyword: "斗破", sources: sources, webBook: web, maxConcurrency: 2, perSourceTimeout: 0.3,
+            onProgress: { progress in
+                progressLog.append(progress)
+            }
+        )
         let elapsed = Date().timeIntervalSince(started)
 
         #expect(outcomes.map(\.sourceName) == ["源1", "源3失败", "源4超时", "源2"])
@@ -220,6 +223,34 @@ struct SearchServiceTests {
         #expect(outcomes[0].errorMessage == "已取消")
     }
 
+    @Test("搜索每完成一个书源就回调 outcome，无需等待全部完成")
+    func incrementalOutcomeCallback() async {
+        let client = await Phase2Fixtures.client()
+        await client.add { request in
+            if request.url?.absoluteString.contains("slow.test") == true {
+                try await Task.sleep(for: .seconds(2))
+            }
+            return HTTPResponse(url: request.url!, statusCode: 200, data: Data(Phase2Fixtures.searchHTML.utf8))
+        }
+        let web = WebBook(context: RuleEngineContext(http: client))
+        let sources = [
+            Phase2Fixtures.source(url: "https://s1.test", name: "快源"),
+            Phase2Fixtures.source(url: "https://slow.test", name: "慢源")
+        ]
+        let arrivals = OutcomeArrivalBox()
+        let started = Date()
+        let outcomes = await SearchService.search(
+            keyword: "斗破", sources: sources, webBook: web, maxConcurrency: 2, perSourceTimeout: 5,
+            onOutcome: { outcome in arrivals.append(outcome, elapsed: Date().timeIntervalSince(started)) }
+        )
+
+        let recorded = arrivals.snapshot()
+        #expect(recorded.count == 2)
+        #expect(recorded.first?.name == "快源")
+        #expect(recorded.first?.elapsed ?? 99 < 1.0) // 快源回调时慢源还在等
+        #expect(outcomes.map(\.sourceName) == ["快源", "慢源"])
+    }
+
     @Test("无关键词或无可搜索书源时返回空")
     func emptyInputs() async {
         let web = WebBook(context: RuleEngineContext(http: MockHTTPClient()))
@@ -236,6 +267,15 @@ private final class ProgressBox: @unchecked Sendable {
     private var items: [SearchProgress] = []
     func append(_ p: SearchProgress) { lock.withLock { items.append(p) } }
     func snapshot() -> [SearchProgress] { lock.withLock { items } }
+}
+
+private final class OutcomeArrivalBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var items: [(name: String, elapsed: TimeInterval)] = []
+    func append(_ outcome: SourceSearchOutcome, elapsed: TimeInterval) {
+        lock.withLock { items.append((outcome.sourceName, elapsed)) }
+    }
+    func snapshot() -> [(name: String, elapsed: TimeInterval)] { lock.withLock { items } }
 }
 
 @Suite("Phase 2 书源调试")

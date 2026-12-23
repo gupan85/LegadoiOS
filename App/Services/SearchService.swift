@@ -40,6 +40,7 @@ enum SearchService {
         webBook: WebBook,
         maxConcurrency: Int = 6,
         perSourceTimeout: TimeInterval = 15,
+        onOutcome: (@Sendable (SourceSearchOutcome) -> Void)? = nil,
         onProgress: (@Sendable (SearchProgress) -> Void)? = nil
     ) async -> [SourceSearchOutcome] {
         let key = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -89,6 +90,7 @@ enum SearchService {
                 outcomes[index] = outcome
                 completed += 1
                 found += outcome.books.count
+                onOutcome?(outcome)
                 onProgress?(SearchProgress(completed: completed, total: total, found: found, lastSourceName: outcome.sourceName, lastError: outcome.errorMessage))
                 if Task.isCancelled {
                     group.cancelAll()

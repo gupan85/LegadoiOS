@@ -27,7 +27,11 @@ final class ExploreModel {
     var searchNotice: String?
 
     @ObservationIgnored private var searchTask: Task<Void, Never>?
+    @ObservationIgnored private var outcomeFlushTask: Task<Void, Never>?
     @ObservationIgnored private var searchGeneration = 0
+    @ObservationIgnored private var pendingOutcomes: [SourceSearchOutcome] = []
+    @ObservationIgnored private var currentSearchMode: SearchMode = .replace
+    @ObservationIgnored private var currentSourceOrder: [String: Int] = [:]
 
     // MARK: - 发现状态
 
@@ -99,6 +103,9 @@ final class ExploreModel {
     func cancelSearch() {
         searchTask?.cancel()
         searchTask = nil
+        outcomeFlushTask?.cancel()
+        outcomeFlushTask = nil
+        flushPendingOutcomes()
         searchGeneration += 1
         isSearching = false
         isRetrying = false
@@ -111,6 +118,9 @@ final class ExploreModel {
     func resetSearch() {
         searchTask?.cancel()
         searchTask = nil
+        outcomeFlushTask?.cancel()
+        outcomeFlushTask = nil
+        pendingOutcomes.removeAll()
         searchGeneration += 1
         submittedQuery = ""
         outcomes = []
@@ -121,10 +131,13 @@ final class ExploreModel {
         searchNotice = nil
     }
 
-    private enum SearchMode { case replace, mergeFailed }
+    private enum SearchMode: Sendable { case replace, mergeFailed }
 
     private func runSearch(keyword: String, sources: [BookSource], app: AppEnvironment, mode: SearchMode) {
         searchTask?.cancel()
+        outcomeFlushTask?.cancel()
+        outcomeFlushTask = nil
+        pendingOutcomes.removeAll()
         searchGeneration += 1
         let generation = searchGeneration
         isSearching = true
@@ -135,6 +148,9 @@ final class ExploreModel {
             outcomes = []
         }
         let baseOutcomes = outcomes
+        let sourceOrder = Dictionary(uniqueKeysWithValues: sources.enumerated().map { ($1.bookSourceUrl, $0) })
+        currentSearchMode = mode
+        currentSourceOrder = sourceOrder
         let webBook = app.webBook
 
         searchTask = Task {
@@ -142,6 +158,12 @@ final class ExploreModel {
                 keyword: keyword,
                 sources: sources,
                 webBook: webBook,
+                onOutcome: { [self] outcome in
+                    Task { @MainActor in
+                        guard self.searchGeneration == generation, self.isSearching else { return }
+                        self.pendingOutcomes.append(outcome)
+                    }
+                },
                 onProgress: { [self] update in
                     Task { @MainActor in
                         guard self.searchGeneration == generation else { return }
@@ -150,6 +172,9 @@ final class ExploreModel {
                 }
             )
             guard self.searchGeneration == generation, !Task.isCancelled else { return }
+            self.outcomeFlushTask?.cancel()
+            self.outcomeFlushTask = nil
+            self.pendingOutcomes.removeAll()
             switch mode {
             case .replace:
                 self.outcomes = results
@@ -159,6 +184,37 @@ final class ExploreModel {
             self.isSearching = false
             self.isRetrying = false
             self.progress = nil
+        }
+
+        // 每 5 秒把这段时间攒下的结果批量并入界面，避免每一个书源返回都触发整个结果列表重算。
+        outcomeFlushTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(5))
+                guard let self, !Task.isCancelled else { return }
+                guard self.searchGeneration == generation, self.isSearching else { return }
+                self.flushPendingOutcomes()
+            }
+        }
+    }
+
+    /// 把缓冲中的搜索结果并入展示；搜索结束/取消时会立即调用，保证不丢最后一批。
+    private func flushPendingOutcomes() {
+        guard !pendingOutcomes.isEmpty else { return }
+        let batch = pendingOutcomes
+        pendingOutcomes.removeAll()
+        switch currentSearchMode {
+        case .replace:
+            outcomes.append(contentsOf: batch)
+            // 与 SearchService 的最终返回顺序（候选书源顺序）保持一致，避免完成时列表整体跳序。
+            outcomes.sort { (currentSourceOrder[$0.sourceUrl] ?? Int.max) < (currentSourceOrder[$1.sourceUrl] ?? Int.max) }
+        case .mergeFailed:
+            for outcome in batch {
+                if let index = outcomes.firstIndex(where: { $0.sourceUrl == outcome.sourceUrl }) {
+                    outcomes[index] = outcome
+                } else {
+                    outcomes.append(outcome)
+                }
+            }
         }
     }
 

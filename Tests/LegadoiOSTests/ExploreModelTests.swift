@@ -4,9 +4,140 @@ import Foundation
 import LegadoCore
 import LegadoStorage
 import LegadoRuleEngine
+import LegadoNetwork
 
 @MainActor
 struct ExploreModelTests {
+
+    private static let searchHTML = """
+    <html><body>
+    <div class="book-item"><a href="/book/1"><h3>斗破苍穹</h3></a><span class="author">作者：天蚕土豆</span></div>
+    <div class="book-item"><a href="/book/2"><h3>凡人修仙传</h3></a><span class="author">作者：忘语</span></div>
+    </body></html>
+    """
+
+    private static func searchSource(url: String, name: String) -> BookSource {
+        BookSource(
+            bookSourceUrl: url,
+            bookSourceName: name,
+            searchUrl: "\(url)/search?q={{key}}&page={{page}}",
+            ruleSearch: SearchRule(
+                bookList: "class.book-item",
+                name: "tag.h3@text",
+                author: "class.author@text##作者：##",
+                bookUrl: "tag.a@href"
+            )
+        )
+    }
+
+    @Test("多源搜索按 5 秒批量汇总结果，不等所有书源结束")
+    func incrementalSearchResults() async throws {
+        let searchData = Data(Self.searchHTML.utf8)
+        let client = MockHTTPClient()
+        await client.add(handler: { request in
+            if request.url?.absoluteString.contains("slow.test") == true {
+                try await Task.sleep(for: .seconds(7))
+            }
+            return HTTPResponse(url: request.url!, statusCode: 200, data: searchData)
+        })
+        let store = try LegadoStore.inMemory()
+        try await store.saveBookSources([
+            Self.searchSource(url: "https://fast.test", name: "快源"),
+            Self.searchSource(url: "https://slow.test", name: "慢源")
+        ])
+        let app = AppEnvironment(store: store, http: client)
+        await app.refreshSources()
+        let model = ExploreModel()
+        model.submitSearch("斗破", app: app)
+
+        // 快源已经完成，但结果先进入 5 秒缓冲，不会每来一个源就刷新整个列表。
+        let fastDeadline = Date().addingTimeInterval(3)
+        while (model.progress?.completed ?? 0) == 0 && Date() < fastDeadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(model.progress?.completed == 1)
+        #expect(model.isSearching)
+        #expect(model.outcomes.isEmpty)
+        #expect(model.resultBooks.isEmpty)
+
+        // 5 秒定时刷新后，快源的结果已显示，而慢源仍在等待。
+        let flushDeadline = Date().addingTimeInterval(6)
+        while model.outcomes.isEmpty && Date() < flushDeadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(model.isSearching)
+        #expect(model.outcomes.count == 1)
+        #expect(model.outcomes.first?.sourceName == "快源")
+        #expect(model.resultBooks.count == 2)
+
+        let finishDeadline = Date().addingTimeInterval(5)
+        while model.isSearching && Date() < finishDeadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(model.isSearching == false)
+        #expect(model.outcomes.map(\.sourceName) == ["快源", "慢源"])
+        #expect(model.resultBooks.count == 4)
+    }
+
+    @Test("多源搜索结束时立即补上最后一批结果")
+    func finalFlushIncludesAllResults() async throws {
+        let searchData = Data(Self.searchHTML.utf8)
+        let client = MockHTTPClient()
+        await client.add(handler: { request in
+            if request.url?.absoluteString.contains("slow.test") == true {
+                try await Task.sleep(for: .seconds(1))
+            }
+            return HTTPResponse(url: request.url!, statusCode: 200, data: searchData)
+        })
+        let store = try LegadoStore.inMemory()
+        try await store.saveBookSources([
+            Self.searchSource(url: "https://fast.test", name: "快源"),
+            Self.searchSource(url: "https://slow.test", name: "慢源")
+        ])
+        let app = AppEnvironment(store: store, http: client)
+        await app.refreshSources()
+        let model = ExploreModel()
+        model.submitSearch("斗破", app: app)
+
+        let finishDeadline = Date().addingTimeInterval(4)
+        while model.isSearching && Date() < finishDeadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(model.isSearching == false)
+        #expect(model.outcomes.map(\.sourceName) == ["快源", "慢源"])
+        #expect(model.resultBooks.count == 4)
+    }
+
+    @Test("取消搜索时保留已缓冲的结果")
+    func cancelFlushesBufferedResults() async throws {
+        let searchData = Data(Self.searchHTML.utf8)
+        let client = MockHTTPClient()
+        await client.add(handler: { request in
+            if request.url?.absoluteString.contains("slow.test") == true {
+                try await Task.sleep(for: .seconds(7))
+            }
+            return HTTPResponse(url: request.url!, statusCode: 200, data: searchData)
+        })
+        let store = try LegadoStore.inMemory()
+        try await store.saveBookSources([
+            Self.searchSource(url: "https://fast.test", name: "快源"),
+            Self.searchSource(url: "https://slow.test", name: "慢源")
+        ])
+        let app = AppEnvironment(store: store, http: client)
+        await app.refreshSources()
+        let model = ExploreModel()
+        model.submitSearch("斗破", app: app)
+
+        let fastDeadline = Date().addingTimeInterval(2)
+        while (model.progress?.completed ?? 0) == 0 && Date() < fastDeadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(model.outcomes.isEmpty) // 还在 5 秒缓冲内
+        model.cancelSearch()
+        #expect(model.isSearching == false)
+        #expect(model.outcomes.count == 1)
+        #expect(model.resultBooks.count == 2)
+    }
 
     @Test("无可用书源时提交搜索给出提示且不进入搜索态")
     func searchWithoutSourcesShowsNotice() async throws {
