@@ -11,6 +11,11 @@ enum AppRoute: Hashable {
     case highlightRules
     case layoutArchive
     case ttsEngines
+    case rssSourceList
+    case rssCache
+    case ruleSubs
+    case dictRules
+    case txtTocRules
 }
 
 /// 统一的路由视图构造器，各 Tab 的 NavigationStack 共用。
@@ -33,6 +38,16 @@ struct AppRouteView: View {
             LayoutArchiveView()
         case .ttsEngines:
             TTSEngineListView()
+        case .rssSourceList:
+            RssSourceListView()
+        case .rssCache:
+            RssCacheView()
+        case .ruleSubs:
+            RuleSubListView()
+        case .dictRules:
+            DictRulesView()
+        case .txtTocRules:
+            TxtTocRulesView()
         }
     }
 }

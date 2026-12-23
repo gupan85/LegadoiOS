@@ -62,6 +62,59 @@ struct ProfileView: View {
                     .accessibilityIdentifier("profile.ttsEngines")
                 }
 
+                Section("订阅与规则") {
+                    NavigationLink(value: AppRoute.rssSourceList) {
+                        HStack {
+                            Label("订阅源管理", systemImage: "dot.radiowaves.up.forward")
+                            Spacer()
+                            Text("\(app.rssSources.count) 个")
+                                .font(.footnote)
+                                .foregroundStyle(theme.textSecondary)
+                        }
+                    }
+                    .accessibilityIdentifier("profile.rssSources")
+                    NavigationLink(value: AppRoute.ruleSubs) {
+                        HStack {
+                            Label("规则订阅", systemImage: "arrow.triangle.2.circlepath")
+                            Spacer()
+                            Text("\(app.ruleSubs.count) 条")
+                                .font(.footnote)
+                                .foregroundStyle(theme.textSecondary)
+                        }
+                    }
+                    .accessibilityIdentifier("profile.ruleSubs")
+                    NavigationLink(value: AppRoute.dictRules) {
+                        HStack {
+                            Label("字典规则", systemImage: "character.book.closed")
+                            Spacer()
+                            Text("\(app.dictRules.count) 本")
+                                .font(.footnote)
+                                .foregroundStyle(theme.textSecondary)
+                        }
+                    }
+                    .accessibilityIdentifier("profile.dictRules")
+                    NavigationLink(value: AppRoute.txtTocRules) {
+                        HStack {
+                            Label("TXT 目录规则", systemImage: "text.alignleft")
+                            Spacer()
+                            Text("\(app.txtTocRules.count) 条")
+                                .font(.footnote)
+                                .foregroundStyle(theme.textSecondary)
+                        }
+                    }
+                    .accessibilityIdentifier("profile.txtTocRules")
+                    NavigationLink(value: AppRoute.rssCache) {
+                        HStack {
+                            Label("订阅缓存", systemImage: "internaldrive")
+                            Spacer()
+                            Text("\(app.rssArticles.count) 篇")
+                                .font(.footnote)
+                                .foregroundStyle(theme.textSecondary)
+                        }
+                    }
+                    .accessibilityIdentifier("profile.rssCache")
+                }
+
                 Section("外观") {
                     Picker("显示模式", selection: appearanceBinding) {
                         ForEach(AppearanceMode.allCases) { mode in

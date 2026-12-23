@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <title>示例科技周刊</title>
+    <link>https://rss.fixture.test/</link>
+    <description>RSS 2.0 夹具</description>
+    <atom:link rel="next" href="https://rss.fixture.test/feed?page=2"/>
+    <item>
+      <title>Swift 6 并发模型入门</title>
+      <link>https://rss.fixture.test/post/1</link>
+      <pubDate>Wed, 23 Dec 2026 08:30:00 +0800</pubDate>
+      <description><![CDATA[<p>介绍 actor 隔离与 Sendable 的基础知识。
+      <p>包含未闭合的段落标签。]]></description>
+      <content:encoded><![CDATA[<div class="entry"><p>Swift 6 的并发模型以数据隔离为核心。</p><p>第二条正文。</p><p class="ad">广告位</p></div>]]></content:encoded>
+      <enclosure url="https://rss.fixture.test/img/1.png" type="image/png"/>
+    </item>
+    <item>
+      <title>iOS 26 界面适配笔记</title>
+      <link>https://rss.fixture.test/post/2</link>
+      <pubDate>Tue, 22 Dec 2026 21:00:00 +0800</pubDate>
+      <description><![CDATA[<p>Liquid Glass 与 TabView 最小化行为。</p>]]></description>
+      <content:encoded><![CDATA[<div class="entry"><p>iOS 26 引入了新的玻璃材质。</p></div>]]></content:encoded>
+    </item>
+    <item>
+      <title>每周开源速览</title>
+      <link>https://rss.fixture.test/post/3</link>
+      <pubDate>Mon, 21 Dec 2026 09:00:00 +0800</pubDate>
+      <description><![CDATA[<p>本周值得关注的开源项目。</p>]]></description>
+    </item>
+  </channel>
+</rss>

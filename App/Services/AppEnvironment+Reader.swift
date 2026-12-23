@@ -62,7 +62,10 @@ extension AppEnvironment {
     @discardableResult
     func importLocalBook(data: Data, fileName: String) async throws -> Book {
         let store = try requireStore()
-        let parsed = try await LocalBookImporter.parse(data: data, fileName: fileName)
+        // 数据库有 TXT 目录规则时使用用户管理的规则，否则回退到内置默认规则（Phase 7）。
+        let storedRules = (try? await store.txtTocRules()) ?? []
+        let rules = storedRules.isEmpty ? nil : storedRules
+        let parsed = try await LocalBookImporter.parse(data: data, fileName: fileName, rules: rules)
         let book = try await LocalBookImporter.persist(parsed: parsed, fileName: fileName, store: store)
         await refreshBooks()
         return book

@@ -37,6 +37,22 @@ public struct RuleSubPlan: Sendable {
     public var replaceRules: [ReplaceRule]
     public var fetchedBytes: Int
 
+    public init(
+        subID: Int64 = 0, name: String = "", url: String = "", type: Int = 0, items: [RuleSubItem] = [],
+        bookSources: [BookSource] = [], rssSources: [RssSource] = [], replaceRules: [ReplaceRule] = [],
+        fetchedBytes: Int = 0
+    ) {
+        self.subID = subID
+        self.name = name
+        self.url = url
+        self.type = type
+        self.items = items
+        self.bookSources = bookSources
+        self.rssSources = rssSources
+        self.replaceRules = replaceRules
+        self.fetchedBytes = fetchedBytes
+    }
+
     public var addedCount: Int { items.filter { $0.status == .added }.count }
     public var updatedCount: Int { items.filter { $0.status == .updated }.count }
     public var unchangedCount: Int { items.filter { $0.status == .unchanged }.count }

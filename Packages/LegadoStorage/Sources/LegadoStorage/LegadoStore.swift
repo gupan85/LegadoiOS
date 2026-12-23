@@ -516,15 +516,17 @@ public actor LegadoStore {
         return count
     }
 
-    /// 标记文章已读/未读，并同步 `rssReadRecords`；返回更新后的文章。
-    public func markRssRead(_ article: RssArticle, read: Bool, nowMillis: Int64) throws -> RssArticle {
+    /// 标记文章已读/未读，并同步 `rssReadRecords`；`record` 为 false 时只置已读不写阅读记录（订阅源关闭「记录阅读」）。
+    public func markRssRead(_ article: RssArticle, read: Bool, nowMillis: Int64, record: Bool = true) throws -> RssArticle {
         var target = try rssArticle(id: article.id) ?? article
         target.read = read
         try saveRssArticle(target, mergeExisting: false)
         if read {
-            var record = target.toRecord(readTime: nowMillis)
-            record.read = true
-            try saveRssReadRecord(record)
+            if record {
+                var record = target.toRecord(readTime: nowMillis)
+                record.read = true
+                try saveRssReadRecord(record)
+            }
         } else {
             try db.run("DELETE FROM rssReadRecords WHERE id = ?;", [.text(article.link)])
         }
