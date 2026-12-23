@@ -85,6 +85,15 @@ public struct AppSettings: Codable, Sendable, Hashable {
     public var ttsCacheEnabled: Bool
     /// 手动翻页时是否从当前可见页重新开始朗读（默认关：脱离跟随）。
     public var ttsFollowManualPage: Bool
+    // RSS 文章缓存治理（Phase 7；刷新/启动时裁剪，收藏文章优先保留）
+    /// 每个订阅源最多保留文章数（默认 200）。
+    public var rssMaxArticlesPerSource: Int
+    /// 全局最多保留文章数（默认 2000）。
+    public var rssMaxArticlesTotal: Int
+    /// 文章缓存总字节上限（默认 50 MB）。
+    public var rssMaxCacheBytes: Int
+    /// 文章保留天数（默认 30 天）。
+    public var rssCacheRetentionDays: Int
 
     public init(
         appearanceMode: AppearanceMode = .system,
@@ -103,7 +112,11 @@ public struct AppSettings: Codable, Sendable, Hashable {
         ttsSpeechRate: Int = 5,
         ttsUseStream: Bool = false,
         ttsCacheEnabled: Bool = true,
-        ttsFollowManualPage: Bool = false
+        ttsFollowManualPage: Bool = false,
+        rssMaxArticlesPerSource: Int = 200,
+        rssMaxArticlesTotal: Int = 2000,
+        rssMaxCacheBytes: Int = 50 * 1024 * 1024,
+        rssCacheRetentionDays: Int = 30
     ) {
         self.appearanceMode = appearanceMode
         self.selectedThemeName = selectedThemeName
@@ -122,6 +135,10 @@ public struct AppSettings: Codable, Sendable, Hashable {
         self.ttsUseStream = ttsUseStream
         self.ttsCacheEnabled = ttsCacheEnabled
         self.ttsFollowManualPage = ttsFollowManualPage
+        self.rssMaxArticlesPerSource = rssMaxArticlesPerSource
+        self.rssMaxArticlesTotal = rssMaxArticlesTotal
+        self.rssMaxCacheBytes = rssMaxCacheBytes
+        self.rssCacheRetentionDays = rssCacheRetentionDays
     }
 
     public init(from decoder: Decoder) throws {
@@ -144,6 +161,10 @@ public struct AppSettings: Codable, Sendable, Hashable {
         ttsUseStream = try c.decodeIfPresent(Bool.self, forKey: .ttsUseStream) ?? d.ttsUseStream
         ttsCacheEnabled = try c.decodeIfPresent(Bool.self, forKey: .ttsCacheEnabled) ?? d.ttsCacheEnabled
         ttsFollowManualPage = try c.decodeIfPresent(Bool.self, forKey: .ttsFollowManualPage) ?? d.ttsFollowManualPage
+        rssMaxArticlesPerSource = try c.decodeIfPresent(Int.self, forKey: .rssMaxArticlesPerSource) ?? d.rssMaxArticlesPerSource
+        rssMaxArticlesTotal = try c.decodeIfPresent(Int.self, forKey: .rssMaxArticlesTotal) ?? d.rssMaxArticlesTotal
+        rssMaxCacheBytes = try c.decodeIfPresent(Int.self, forKey: .rssMaxCacheBytes) ?? d.rssMaxCacheBytes
+        rssCacheRetentionDays = try c.decodeIfPresent(Int.self, forKey: .rssCacheRetentionDays) ?? d.rssCacheRetentionDays
     }
 }
 
