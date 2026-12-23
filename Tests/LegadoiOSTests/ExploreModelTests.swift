@@ -19,7 +19,7 @@ struct ExploreModelTests {
         #expect(model.searchNotice?.contains("书源") == true)
     }
 
-    @Test("发现书源筛选：启用 + 允许发现 + 非 JS 单文件源 + 有 exploreUrl")
+    @Test("发现书源筛选：启用 + 允许发现 + 有 exploreUrl（Phase 9 起含 JS 单文件源）")
     func exploreSourceFiltering() {
         let good = BookSource(bookSourceUrl: "https://a.test", bookSourceName: "可用", exploreUrl: "玄幻::/x")
         let disabled = BookSource(bookSourceUrl: "https://b.test", bookSourceName: "禁用", enabled: false, exploreUrl: "玄幻::/x")
@@ -27,7 +27,7 @@ struct ExploreModelTests {
         let jsSource = BookSource(bookSourceUrl: "https://d.test", bookSourceName: "JS", exploreUrl: "玄幻::/x", mainJs: "function search(){}")
         let notAllowed = BookSource(bookSourceUrl: "https://e.test", bookSourceName: "禁发现", enabledExplore: false, exploreUrl: "玄幻::/x")
         let result = ExploreModel.exploreSources(from: [good, disabled, noExplore, jsSource, notAllowed])
-        #expect(result.map(\.bookSourceName) == ["可用"])
+        #expect(result.map(\.bookSourceName) == ["可用", "JS"])
     }
 
     @Test("搜索历史写入、读取与清除")

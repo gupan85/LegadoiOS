@@ -59,7 +59,10 @@ final class Phase4FinishUITests: XCTestCase {
         let paragraph = anyElement(in: app, id: "reader.paragraph.2")
         XCTAssertTrue(paragraph.waitForExistence(timeout: 5), "段落模式缺少段落条目")
         attachScreenshot(named: "68-reader-paragraph-mode")
-        let nextChapter = app.buttons["下一章"].firstMatch
+        // 不能只用 label 查「下一章」：普通阅读页的隐藏快捷键按钮也叫这个文案（1×20pt，不可点）。
+        // 段落模式根视图的 accessibilityIdentifier 会覆盖子按钮 id，因此用「根 id + label」锁定底部那一枚。
+        let nextChapter = app.buttons.matching(identifier: "reader.paragraphMode")
+            .matching(NSPredicate(format: "label == %@", "下一章")).firstMatch
         XCTAssertTrue(nextChapter.waitForExistence(timeout: 4), "段落模式缺少下一章按钮")
         nextChapter.tap()
         XCTAssertTrue(waitForStatusContains(in: app, "ch2.", timeout: 15), "段落模式下一章未切换")

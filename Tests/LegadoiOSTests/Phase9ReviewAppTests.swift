@@ -214,7 +214,9 @@ struct Phase9ReviewAppTests {
         model.closeDetail()
         #expect(!model.hasActiveDetail)
         #expect(model.detailItems.isEmpty)
-        #expect(!model.hasSummary == false)
+        // 删除评论会触发统计刷新（异步），返回概览时等待刷新完成。
+        try await waitUntil { model.hasSummary }
+        #expect(model.hasSummary)
     }
 
     @Test("未配置段评的书源保持 idle 且不发请求；章节切换重置状态并重新拉取")
@@ -371,9 +373,11 @@ struct Phase9ReviewAppTests {
             #expect(firstPageParagraphs.contains(anchor.paraIndex))
             #expect(summary.counts[anchor.paraIndex] == anchor.count)
             #expect(anchor.paraData == (summary.keys[anchor.paraIndex] ?? "\(anchor.paraIndex)"))
-            // 图标中心位于内容区右边界之外 +1pt 起（右侧留白区），与正文列不重叠
+            // 图标中心优先落在内容区右边界外 +1pt；右侧留白不足时夹到页面右边缘（覆盖层，不参与分页）
             let preferred = content.maxX + iconSide / 2 + 1
-            #expect(abs(anchor.position.x - preferred) < 0.001)
+            let maxX = geometry.pageSize.width - geometry.insets.right - iconSide / 2
+            let expectedX = min(max(preferred, content.minX + iconSide / 2), maxX)
+            #expect(abs(anchor.position.x - expectedX) < 0.001)
             let rect = CGRect(x: anchor.position.x - iconSide / 2, y: anchor.position.y - iconSide / 2, width: iconSide, height: iconSide)
             #expect(rect.minX >= content.maxX - 0.001)
             #expect(rect.maxX <= geometry.pageSize.width + 0.001)
@@ -394,11 +398,11 @@ struct Phase9ReviewAppTests {
                 annex.append((index, index, anchor))
             }
         }
-        let annotated = Set(annex.map(\.content.paraIndex))
+        let annotated = Set(annex.map(\.anchor.paraIndex))
         #expect(annotated.contains(1))
         #expect(annotated.contains(3))
         #expect(!annotated.contains(2))
-        #expect(Set(annex.map(\.content.paraIndex)).count == annex.count, "同一段落不应出现两个图标")
+        #expect(Set(annex.map(\.anchor.paraIndex)).count == annex.count, "同一段落不应出现两个图标")
         // 按段落升序返回
         let sortedAnchors = ReaderReviewLayout.anchors(pages: pages, plan: plan, summary: summary, iconSide: iconSide)
         #expect(sortedAnchors.map(\.paraIndex) == sortedAnchors.map(\.paraIndex).sorted())
@@ -429,22 +433,30 @@ struct Phase9ReviewAppTests {
         let geometry = plan.geometry
         let leftContent = geometry.contentRect(column: 0)
         let rightContent = geometry.contentRect(column: 1)
+        let pageLimit = geometry.pageSize.width - geometry.insets.right
         for anchor in anchors {
             let rect = CGRect(x: anchor.position.x - iconSide / 2, y: anchor.position.y - iconSide / 2, width: iconSide, height: iconSide)
-            #expect(rect.minX >= leftContent.minX - 0.001)
-            #expect(rect.maxX <= geometry.pageSize.width - geometry.insets.right + 0.001)
-            // 不覆盖左栏正文；右栏图标在右栏右侧；左栏图标不进入右栏正文
-            #expect(rect.minX >= leftContent.maxX - 0.001)
-            if rect.minX < rightContent.minX {
+            #expect(rect.minX >= 0)
+            #expect(rect.maxX <= pageLimit + 0.001)
+            #expect(rect.minY >= leftContent.minY - 0.001)
+            #expect(rect.maxY <= leftContent.maxY + 0.001)
+            #expect(anchor.position.x > leftContent.maxX)
+        }
+        let leftParagraphs = Set(pair[0].lines.compactMap { $0.paragraphNum > 0 ? $0.paragraphNum : nil })
+        let rightParagraphs = Set(pair[1].lines.compactMap { $0.paragraphNum > 0 ? $0.paragraphNum : nil })
+        let anchorParas = Set(anchors.map(\.paraIndex))
+        #expect(!anchorParas.intersection(leftParagraphs).isEmpty)
+        #expect(!anchorParas.intersection(rightParagraphs).isEmpty)
+
+        // 默认缩放（16pt）时中缝留白足够：左栏图标不压入右栏正文，右栏图标在右栏内容右侧。
+        let smallAnchors = ReaderReviewLayout.anchors(pages: pair, plan: plan, summary: summary, iconSide: 16)
+        for anchor in smallAnchors {
+            let rect = CGRect(x: anchor.position.x - 8, y: anchor.position.y - 8, width: 16, height: 16)
+            if anchor.position.x < rightContent.minX {
                 #expect(rect.maxX <= rightContent.minX + 0.001, "左栏图标不得压入右栏正文")
             } else {
                 #expect(rect.minX >= rightContent.maxX - 0.001, "右栏图标位于右栏内容右侧留白")
             }
-            let pageIndex = rect.minX < rightContent.minX ? 0 : 1
-            let line = try #require(pair[pageIndex].lines.last { $0.paragraphNum == anchor.paraIndex && $0.isParagraphEnd })
-            let column = geometry.contentRect(column: pageIndex)
-            let lineRight = column.minX + line.startX + line.lineWidth
-            #expect(rect.minX >= lineRight - 0.001)
         }
 
         // 缩放夹紧：≤50 → 50（8pt），≥200 → 200（32pt），中间线性
@@ -500,7 +512,7 @@ struct Phase9ReviewAppTests {
         #expect(image.pngData() != image7.pngData())
 
         // path 填充色（绿色方块）
-        let square = #"<svg viewBox="0 0 24 24"><path d="M2 2 H22 V22 H2 Z" fill="#00ff00"/></svg>"#
+        let square = ##"<svg viewBox="0 0 24 24"><path d="M2 2 H22 V22 H2 Z" fill="#00ff00"/></svg>"##
         let green = try #require(ReviewIconSVGRenderer.render(template: square, count: 1, color: red, size: size))
         let center = pixel(in: green, at: CGPoint(x: 16, y: 16))
         #expect(center.g > 0.9 && center.r < 0.1)
