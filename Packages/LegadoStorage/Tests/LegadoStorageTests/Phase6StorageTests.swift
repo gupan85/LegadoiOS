@@ -14,7 +14,7 @@ struct Phase6StorageTests {
         let path = dir.appendingPathComponent("legado.db").path
 
         let store = try LegadoStore(path: path)
-        #expect(try await store.schemaVersion() == 3)
+        #expect(try await store.schemaVersion() == 4)
         let tables = try await store.tableNames()
         for expected in ["source_variables", "auto_task_logs", "chapter_cache", "books_fts", "chapter_cache_fts"] {
             #expect(tables.contains(expected), "缺少表 \(expected)")
@@ -32,7 +32,7 @@ struct Phase6StorageTests {
         try await store.execute("PRAGMA user_version = 2;")
 
         let reopened = try LegadoStore(path: path)
-        #expect(try await reopened.schemaVersion() == 3)
+        #expect(try await reopened.schemaVersion() == 4)
         let migratedTables = try await reopened.tableNames()
         for expected in ["source_variables", "auto_task_logs", "chapter_cache", "books_fts", "chapter_cache_fts"] {
             #expect(migratedTables.contains(expected), "迁移后缺少表 \(expected)")
@@ -43,9 +43,9 @@ struct Phase6StorageTests {
         #expect(await reopened.ftsAvailable)
 
         try await reopened.migrate()
-        #expect(try await reopened.schemaVersion() == 3)
+        #expect(try await reopened.schemaVersion() == 4)
         let third = try LegadoStore(path: path)
-        #expect(try await third.schemaVersion() == 3)
+        #expect(try await third.schemaVersion() == 4)
         #expect(try await third.books().count == 1)
     }
 

@@ -1,0 +1,24 @@
+{
+  "code": 0,
+  "data": {
+    "items": [
+      {
+        "id": "j1",
+        "title": "JSON Feed 规范速读",
+        "url": "/posts/j1",
+        "published": "2026-12-23T09:00:00+08:00",
+        "summary": "JSON Feed 是一种更简单的订阅格式。",
+        "cover": "/img/j1.jpg",
+        "content": "<p>JSON Feed 使用 JSON 描述文章列表。</p><p>支持附件与作者信息。</p>"
+      },
+      {
+        "id": "j2",
+        "title": "JSONPath 常用写法",
+        "url": "https://json.fixture.test/posts/j2",
+        "published": "2026-12-22T09:00:00+08:00",
+        "summary": "通配符、递归与过滤表达式。",
+        "cover": "https://json.fixture.test/img/j2.jpg"
+      }
+    ]
+  }
+}

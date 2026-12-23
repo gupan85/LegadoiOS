@@ -4,7 +4,7 @@ import LegadoCore
 /// 本地持久化层：SQLite + 宽容 JSON 列，表名/字段名对齐 Android Room 实体。
 /// 以 actor 串行化写入；UI 侧通过 `@Observable` 的 Store 门面调用。
 public actor LegadoStore {
-    public static let schemaVersion = 3
+    public static let schemaVersion = 4
 
     let db: SQLiteConnection
     let encoder: JSONEncoder
@@ -32,8 +32,14 @@ public actor LegadoStore {
             self.ftsAvailable = available
             try Self.rebuildFTS(db, available: available)
             try db.exec("PRAGMA user_version = 3;")
+            current = 3
         } else {
             self.ftsAvailable = Self.installFTS(db)
+        }
+        if current < 4 {
+            try Self.migrateV4(db)
+            try db.exec("PRAGMA user_version = 4;")
+            current = 4
         }
     }
 
@@ -82,6 +88,7 @@ public actor LegadoStore {
                    [.text(book.bookUrl), .text(book.name), .text(book.author), .text(book.kind ?? ""), .text(book.intro ?? "")])
     }
 
+
     public static func inMemory() throws -> LegadoStore {
         try LegadoStore(path: ":memory:")
     }
@@ -117,6 +124,10 @@ public actor LegadoStore {
             try db.exec("PRAGMA user_version = 3;")
         } else {
             self.ftsAvailable = Self.installFTS(db)
+        }
+        if (try schemaVersion()) < 4 {
+            try Self.migrateV4(db)
+            try db.exec("PRAGMA user_version = 4;")
         }
     }
 
@@ -458,6 +469,316 @@ public actor LegadoStore {
             """, [.text(key), .text(value), .int(expiresAt)])
     }
 
+    // MARK: - RSS sources
+
+    public func rssSources() throws -> [RssSource] {
+        let rows = try db.query("SELECT data FROM rssSources;")
+        let sources = try rows.map { try decode(RssSource.self, from: $0["data"]?.string) }
+        return sources.sorted {
+            if $0.customOrder != $1.customOrder { return $0.customOrder < $1.customOrder }
+            return $0.sourceName.localizedCompare($1.sourceName) == .orderedAscending
+        }
+    }
+
+    public func saveRssSource(_ source: RssSource) throws {
+        let json = try encode(source)
+        try db.run("""
+            INSERT INTO rssSources (sourceUrl, data) VALUES (?, ?)
+            ON CONFLICT(sourceUrl) DO UPDATE SET data=excluded.data;
+            """, [.text(source.sourceUrl), .text(json)])
+    }
+
+    public func saveRssSources(_ sources: [RssSource]) throws {
+        try db.transaction { for source in sources { try saveRssSource(source) } }
+    }
+
+    /// 删除订阅源并级联删除其文章缓存、收藏与阅读记录（对齐 Android `SourceHelp.deleteRssSources`）。
+    public func deleteRssSources(_ urls: [String]) throws {
+        try db.transaction {
+            for url in urls {
+                let articles = try rssArticles(origin: url)
+                for article in articles {
+                    try db.run("DELETE FROM rssArticles WHERE id = ?;", [.text(article.id)])
+                }
+                let records = try rssReadRecords(origin: url)
+                for record in records {
+                    try db.run("DELETE FROM rssReadRecords WHERE id = ?;", [.text(record.id)])
+                }
+                let stars = try rssStars().filter { $0.origin == url }
+                for star in stars {
+                    try db.run("DELETE FROM rssStars WHERE id = ?;", [.text(star.id)])
+                }
+                try db.run("DELETE FROM rssSources WHERE sourceUrl = ?;", [.text(url)])
+            }
+        }
+    }
+
+    // MARK: - RSS articles
+
+    public func rssArticles(origin: String? = nil, sort: String? = nil) throws -> [RssArticle] {
+        let rows = try db.query("SELECT data FROM rssArticles;")
+        var articles = try rows.map { try decode(RssArticle.self, from: $0["data"]?.string) }
+        if let origin { articles = articles.filter { $0.origin == origin } }
+        if let sort { articles = articles.filter { $0.sort == sort } }
+        return articles.sorted { a, b in
+            if a.order != b.order { return a.order > b.order }
+            if a.savedAt != b.savedAt { return a.savedAt > b.savedAt }
+            return a.title.localizedCompare(b.title) == .orderedAscending
+        }
+    }
+
+    public func rssArticle(id: String) throws -> RssArticle? {
+        let rows = try db.query("SELECT data FROM rssArticles WHERE id = ? LIMIT 1;", [.text(id)])
+        return try rows.first.map { try decode(RssArticle.self, from: $0["data"]?.string) }
+    }
+
+    public func rssArticle(origin: String, link: String, sort: String) throws -> RssArticle? {
+        try rssArticle(id: "\(origin)|\(link)|\(sort)")
+    }
+
+    /// 保存文章。`mergeExisting` 为 true（刷新列表时）保留已有已读状态、正文缓存与收藏分组，避免刷新覆盖。
+    public func saveRssArticle(_ article: RssArticle, mergeExisting: Bool = true) throws {
+        var target = article
+        if mergeExisting, let existing = try rssArticle(id: article.id) {
+            target.read = existing.read || article.read
+            if target.content == nil || target.content?.isEmpty == true { target.content = existing.content }
+            if target.durPos == 0 { target.durPos = existing.durPos }
+            if target.group == "默认分组", existing.group != "默认分组" { target.group = existing.group }
+            if target.savedAt == 0 { target.savedAt = existing.savedAt }
+        }
+        let json = try encode(target)
+        try db.run("""
+            INSERT INTO rssArticles (id, origin, savedAt, sizeBytes, data) VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+              origin=excluded.origin, savedAt=excluded.savedAt, sizeBytes=excluded.sizeBytes, data=excluded.data;
+            """, [.text(target.id), .text(target.origin), .int(target.savedAt), .int(Int64(target.cacheByteSize)), .text(json)])
+    }
+
+    public func saveRssArticles(_ articles: [RssArticle], mergeExisting: Bool = true) throws {
+        try db.transaction {
+            for article in articles { try saveRssArticle(article, mergeExisting: mergeExisting) }
+        }
+    }
+
+    public func deleteRssArticle(id: String) throws {
+        try db.run("DELETE FROM rssArticles WHERE id = ?;", [.text(id)])
+    }
+
+    /// 更新文章正文（缓存正文到 `rssArticles`），文章不存在时返回 nil。
+    public func updateRssArticleContent(id: String, content: String) throws -> RssArticle? {
+        guard var article = try rssArticle(id: id) else { return nil }
+        article.content = content
+        article.savedAt = article.savedAt > 0 ? article.savedAt : Int64(Date().timeIntervalSince1970 * 1000)
+        try saveRssArticle(article, mergeExisting: false)
+        return article
+    }
+
+    /// 手动清理文章缓存（全部或指定源），收藏与阅读记录不受影响；返回清理条数。
+    @discardableResult
+    public func clearRssArticles(origin: String? = nil) throws -> Int {
+        if let origin {
+            let ids = try rssArticles(origin: origin).map(\.id)
+            try db.transaction {
+                for id in ids { try db.run("DELETE FROM rssArticles WHERE id = ?;", [.text(id)]) }
+            }
+            return ids.count
+        }
+        let count = try self.count(in: "rssArticles")
+        try db.run("DELETE FROM rssArticles;")
+        return count
+    }
+
+    /// 标记文章已读/未读，并同步 `rssReadRecords`；`record` 为 false 时只置已读不写阅读记录（订阅源关闭「记录阅读」）。
+    public func markRssRead(_ article: RssArticle, read: Bool, nowMillis: Int64, record: Bool = true) throws -> RssArticle {
+        var target = try rssArticle(id: article.id) ?? article
+        target.read = read
+        try saveRssArticle(target, mergeExisting: false)
+        if read {
+            if record {
+                var record = target.toRecord(readTime: nowMillis)
+                record.read = true
+                try saveRssReadRecord(record)
+            }
+        } else {
+            try db.run("DELETE FROM rssReadRecords WHERE id = ?;", [.text(article.link)])
+        }
+        return target
+    }
+
+    // MARK: - RSS stars
+
+    public func rssStars() throws -> [RssStar] {
+        let rows = try db.query("SELECT data FROM rssStars;")
+        let stars = try rows.map { try decode(RssStar.self, from: $0["data"]?.string) }
+        return stars.sorted { a, b in
+            if a.starTime != b.starTime { return a.starTime > b.starTime }
+            return a.title.localizedCompare(b.title) == .orderedAscending
+        }
+    }
+
+    public func rssStar(origin: String, link: String) throws -> RssStar? {
+        let rows = try db.query("SELECT data FROM rssStars WHERE id = ? LIMIT 1;", [.text("\(origin)|\(link)")])
+        return try rows.first.map { try decode(RssStar.self, from: $0["data"]?.string) }
+    }
+
+    public func saveRssStar(_ star: RssStar) throws {
+        let json = try encode(star)
+        try db.run("""
+            INSERT INTO rssStars (id, data) VALUES (?, ?)
+            ON CONFLICT(id) DO UPDATE SET data=excluded.data;
+            """, [.text(star.id), .text(json)])
+    }
+
+    public func deleteRssStar(origin: String, link: String) throws {
+        try db.run("DELETE FROM rssStars WHERE id = ?;", [.text("\(origin)|\(link)")])
+    }
+
+    // MARK: - RSS read records
+
+    public func rssReadRecords(origin: String? = nil) throws -> [RssReadRecord] {
+        let rows = try db.query("SELECT data FROM rssReadRecords;")
+        var records = try rows.map { try decode(RssReadRecord.self, from: $0["data"]?.string) }
+        if let origin { records = records.filter { $0.origin == origin } }
+        return records.sorted { a, b in
+            let ta = a.readTime ?? 0, tb = b.readTime ?? 0
+            if ta != tb { return ta > tb }
+            return a.id < b.id
+        }
+    }
+
+    public func saveRssReadRecord(_ record: RssReadRecord) throws {
+        let json = try encode(record)
+        try db.run("""
+            INSERT INTO rssReadRecords (id, data) VALUES (?, ?)
+            ON CONFLICT(id) DO UPDATE SET data=excluded.data;
+            """, [.text(record.id), .text(json)])
+    }
+
+    @discardableResult
+    public func clearRssReadRecords(origin: String? = nil) throws -> Int {
+        if let origin {
+            let ids = try rssReadRecords(origin: origin).map(\.id)
+            try db.transaction {
+                for id in ids { try db.run("DELETE FROM rssReadRecords WHERE id = ?;", [.text(id)]) }
+            }
+            return ids.count
+        }
+        let count = try self.count(in: "rssReadRecords")
+        try db.run("DELETE FROM rssReadRecords;")
+        return count
+    }
+
+    // MARK: - RSS cache governance
+
+    public func rssCacheStats() throws -> RssCacheStats {
+        let articles = try rssArticles()
+        let stars = try rssStars()
+        let records = try rssReadRecords()
+        var perSource: [String: Int] = [:]
+        var totalBytes = 0
+        for article in articles {
+            perSource[article.origin, default: 0] += 1
+            totalBytes += article.cacheByteSize
+        }
+        return RssCacheStats(
+            articleCount: articles.count, totalBytes: totalBytes,
+            readRecordCount: records.count, starredCount: stars.count, perSourceCounts: perSource
+        )
+    }
+
+    /// 按策略裁剪文章缓存与阅读记录（TTL → 每源上限 → 全局上限 → 总字节上限），收藏文章永不裁剪。
+    @discardableResult
+    public func pruneRssCache(
+        policy: RssCachePolicy = .default,
+        nowMillis: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+    ) throws -> RssCachePrunePlan {
+        let articles = try rssArticles()
+        let starredKeys = Set(try rssStars().map(\.starKey))
+        let records = try rssReadRecords()
+        let plan = RssCachePruner.plan(
+            articles: articles, starredKeys: starredKeys, readRecords: records,
+            policy: policy, nowMillis: nowMillis
+        )
+        try db.transaction {
+            for id in plan.articleIDsToRemove {
+                try db.run("DELETE FROM rssArticles WHERE id = ?;", [.text(id)])
+            }
+            for id in plan.readRecordIDsToRemove {
+                try db.run("DELETE FROM rssReadRecords WHERE id = ?;", [.text(id)])
+            }
+        }
+        return plan
+    }
+
+    // MARK: - Rule subscriptions
+
+    public func ruleSubs() throws -> [RuleSub] {
+        let rows = try db.query("SELECT data FROM ruleSubs;")
+        let subs = try rows.map { try decode(RuleSub.self, from: $0["data"]?.string) }
+        return subs.sorted {
+            if $0.customOrder != $1.customOrder { return $0.customOrder < $1.customOrder }
+            return $0.id < $1.id
+        }
+    }
+
+    public func saveRuleSub(_ sub: RuleSub) throws {
+        let json = try encode(sub)
+        try db.run("""
+            INSERT INTO ruleSubs (id, data) VALUES (?, ?)
+            ON CONFLICT(id) DO UPDATE SET data=excluded.data;
+            """, [.int(sub.id), .text(json)])
+    }
+
+    public func deleteRuleSub(id: Int64) throws {
+        try db.run("DELETE FROM ruleSubs WHERE id = ?;", [.int(id)])
+    }
+
+    // MARK: - Dictionary rules
+
+    public func dictRules() throws -> [DictRule] {
+        let rows = try db.query("SELECT data FROM dictRules;")
+        let rules = try rows.map { try decode(DictRule.self, from: $0["data"]?.string) }
+        return rules.sorted {
+            if $0.sortNumber != $1.sortNumber { return $0.sortNumber < $1.sortNumber }
+            return $0.id < $1.id
+        }
+    }
+
+    public func saveDictRule(_ rule: DictRule) throws {
+        let json = try encode(rule)
+        try db.run("""
+            INSERT INTO dictRules (id, data) VALUES (?, ?)
+            ON CONFLICT(id) DO UPDATE SET data=excluded.data;
+            """, [.int(rule.id), .text(json)])
+    }
+
+    public func deleteDictRule(id: Int64) throws {
+        try db.run("DELETE FROM dictRules WHERE id = ?;", [.int(id)])
+    }
+
+    // MARK: - TXT TOC rules
+
+    public func txtTocRules() throws -> [TxtTocRule] {
+        let rows = try db.query("SELECT data FROM txtTocRules;")
+        let rules = try rows.map { try decode(TxtTocRule.self, from: $0["data"]?.string) }
+        return rules.sorted {
+            if $0.serialNumber != $1.serialNumber { return $0.serialNumber < $1.serialNumber }
+            return $0.id < $1.id
+        }
+    }
+
+    public func saveTxtTocRule(_ rule: TxtTocRule) throws {
+        let json = try encode(rule)
+        try db.run("""
+            INSERT INTO txtTocRules (id, data) VALUES (?, ?)
+            ON CONFLICT(id) DO UPDATE SET data=excluded.data;
+            """, [.int(rule.id), .text(json)])
+    }
+
+    public func deleteTxtTocRule(id: Int64) throws {
+        try db.run("DELETE FROM txtTocRules WHERE id = ?;", [.int(id)])
+    }
+
     // MARK: - Generic JSON collections
 
     public func loadJSON<T: Decodable>(_ type: T.Type, table: String, where clause: String? = nil, _ params: [SQLValue] = []) throws -> [T] {
@@ -743,4 +1064,36 @@ public actor LegadoStore {
         "CREATE VIRTUAL TABLE IF NOT EXISTS books_fts USING fts5(bookUrl UNINDEXED, name, author, kind, intro, tokenize='trigram');",
         "CREATE VIRTUAL TABLE IF NOT EXISTS chapter_cache_fts USING fts5(bookUrl UNINDEXED, chapterIndex UNINDEXED, title, content, tokenize='trigram');"
     ]
+
+    /// v4：RSS 文章缓存治理所需的索引与冗余列（Phase 7）。
+    /// `rssArticles` 旧表仅 id/data，增量加列 `origin` / `savedAt` / `sizeBytes`（容错、幂等）。
+    private static let schemaV4 = """
+    CREATE INDEX IF NOT EXISTS idx_rss_articles_origin ON rssArticles(origin, savedAt DESC);
+    """
+
+    private static func migrateV4(_ db: SQLiteConnection) throws {
+        try addColumnIfMissing(db, table: "rssArticles", column: "origin", definition: "TEXT NOT NULL DEFAULT ''")
+        try addColumnIfMissing(db, table: "rssArticles", column: "savedAt", definition: "INTEGER NOT NULL DEFAULT 0")
+        try addColumnIfMissing(db, table: "rssArticles", column: "sizeBytes", definition: "INTEGER NOT NULL DEFAULT 0")
+        // 旧数据回填：从 JSON data 解析 origin / savedAt（order 回退），保证裁剪按真实源/时间生效。
+        let rows = try db.query("SELECT id, data FROM rssArticles WHERE origin = '' OR savedAt = 0;")
+        let decoder = JSONDecoder()
+        for row in rows {
+            guard let id = row["id"]?.string, let json = row["data"]?.string,
+                  let data = json.data(using: .utf8),
+                  let article = try? decoder.decode(RssArticle.self, from: data) else { continue }
+            let savedAt = article.savedAt > 0 ? article.savedAt : max(0, article.order)
+            try db.run(
+                "UPDATE rssArticles SET origin = ?, savedAt = ?, sizeBytes = ? WHERE id = ?;",
+                [.text(article.origin), .int(savedAt), .int(Int64(article.cacheByteSize)), .text(id)]
+            )
+        }
+        try db.exec(schemaV4)
+    }
+
+    private static func addColumnIfMissing(_ db: SQLiteConnection, table: String, column: String, definition: String) throws {
+        let columns = try db.query("PRAGMA table_info(\(table));").compactMap { $0["name"]?.string }
+        guard !columns.contains(column) else { return }
+        try db.exec("ALTER TABLE \(table) ADD COLUMN \(column) \(definition);")
+    }
 }

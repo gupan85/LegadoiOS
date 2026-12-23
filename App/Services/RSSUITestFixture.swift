@@ -1,0 +1,131 @@
+import Foundation
+import LegadoCore
+import LegadoNetwork
+
+#if DEBUG
+/// UI 自动化离线夹具（仅 Debug 构建、且启动参数含 `--uitest-rss-fixture` 时启用）：
+/// 提供固定 RSS / 词典 / 规则订阅响应与演示数据，不访问任何真实网络或真实内容。
+enum RSSUITestFixture {
+    struct Route: Sendable {
+        let prefix: String
+        let statusCode: Int
+        let headers: [String: String]
+        let body: String
+    }
+
+    struct Seed: Sendable {
+        let sources: [RssSource]
+        let dictRules: [DictRule]
+        let txtRules: [TxtTocRule]
+        let ruleSubs: [RuleSub]
+    }
+
+    static let feedURL = "https://rss.fixture.test/feed"
+    static let ruleSubURL = "https://rule-sub.fixture.test/rss.json"
+
+    static let feedXML = """
+    <?xml version="1.0" encoding="UTF-8"?>
+    <rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+      <channel>
+        <title>测试订阅源</title>
+        <link>https://rss.fixture.test/</link>
+        <description>UI 自动化夹具订阅源</description>
+        <item>
+          <title>夹具文章一：晨间随笔</title>
+          <link>https://rss.fixture.test/post/1</link>
+          <pubDate>Tue, 23 Dec 2026 08:30:00 +0800</pubDate>
+          <description><![CDATA[<p>第一篇夹具摘要，用于列表展示。</p>]]></description>
+          <content:encoded><![CDATA[<div class="entry"><p>这是第一篇夹具正文，用来验证原生阅读与网页阅读。</p><p>第二段内容，包含 <b>加粗文本</b> 与普通段落。</p></div>]]></content:encoded>
+        </item>
+        <item>
+          <title>夹具文章二：夜读札记</title>
+          <link>https://rss.fixture.test/post/2</link>
+          <pubDate>Tue, 22 Dec 2026 21:00:00 +0800</pubDate>
+          <description><![CDATA[<p>第二篇夹具摘要。</p>]]></description>
+          <content:encoded><![CDATA[<div class="entry"><p>第二篇夹具正文，灯火次第亮起的时候，长街才真正热闹起来。</p></div>]]></content:encoded>
+        </item>
+        <item>
+          <title>夹具文章三：开源速览</title>
+          <link>https://rss.fixture.test/post/3</link>
+          <pubDate>Mon, 21 Dec 2026 09:00:00 +0800</pubDate>
+          <description><![CDATA[<p>第三篇夹具摘要。</p>]]></description>
+          <content:encoded><![CDATA[<div class="entry"><p>第三篇夹具正文，周末整理了几条笔记。</p><p class="ad">夹具广告位，应被黑名单过滤。</p></div>]]></content:encoded>
+        </item>
+      </channel>
+    </rss>
+    """
+
+    static let dictHTML = """
+    <!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><title>测试词条</title></head><body>
+    <div class="site-header">词典首页</div>
+    <div class="entry" data-word="测试"><h2 class="word">测试</h2><p class="pinyin">cè shì</p>
+    <p>夹具释义：考查、测验某物的性能或效果。</p></div>
+    <div class="ad">广告位</div>
+    </body></html>
+    """
+
+    static let ruleSubJSON = """
+    [
+      {"sourceUrl": "https://rss.fixture.test/feed", "sourceName": "测试订阅源（规则订阅已更新）", "sourceGroup": "测试", "enabled": true,
+       "ruleArticles": "tag.item", "ruleTitle": "tag.title@text", "ruleLink": "tag.link@text", "rulePubDate": "tag.pubDate@text",
+       "ruleDescription": "tag.description@text", "ruleContent": "tag.content:encoded@text", "sourceComment": "由规则订阅更新"},
+      {"sourceUrl": "https://rss.fixture.test/extra", "sourceName": "规则订阅新增源", "sourceGroup": "测试", "enabled": true,
+       "ruleArticles": "tag.item", "ruleTitle": "tag.title@text", "ruleLink": "tag.link@text", "rulePubDate": "tag.pubDate@text",
+       "ruleDescription": "tag.description@text"}
+    ]
+    """
+
+    static let routes: [Route] = [
+        Route(prefix: feedURL, statusCode: 200, headers: ["Content-Type": "application/rss+xml; charset=utf-8"], body: feedXML),
+        Route(prefix: "https://dict.fixture.test/lookup", statusCode: 200, headers: ["Content-Type": "text/html; charset=utf-8"], body: dictHTML),
+        Route(prefix: ruleSubURL, statusCode: 200, headers: ["Content-Type": "application/json; charset=utf-8"], body: ruleSubJSON),
+        Route(prefix: "https://rss.fixture.test/post/", statusCode: 200, headers: ["Content-Type": "text/html; charset=utf-8"], body: "<html><body><div class=\"entry\"><p>夹具文章页面正文。</p></div></body></html>")
+    ]
+
+    static func transport() -> HTTPClient {
+        FixtureHTTPClient(routes: routes)
+    }
+
+    static func seed() -> Seed {
+        var source = RssSource(
+            sourceUrl: feedURL, sourceName: "测试订阅源", sourceGroup: "测试", enabled: true,
+            ruleArticles: "tag.item", ruleTitle: "tag.title@text", ruleLink: "tag.link@text",
+            ruleContent: "tag.content:encoded@text", ruleImage: nil, ruleDescription: "tag.description@text",
+            rulePubDate: "tag.pubDate@text", ruleNextPage: nil
+        )
+        source.sourceComment = "UI 自动化夹具订阅源"
+        source.enableReadRecord = true
+        source.customOrder = 0
+
+        let dict = DictRule(
+            id: 1, name: "测试词典", urlRule: "https://dict.fixture.test/lookup?wd={{key}}",
+            showRule: "class.entry@text", enabled: true, sortNumber: 0
+        )
+        let txt = TxtTocRule(
+            id: 1, name: "夹具章节规则", rule: "^第[一二三四五六七八九十]+章\\s+.*$", example: "第一章 晨间随笔",
+            enable: true, serialNumber: 0
+        )
+        let sub = RuleSub(
+            id: 1, name: "测试规则订阅", url: ruleSubURL, type: 1, autoUpdate: false, enabled: true,
+            customOrder: 1, update: 0, updateInterval: 1, silentUpdate: false
+        )
+        return Seed(sources: [source], dictRules: [dict], txtRules: [txt], ruleSubs: [sub])
+    }
+}
+
+/// 同步前缀匹配的本地夹具传输层（不联网）。
+struct FixtureHTTPClient: HTTPClient {
+    let routes: [RSSUITestFixture.Route]
+
+    func send(_ request: HTTPRequest) async throws -> HTTPResponse {
+        let url = request.url.absoluteString
+        for route in routes where url.hasPrefix(route.prefix) {
+            return HTTPResponse(
+                url: request.url, statusCode: route.statusCode, headers: route.headers,
+                data: Data(route.body.utf8), durationMilliseconds: 1
+            )
+        }
+        throw LegadoError.network("UI 夹具未配置路由：\(url)")
+    }
+}
+#endif

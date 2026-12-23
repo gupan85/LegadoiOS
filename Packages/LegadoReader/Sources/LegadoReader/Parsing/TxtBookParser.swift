@@ -165,6 +165,44 @@ public enum TxtBookParser {
 
     // MARK: - Rules
 
+    /// 规则管理页「示例测试」：判断单条规则是否命中给定样例行（忽略规则启用状态；与分章判定同一逻辑）。
+    public static func ruleMatchesLine(_ rule: TxtTocRule, line: String) -> Bool {
+        let pattern = rule.rule.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !pattern.isEmpty, let regex = try? NSRegularExpression(pattern: pattern) else { return false }
+        return headingMatch(line: line, regex: regex)
+    }
+
+    /// 校验规则正则是否合法。
+    public static func validateRulePattern(_ pattern: String) -> String? {
+        let trimmed = pattern.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "规则内容不能为空" }
+        do {
+            _ = try NSRegularExpression(pattern: trimmed)
+            return nil
+        } catch {
+            return "正则表达式非法：\(error.localizedDescription)"
+        }
+    }
+
+    /// 对样本文本执行分章（与导入 TXT 相同的标题判定逻辑），返回章节标题与各章字符数，供规则验证页展示。
+    public static func previewChapters(text: String, rules: [TxtTocRule], fallbackChunkLength: Int = 4000) -> [(title: String, length: Int)] {
+        let normalized = normalizeNewlines(text)
+        return splitChapters(text: normalized, rules: rules, fallbackChunkLength: max(500, fallbackChunkLength))
+            .map { (title: $0.title, length: $0.content.utf16.count) }
+    }
+
+    /// 样本文本中被启用规则识别为标题的行（去首尾空白后，保持出现顺序）。
+    public static func matchedHeadingLines(in text: String, rules: [TxtTocRule]) -> [String] {
+        let compiled = compileRules(rules)
+        var result: [String] = []
+        for rawLine in normalizeNewlines(text).components(separatedBy: "\n") {
+            let trimmed = rawLine.trimmingCharacters(in: CharacterSet(charactersIn: " \t\u{3000}\u{00A0}\u{FEFF}"))
+            guard trimmed.count >= 2, trimmed.count <= 50 else { continue }
+            if matchesAnyRegex(trimmed, rules: compiled) { result.append(trimmed) }
+        }
+        return result
+    }
+
     private static func compileRules(_ rules: [TxtTocRule]) -> [NSRegularExpression] {
         var patterns: [String] = []
         let enabled = rules.filter(\.enable).sorted { $0.serialNumber < $1.serialNumber }
@@ -178,13 +216,19 @@ public enum TxtBookParser {
     }
 
     private static func matchesAnyRule(_ line: String, rules: [NSRegularExpression]) -> Bool {
+        matchesAnyRegex(line, rules: rules)
+    }
+
+    /// 标题行命中判定：整行匹配，或从行首命中且结束位置在行尾 1 字符内（未锚定 `$` 的规则也生效）。
+    static func headingMatch(line: String, regex: NSRegularExpression) -> Bool {
         let range = NSRange(location: 0, length: (line as NSString).length)
-        for regex in rules {
-            guard let match = regex.firstMatch(in: line, options: [], range: range) else { continue }
-            if match.range == range { return true }
-            // 规则未锚定结束符时，允许匹配到行尾
-            if match.range.location == 0, match.range.location + match.range.length >= range.length - 1 { return true }
-        }
+        guard let match = regex.firstMatch(in: line, options: [], range: range) else { return false }
+        if match.range == range { return true }
+        return match.range.location == 0 && match.range.location + match.range.length >= range.length - 1
+    }
+
+    static func matchesAnyRegex(_ line: String, rules: [NSRegularExpression]) -> Bool {
+        for regex in rules where headingMatch(line: line, regex: regex) { return true }
         return false
     }
 

@@ -58,22 +58,23 @@ enum LocalBookImporter {
 
     // MARK: - Parse
 
-    static func parse(data: Data, fileName: String) async throws -> ParsedBook {
+    /// - Parameter rules: 指定 TXT 目录规则（来自数据库规则管理）；nil 时使用内置默认规则。
+    static func parse(data: Data, fileName: String, rules: [TxtTocRule]? = nil) async throws -> ParsedBook {
         let ext = (fileName as NSString).pathExtension.lowercased()
-        let rules = loadBundledTxtRules()
+        let effectiveRules = rules ?? loadBundledTxtRules()
         return try await Task.detached(priority: .userInitiated) {
             let parsed: ParsedBook
             switch ext {
             case "epub":
                 parsed = try EpubBookParser.parse(data: data)
             case "txt", "text":
-                parsed = try TxtBookParser.parse(data: data, fileName: fileName, rules: rules)
+                parsed = try TxtBookParser.parse(data: data, fileName: fileName, rules: effectiveRules)
             default:
                 // 无扩展名/未知扩展名：按魔数嗅探（ZIP → EPUB，否则 TXT）
                 if data.count >= 4, data[data.startIndex] == 0x50, data[data.startIndex + 1] == 0x4B {
                     parsed = try EpubBookParser.parse(data: data)
                 } else {
-                    parsed = try TxtBookParser.parse(data: data, fileName: fileName, rules: rules)
+                    parsed = try TxtBookParser.parse(data: data, fileName: fileName, rules: effectiveRules)
                 }
             }
             // 拆分超长章节：纯文本章节超过 2 万 UTF-16 时按段落拆成多个子章节（HTML 章节保持原样）。

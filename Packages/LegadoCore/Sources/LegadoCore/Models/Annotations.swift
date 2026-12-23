@@ -440,14 +440,20 @@ public struct TxtTocRule: Codable, Sendable, Hashable, Identifiable {
     public var id: Int64
     public var name: String
     public var rule: String
+    /// 命中标题后的二次处理（JS 表达式，`result` 为命中文本；空串表示不处理）。
+    public var replacement: String
     public var example: String?
     public var enable: Bool
     public var serialNumber: Int
 
-    public init(id: Int64 = 0, name: String, rule: String, example: String? = nil, enable: Bool = true, serialNumber: Int = 0) {
+    public init(
+        id: Int64 = 0, name: String, rule: String, example: String? = nil,
+        enable: Bool = true, serialNumber: Int = -1, replacement: String = ""
+    ) {
         self.id = id
         self.name = name
         self.rule = rule
+        self.replacement = replacement
         self.example = example
         self.enable = enable
         self.serialNumber = serialNumber
@@ -458,9 +464,10 @@ public struct TxtTocRule: Codable, Sendable, Hashable, Identifiable {
         id = try c.decodeIfPresent(Int64.self, forKey: .id) ?? 0
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
         rule = try c.decodeIfPresent(String.self, forKey: .rule) ?? ""
+        replacement = try c.decodeIfPresent(String.self, forKey: .replacement) ?? ""
         example = try c.decodeIfPresent(String.self, forKey: .example)
         enable = try c.decodeIfPresent(Bool.self, forKey: .enable) ?? true
-        serialNumber = try c.decodeIfPresent(Int.self, forKey: .serialNumber) ?? 0
+        serialNumber = try c.decodeIfPresent(Int.self, forKey: .serialNumber) ?? -1
     }
 }
 
@@ -548,18 +555,66 @@ public struct RuleSub: Codable, Sendable, Hashable, Identifiable {
     public var id: Int64
     public var name: String
     public var url: String
+    /// 0 书源，1 订阅源，2 替换规则（对齐 Android `RuleSub.type`）。
     public var type: Int
+    public var customOrder: Int
     public var autoUpdate: Bool
+    public var update: Int64
+    /// 自动更新间隔（小时；0 表示不按间隔跳过）。
+    public var updateInterval: Int
+    /// 静默更新：发现新版本直接写入，不弹确认。
+    public var silentUpdate: Bool
+    /// 访问链接前执行的 JS 规则。
+    public var js: String?
+    /// 显示规则（预留，对齐 Android 字段）。
+    public var showRule: String?
+    /// 绑定的源链接（可调用源变量/资源；预留）。
+    public var sourceUrl: String?
+    /// iOS 保留开关（Android 无此列；默认启用）。
     public var enabled: Bool
 
     public var idString: String { "\(id)" }
 
-    public init(id: Int64 = 0, name: String, url: String, type: Int = 0, autoUpdate: Bool = true, enabled: Bool = true) {
+    public init(
+        id: Int64 = 0, name: String, url: String, type: Int = 0, autoUpdate: Bool = false,
+        enabled: Bool = true, customOrder: Int = 0, update: Int64 = 0, updateInterval: Int = 0,
+        silentUpdate: Bool = false, js: String? = nil, showRule: String? = nil, sourceUrl: String? = nil
+    ) {
         self.id = id
         self.name = name
         self.url = url
         self.type = type
+        self.customOrder = customOrder
         self.autoUpdate = autoUpdate
+        self.update = update
+        self.updateInterval = updateInterval
+        self.silentUpdate = silentUpdate
+        self.js = js
+        self.showRule = showRule
+        self.sourceUrl = sourceUrl
         self.enabled = enabled
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(Int64.self, forKey: .id) ?? 0
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        url = try c.decodeIfPresent(String.self, forKey: .url) ?? ""
+        type = try c.decodeIfPresent(Int.self, forKey: .type) ?? 0
+        customOrder = try c.decodeIfPresent(Int.self, forKey: .customOrder) ?? 0
+        autoUpdate = try c.decodeIfPresent(Bool.self, forKey: .autoUpdate) ?? false
+        update = try c.decodeIfPresent(Int64.self, forKey: .update) ?? 0
+        updateInterval = try c.decodeIfPresent(Int.self, forKey: .updateInterval) ?? 0
+        silentUpdate = try c.decodeIfPresent(Bool.self, forKey: .silentUpdate) ?? false
+        js = try c.decodeIfPresent(String.self, forKey: .js)
+        showRule = try c.decodeIfPresent(String.self, forKey: .showRule)
+        sourceUrl = try c.decodeIfPresent(String.self, forKey: .sourceUrl)
+        enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
+    }
+
+    /// 是否到达自动更新间隔（小时）；`updateInterval <= 0` 视为未到期（避免每次启动都请求）。
+    public func isDue(nowMillis: Int64) -> Bool {
+        guard autoUpdate, enabled, updateInterval > 0 else { return false }
+        return update + Int64(updateInterval) * 3_600_000 <= nowMillis
     }
 }

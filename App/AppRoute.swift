@@ -16,6 +16,11 @@ enum AppRoute: Hashable {
     case webDav
     case autoTask
     case cacheExport(Book)
+    case rssSourceList
+    case rssCache
+    case ruleSubs
+    case dictRules
+    case txtTocRules
 }
 
 /// 统一的路由视图构造器，各 Tab 的 NavigationStack 共用。
@@ -48,6 +53,16 @@ struct AppRouteView: View {
             AutoTaskView()
         case .cacheExport(let book):
             BookCacheExportView(book: book)
+        case .rssSourceList:
+            RssSourceListView()
+        case .rssCache:
+            RssCacheView()
+        case .ruleSubs:
+            RuleSubListView()
+        case .dictRules:
+            DictRulesView()
+        case .txtTocRules:
+            TxtTocRulesView()
         }
     }
 }

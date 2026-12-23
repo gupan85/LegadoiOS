@@ -15,6 +15,9 @@ public final class RuleEngineContext: @unchecked Sendable {
     private var runtimes: [String: JSRuntime] = [:]
     private var stores: [String: JSVariableStore] = [:]
     private var limiters: [String: RateLimiter] = [:]
+    private var rssRuntimes: [String: JSRuntime] = [:]
+    private var rssStores: [String: JSVariableStore] = [:]
+    private var rssLimiters: [String: RateLimiter] = [:]
 
     public init(
         http: HTTPClient,
@@ -73,5 +76,52 @@ public final class RuleEngineContext: @unchecked Sendable {
     /// 预热/重置某书源的 JS 运行时（例如书源被编辑后）。
     public func invalidateRuntime(for source: BookSource) {
         lock.withLock { _ = runtimes.removeValue(forKey: source.bookSourceUrl) }
+    }
+
+    // MARK: - RSS 订阅源（与书源命名空间隔离）
+
+    public func variableStore(for source: RssSource) -> JSVariableStore {
+        let key = source.sourceUrl
+        return lock.withLock {
+            if let store = rssStores[key] { return store }
+            let store = JSVariableStore()
+            rssStores[key] = store
+            return store
+        }
+    }
+
+    /// 同一订阅源复用同一个 JSRuntime（共享顶层作用域、变量与登录信息）；首次创建时执行 jsLib。
+    public func runtime(for source: RssSource) -> JSRuntime {
+        let key = source.sourceUrl
+        if let existing = lock.withLock({ rssRuntimes[key] }) { return existing }
+        let store = variableStore(for: source)
+        let runtime = JSRuntime(
+            http: http,
+            rssSource: source,
+            variables: store,
+            cacheStore: cacheStore,
+            logs: logs,
+            baseUrlProvider: { source.sourceUrl }
+        )
+        if let jsLib = source.jsLib, !jsLib.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            _ = runtime.evaluateSync(jsLib)
+        }
+        lock.withLock { rssRuntimes[key] = runtime }
+        return runtime
+    }
+
+    public func rateLimiter(for source: RssSource) -> RateLimiter? {
+        let key = source.sourceUrl
+        return lock.withLock {
+            if let existing = rssLimiters[key] { return existing }
+            guard let limiter = RateLimiter.from(concurrentRate: source.concurrentRate) else { return nil }
+            rssLimiters[key] = limiter
+            return limiter
+        }
+    }
+
+    /// 订阅源被编辑后重置其 JS 运行时。
+    public func invalidateRuntime(for source: RssSource) {
+        lock.withLock { _ = rssRuntimes.removeValue(forKey: source.sourceUrl) }
     }
 }

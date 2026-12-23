@@ -32,6 +32,14 @@ final class AppEnvironment {
     var httpTTSEngines: [HttpTTS] = []
     /// 全局朗读控制器（后台播放在阅读器退出后继续；Phase 5）。
     let readAloud = ReadAloudController()
+    /// Phase 7：RSS 订阅源/文章缓存/收藏/阅读记录与规则数据（写入统一走 `AppEnvironment+RSS*.swift`）。
+    var rssSources: [RssSource] = []
+    var rssArticles: [RssArticle] = []
+    var rssStars: [RssStar] = []
+    var rssReadRecords: [RssReadRecord] = []
+    var ruleSubs: [RuleSub] = []
+    var dictRules: [DictRule] = []
+    var txtTocRules: [TxtTocRule] = []
     /// HTTP TTS 音频缓存（下载模式持久化；流式模式不落盘）。
     let audioCache: AudioCacheService
     /// 系统朗读桥（Audio Session / Now Playing / 远程控制 / 中断与耳机事件）。
@@ -70,6 +78,8 @@ final class AppEnvironment {
     let logs: JSLogCollector
     let ruleContext: RuleEngineContext
     let webBook: WebBook
+    /// RSS 订阅源解析编排（Phase 7，与 `webBook` 共用 `ruleContext`；单测可注入 mock HTTP）。
+    let rssWebBook: RssWebBook
 
     private static let settingsKey = "legado.app.settings.v1"
     private static let readerConfigKey = "legado.reader.config.v1"
@@ -77,18 +87,22 @@ final class AppEnvironment {
     static let uiTestResetArgument = "--uitest-reset"
     private var didHandleLaunchArguments = false
 
-    init(store: LegadoStore? = nil) {
+    init(store: LegadoStore? = nil, http: HTTPClient? = nil) {
         self.settings = Self.loadSettings()
         self.readerConfig = Self.loadReaderConfig()
-        let http = URLSessionHTTPClient()
-        self.httpClient = http
+        let net = URLSessionHTTPClient()
+        self.httpClient = net
+        // 默认走 URLSession；单测可注入 Mock，UI 自动化在 `--uitest-rss-fixture` 下注入本地夹具传输层。
+        let transport: HTTPClient = http ?? Self.uiTestHTTPClient() ?? net
         self.audioCache = AudioCacheService { request in
-            try await http.send(request)
+            try await transport.send(request)
         }
         let logs = JSLogCollector()
         self.logs = logs
-        self.ruleContext = RuleEngineContext(http: http, logs: logs)
-        self.webBook = WebBook(context: ruleContext)
+        let context = RuleEngineContext(http: transport, logs: logs)
+        self.ruleContext = context
+        self.webBook = WebBook(context: context)
+        self.rssWebBook = RssWebBook(context: context)
         self.store = store
     }
 
@@ -111,6 +125,10 @@ final class AppEnvironment {
             await refreshHighlightRules()
             await refreshHttpTTSEngines()
             installReadAloudBridge()
+            await seedUITestRSSFixtureIfNeeded()
+            await refreshRss()
+            await refreshRssRules()
+            _ = await runAutoRuleSubUpdates(silentOnly: true)
             await refreshCounts()
             await refreshTransferState()
         } catch {

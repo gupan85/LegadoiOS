@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>示例科技周刊</title>
+    <link>https://rss.fixture.test/</link>
+    <item>
+      <title>第二页：旧文章归档</title>
+      <link>https://rss.fixture.test/post/0</link>
+      <pubDate>Sun, 20 Dec 2026 09:00:00 +0800</pubDate>
+      <description><![CDATA[<p>来自第二页的文章。</p>]]></description>
+      <content:encoded><![CDATA[<div class="entry"><p>第二页正文。</p></div>]]></content:encoded>
+    </item>
+  </channel>
+</rss>
