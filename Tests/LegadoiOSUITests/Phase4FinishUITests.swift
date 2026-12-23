@@ -28,7 +28,11 @@ final class Phase4FinishUITests: XCTestCase {
         XCTAssertTrue(waitForStatusContains(in: app, ".ap1", timeout: 6), "自动翻页未开启（探针 ap1）")
         // 关闭菜单等待自动翻页推进（默认 15 秒）
         let dim = anyElement(in: app, id: "reader.dim")
-        if dim.exists { dim.tap() }
+        XCTAssertTrue(dim.waitForExistence(timeout: 3), "关闭自动翻页菜单前遮罩不存在")
+        // 不用 dim.tap()：SwiftUI 的零内容遮罩在 Pro Max 上激活点是底部“目录”按钮中心，会误开目录面板。
+        // 直接点遮罩覆盖的正文区域，与真实用户点空白处收菜单一致。
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).tap()
+        XCTAssertTrue(waitForGone(dim, timeout: 3), "点 dim 后菜单未收起")
         XCTAssertTrue(waitForStatusAwayFrom(in: app, prefix: "ch1.p1/", timeout: 22), "自动翻页未推进页面")
         attachScreenshot(named: "67-reader-auto-page-advanced")
         openMenu(in: app)
@@ -43,7 +47,9 @@ final class Phase4FinishUITests: XCTestCase {
         XCTAssertTrue(paragraphButton.waitForExistence(timeout: 5), "缺少段落模式入口")
         paragraphButton.tap()
         let paragraphTitle = anyElement(in: app, id: "reader.paragraph.chapterTitle")
-        XCTAssertTrue(paragraphTitle.waitForExistence(timeout: 8), "段落模式未显示章节标题")
+        // 段落模式会自动滚到当前阅读段，Pro Max 上章节标题位于可视区上方（LazyVStack 尚未创建）。
+        // 动手向上滑回顶部再断言标题，这才是用户看得到的标题。
+        XCTAssertTrue(revealParagraphTitle(paragraphTitle, in: app), "段落模式未显示章节标题")
         XCTAssertTrue(waitForLabel(paragraphTitle, contains: "山雨欲来", timeout: 5), "段落模式标题应为当前章节")
         let paragraph = anyElement(in: app, id: "reader.paragraph.2")
         XCTAssertTrue(paragraph.waitForExistence(timeout: 5), "段落模式缺少段落条目")
@@ -52,6 +58,7 @@ final class Phase4FinishUITests: XCTestCase {
         XCTAssertTrue(nextChapter.waitForExistence(timeout: 4), "段落模式缺少下一章按钮")
         nextChapter.tap()
         XCTAssertTrue(waitForStatusContains(in: app, "ch2.", timeout: 15), "段落模式下一章未切换")
+        XCTAssertTrue(revealParagraphTitle(paragraphTitle, in: app), "段落模式下一章未显示章节标题")
         XCTAssertTrue(waitForLabel(paragraphTitle, contains: "夜行船", timeout: 8), "段落模式下一章标题未更新")
         XCTAssertTrue(waitForStatusContains(in: app, ".pm1", timeout: 6), "段落模式探针应为 pm1")
         attachScreenshot(named: "69-reader-paragraph-mode-ch2")
@@ -216,6 +223,27 @@ final class Phase4FinishUITests: XCTestCase {
     }
 
     @MainActor
+    private func waitForGone(_ element: XCUIElement, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if !element.exists { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        return !element.exists
+    }
+
+
+    /// 段落模式自动滚到当前阅读段后章节标题可能已在屏外；向上滑动直到标题重新出现。
+    @MainActor
+    private func revealParagraphTitle(_ title: XCUIElement, in app: XCUIApplication, maxSwipes: Int = 6) -> Bool {
+        var swipes = 0
+        while !title.exists && swipes < maxSwipes {
+            app.swipeDown(velocity: .slow)
+            swipes += 1
+        }
+        return title.exists
+    }
+
     private func anyElement(in app: XCUIApplication, id: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: id).firstMatch
     }

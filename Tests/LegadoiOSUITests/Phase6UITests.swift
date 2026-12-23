@@ -152,10 +152,15 @@ final class Phase6UITests: XCTestCase {
     }
 
     @MainActor
+    /// 底部悬浮“继续阅读”+ TabBar 会盖住表尾，isHittable 对被盖住的行仍为 true。
+    /// 滚到目标行完整露在悬浮条上方再返回。
     private func scrollTo(_ element: XCUIElement, in app: XCUIApplication, maxSwipes: Int = 8) {
+        let accessory = app.descendants(matching: .any)["accessory.continueReading"].firstMatch
         var swipes = 0
-        while !(element.exists && element.isHittable) && swipes < maxSwipes {
-            app.swipeUp(velocity: .slow)
+        while swipes < maxSwipes {
+            let limit = accessory.exists ? accessory.frame.minY - 8 : app.frame.height - 140
+            if element.exists && element.isHittable && element.frame.maxY <= limit { break }
+            if element.exists && element.frame.minY < 120 { app.swipeDown(velocity: .slow) } else { app.swipeUp(velocity: .slow) }
             swipes += 1
         }
     }

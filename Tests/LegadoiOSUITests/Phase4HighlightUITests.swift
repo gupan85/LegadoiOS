@@ -59,7 +59,9 @@ final class Phase4HighlightUITests: XCTestCase {
         let row = anyElement(in: app, prefix: "reader.highlight.row.")
         XCTAssertTrue(row.waitForExistence(timeout: 6), "标注页未显示标注行")
         XCTAssertTrue(waitForLabel(row, contains: "这是一条测试笔记", timeout: 8), "标注行未显示笔记内容")
-        XCTAssertTrue(waitForLabel(row, contains: "清晨的薄雾"), "标注行未显示原文片段")
+        // 长按点 (0.3, 0.4) 在不同屏幕尺寸会落到第一段或第二段（Pro Max 落到第二段），
+        // 两者都是合法原文；断言行内出现了实际命中段的原文，而不是写死第一段。
+        XCTAssertTrue(waitForLabelAny(row, contains: ["清晨的薄雾", "少年站在书阁的廊下"], timeout: 8), "标注行未显示原文片段")
         attachScreenshot(named: "48-reader-highlight-list")
 
         // 点击标注行跳转并关闭面板
@@ -234,6 +236,17 @@ final class Phase4HighlightUITests: XCTestCase {
         let label = statusElement(in: app).exists ? statusElement(in: app).label : "无"
         XCTFail("等待自动高亮命中数 >= \(minimum) 超时，当前：\(label)")
         return false
+    }
+
+
+    @MainActor
+    private func waitForLabelAny(_ element: XCUIElement, contains anyOf: [String], timeout: TimeInterval = 6) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if element.exists, anyOf.contains(where: { element.label.contains($0) }) { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        return element.exists && anyOf.contains(where: { element.label.contains($0) })
     }
 
     @MainActor

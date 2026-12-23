@@ -59,17 +59,21 @@ final class Phase2FlowUITests: XCTestCase {
 
         // 6. cURL 转换面板（滚动到搜索 URL 区域）
         let curlButton = app.buttons["从 cURL 转换"].firstMatch
+        // 底部悬浮“继续阅读”+ TabBar 会盖住表尾；isHittable 对被盖住的按钮仍为 true，
+        // 直接点会点中悬浮条。滚到按钮完整露出在悬浮条上方再点。
+        let accessory = app.descendants(matching: .any)["accessory.continueReading"].firstMatch
+        func clearOfOverlayLimit() -> CGFloat { accessory.exists ? accessory.frame.minY - 8 : app.frame.height - 140 }
         var attempts = 0
-        while !curlButton.isHittable && attempts < 6 {
-            app.swipeUp()
+        while attempts < 8 {
+            if curlButton.exists && curlButton.isHittable && curlButton.frame.maxY <= clearOfOverlayLimit() { break }
+            if curlButton.exists && curlButton.frame.minY < 120 { app.swipeDown() } else { app.swipeUp() }
             attempts += 1
         }
-        if curlButton.isHittable {
-            curlButton.tap()
-            XCTAssertTrue(app.navigationBars["cURL 转换"].waitForExistence(timeout: 5), "cURL 转换面板未出现")
-            attachScreenshot(named: "08-curl-sheet")
-            app.buttons["取消"].firstMatch.tap()
-        }
+        XCTAssertTrue(curlButton.exists && curlButton.isHittable && curlButton.frame.maxY <= clearOfOverlayLimit(), "滚动后 cURL 转换按钮仍被底部悬浮条遮挡")
+        curlButton.tap()
+        XCTAssertTrue(app.navigationBars["cURL 转换"].waitForExistence(timeout: 5), "cURL 转换面板未出现")
+        attachScreenshot(named: "08-curl-sheet")
+        app.buttons["取消"].firstMatch.tap()
         app.navigationBars["编辑书源"].buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.navigationBars["书源管理"].waitForExistence(timeout: 5))
 
