@@ -129,6 +129,8 @@ struct ReaderView: View {
                 ReaderReplaceSheet(model: model, colors: sheetColors)
             case .highlights:
                 ReaderHighlightsSheet(model: model, colors: sheetColors)
+            case .search:
+                ReaderSearchSheet(model: model, colors: sheetColors)
             }
         }
         .alert("标注笔记", isPresented: Binding(
@@ -257,7 +259,7 @@ struct ReaderView: View {
 
     /// 供 XCUITest 读取的页码探针（视觉不可见，不参与交互）。
     private var statusProbe: some View {
-        Text("ch\(model.chapterIndex + 1).p\(model.pageIndex + 1)/\(max(1, model.pages.count)).u\(model.unitCount).f=\(ReaderFontCatalog.probeKey(for: model.config.textFont)).r\(model.replaceHitRuleCount).rm\(model.replaceMatchCount).hl\(model.currentHighlightCount).hr\(model.ruleHighlightMatchCount)")
+        Text("ch\(model.chapterIndex + 1).p\(model.pageIndex + 1)/\(max(1, model.pages.count)).u\(model.unitCount).f=\(ReaderFontCatalog.probeKey(for: model.config.textFont)).r\(model.replaceHitRuleCount).rm\(model.replaceMatchCount).hl\(model.currentHighlightCount).hr\(model.ruleHighlightMatchCount).sr\(model.searchResultCount)")
             .font(.system(size: 2))
             .foregroundStyle(.clear)
             .frame(width: 2, height: 2)
@@ -362,6 +364,7 @@ private struct ReaderChrome: View {
             HStack(spacing: 4) {
                 barButton("目录", icon: "list.bullet", id: "reader.toc") { model.openSheet(.toc) }
                 barButton("书签", icon: "bookmark.text", id: "reader.bookmarks") { model.openSheet(.bookmarks) }
+                barButton("搜索", icon: "magnifyingglass", id: "reader.search") { model.openSheet(.search) }
                 barButton("进度", icon: "slider.horizontal.3", id: "reader.progress") { model.openSheet(.progress) }
                 barButton("排版", icon: "textformat.size", id: "reader.settings") { model.openSheet(.settings) }
                 barButton("标注", icon: "highlighter", id: "reader.highlights") { model.openSheet(.highlights) }

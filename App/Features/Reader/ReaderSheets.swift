@@ -1166,3 +1166,249 @@ struct ReaderHighlightsSheet: View {
         return formatter
     }()
 }
+
+// MARK: - 书内搜索
+
+/// 书内搜索面板：关键词 + 正则/替换净化/范围选项 + 结果列表（关键词着色）+ 点击跳转。
+struct ReaderSearchSheet: View {
+    let model: ReaderViewModel
+    let colors: ReaderColors
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var fieldFocused: Bool
+
+    private var canSearch: Bool {
+        !model.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var isFinishedEmpty: Bool {
+        if case .finished = model.searchPhase { return model.searchResults.isEmpty }
+        return false
+    }
+
+    private var summaryIsError: Bool {
+        if case .failed = model.searchPhase { return true }
+        return false
+    }
+
+    private var summaryText: String {
+        switch model.searchPhase {
+        case .idle:
+            return "支持全书 / 向后 / 向前范围；可选用正则与替换净化。"
+        case .searching(let done, let total):
+            return "正在搜索… \(done)/\(total) 章 · 已找到 \(model.searchResultCount) 处"
+        case .finished:
+            if model.searchResultCount == 0 {
+                return "未找到匹配内容（范围：\(scopeTitle)）"
+            }
+            let chapters = Set(model.searchResults.map(\.chapterIndex)).count
+            return "找到 \(model.searchResultCount) 处 · 覆盖 \(chapters) 章 · 用时 \(model.searchElapsedMilliseconds) ms"
+        case .failed(let message):
+            return message
+        }
+    }
+
+    private var scopeTitle: String {
+        switch model.searchScope {
+        case .all: return "全书"
+        case .down: return "当前位置及之后"
+        case .up: return "当前位置及之前"
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                searchBar
+                optionsBar
+                summaryBar
+                Divider().overlay(colors.divider.opacity(0.5))
+                resultsList
+            }
+            .background(colors.background.ignoresSafeArea())
+            .navigationTitle("书内搜索")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    if model.searchPhase.isSearching {
+                        Button("停止") { model.cancelSearch() }
+                            .accessibilityIdentifier("reader.search.stop")
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                        .accessibilityIdentifier("reader.search.done")
+                }
+            }
+        }
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private var searchBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.subheadline)
+                .foregroundStyle(colors.tip)
+            TextField("输入关键词或正则表达式", text: Binding(
+                get: { model.searchQuery },
+                set: { model.searchQuery = $0 }
+            ))
+            .focused($fieldFocused)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .submitLabel(.search)
+            .onSubmit { runSearch() }
+            .accessibilityIdentifier("reader.search.field")
+            if !model.searchQuery.isEmpty {
+                Button {
+                    model.clearSearch()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(colors.tip)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("清空搜索")
+                .accessibilityIdentifier("reader.search.clear")
+            }
+            Button("搜索") { runSearch() }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(canSearch ? colors.accent : colors.tip)
+                .disabled(!canSearch)
+                .accessibilityIdentifier("reader.search.submit")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(colors.text.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.horizontal, 16)
+        .padding(.top, 10)
+    }
+
+    private var optionsBar: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Picker("范围", selection: Binding(
+                get: { model.searchScope },
+                set: { model.searchScope = $0 }
+            )) {
+                Text("全书").tag(BookSearchScope.all)
+                Text("向后").tag(BookSearchScope.down)
+                Text("向前").tag(BookSearchScope.up)
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("reader.search.scope")
+            HStack(spacing: 18) {
+                Toggle("正则", isOn: Binding(
+                    get: { model.searchIsRegex },
+                    set: { model.searchIsRegex = $0 }
+                ))
+                .accessibilityIdentifier("reader.search.regex")
+                Toggle("替换净化", isOn: Binding(
+                    get: { model.searchUsesReplaceRule },
+                    set: { model.searchUsesReplaceRule = $0 }
+                ))
+                .accessibilityIdentifier("reader.search.replace")
+                Spacer(minLength: 0)
+            }
+            .font(.footnote)
+            .tint(colors.accent)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 10)
+    }
+
+    private var summaryBar: some View {
+        Text(summaryText)
+            .font(.caption)
+            .foregroundStyle(summaryIsError ? Color.orange : colors.tip)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .accessibilityIdentifier("reader.search.summary")
+    }
+
+    private var resultsList: some View {
+        ScrollView {
+            LazyVStack(spacing: 8) {
+                if isFinishedEmpty {
+                    VStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.title2)
+                            .foregroundStyle(colors.tip)
+                        Text("未找到「\(model.searchQuery)」")
+                            .font(.subheadline)
+                            .foregroundStyle(colors.text)
+                        Text("可尝试更换关键词、关闭正则或调整搜索范围。")
+                            .font(.caption)
+                            .foregroundStyle(colors.tip)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 36)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("reader.search.empty")
+                } else {
+                    ForEach(Array(model.searchResults.enumerated()), id: \.element.id) { index, match in
+                        resultRow(index: index, match: match)
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+        }
+        .scrollDismissesKeyboard(.immediately)
+    }
+
+    private func resultRow(index: Int, match: BookSearchMatch) -> some View {
+        Button {
+            fieldFocused = false
+            model.jumpToSearchMatch(match)
+            dismiss()
+        } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 6) {
+                    Text(match.chapterTitle.isEmpty ? "第 \(match.chapterIndex + 1) 章" : match.chapterTitle)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(colors.accent)
+                        .lineLimit(1)
+                    Spacer(minLength: 6)
+                    Text("#\(index + 1)")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(colors.tip)
+                }
+                Text(snippetText(match))
+                    .font(.footnote)
+                    .foregroundStyle(colors.text)
+                    .lineLimit(4)
+                    .multilineTextAlignment(.leading)
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(colors.text.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(colors.divider.opacity(0.45), lineWidth: 0.5)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("reader.search.row.\(index)")
+    }
+
+    private func snippetText(_ match: BookSearchMatch) -> AttributedString {
+        let ns = match.snippet as NSString
+        let start = min(max(0, match.snippetMatchOffset), ns.length)
+        let length = min(max(0, match.snippetMatchLength), ns.length - start)
+        var result = AttributedString(ns.substring(to: start))
+        var hit = AttributedString(ns.substring(with: NSRange(location: start, length: length)))
+        hit.font = .footnote.weight(.semibold)
+        hit.foregroundColor = colors.accent
+        hit.backgroundColor = colors.accent.opacity(0.18)
+        result.append(hit)
+        result.append(AttributedString(ns.substring(from: start + length)))
+        return result
+    }
+
+    private func runSearch() {
+        fieldFocused = false
+        model.startSearch()
+    }
+}

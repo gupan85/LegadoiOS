@@ -41,12 +41,25 @@ struct HighlightSelection: Identifiable, Equatable {
 @Observable
 final class ReaderViewModel {
     enum Sheet: String, Identifiable {
-        case toc, bookmarks, settings, progress, replace, highlights
+        case toc, bookmarks, settings, progress, replace, highlights, search
         var id: String { rawValue }
     }
 
     enum LoadState: Equatable {
         case idle, loading, ready, failed(String)
+    }
+
+    /// 书内搜索进度。
+    enum SearchPhase: Equatable {
+        case idle
+        case searching(done: Int, total: Int)
+        case finished
+        case failed(String)
+
+        var isSearching: Bool {
+            if case .searching = self { return true }
+            return false
+        }
     }
 
     /// 按需字体（宋体/楷体/圆体）下载进度状态。
@@ -91,6 +104,17 @@ final class ReaderViewModel {
     var noteEditingHighlight: BookHighlight?
     var noteDraft: String = ""
 
+    // 书内搜索（范围/替换/正则默认对齐 Android：全书、替换关、正则关）
+    var searchQuery: String = ""
+    var searchIsRegex: Bool = false
+    var searchUsesReplaceRule: Bool = false
+    var searchScope: BookSearchScope = .all
+    private(set) var searchPhase: SearchPhase = .idle
+    private(set) var searchResults: [BookSearchMatch] = []
+    private(set) var searchElapsedMilliseconds: Int = 0
+    /// 当前跳转到的搜索命中（在本章页面上以黄色底纹叠加显示）。
+    private(set) var searchActiveMatch: BookSearchMatch?
+
     var menuVisible = false
     var activeSheet: Sheet?
     var toast: String?
@@ -127,6 +151,8 @@ final class ReaderViewModel {
     @ObservationIgnored private var inFlightRenderKeys: Set<String> = []
     @ObservationIgnored private var didStart = false
     @ObservationIgnored private var batteryMonitoringConfigured = false
+    @ObservationIgnored private var searchTask: Task<Void, Never>?
+    @ObservationIgnored private var searchGeneration = 0
 
     private static let timeFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -601,7 +627,7 @@ final class ReaderViewModel {
         ruleMatchesCache[index] = highlightResult
         overlayCache[index] = HighlightOverlay(
             result: highlightResult,
-            manual: manualHighlightRanges(chapterIndex: index, processed: processed)
+            manual: extraHighlightRanges(chapterIndex: index, processed: processed)
         )
         if index == chapterIndex {
             replaceSummary = processedResult.replace
@@ -662,23 +688,40 @@ final class ReaderViewModel {
             return HighlightOverlay(result: result)
         }
         let overlay = HighlightOverlay(
-            result: result, manual: manualHighlightRanges(chapterIndex: chapterIndex, processed: content)
+            result: result, manual: extraHighlightRanges(chapterIndex: chapterIndex, processed: content)
         )
         overlayCache[chapterIndex] = overlay
         return overlay
     }
 
-    /// 标注增删改后重建全部叠加缓存并让当前页位图失效（不重新分页）。
+    /// 标注/搜索高亮变化后重建全部叠加缓存并让当前页位图失效（不重新分页）。
     private func rebuildHighlightOverlays() {
         overlayCache.removeAll()
         for (index, processed) in contentCache {
             let result = ruleMatchesCache[index] ?? HighlightRuleEngine.ChapterResult()
             overlayCache[index] = HighlightOverlay(
-                result: result, manual: manualHighlightRanges(chapterIndex: index, processed: processed)
+                result: result, manual: extraHighlightRanges(chapterIndex: index, processed: processed)
             )
         }
         pageImageCache.removeAllObjects()
         imageVersion += 1
+    }
+
+    /// 当前搜索命中在本章的页内高亮区间（黄色底纹，仅当前章）。
+    private func searchHighlightRanges(chapterIndex: Int, processed: ProcessedContent) -> [HighlightRuleEngine.Range] {
+        guard let match = searchActiveMatch, match.chapterIndex == chapterIndex,
+              match.position >= 0, match.length > 0,
+              match.position + match.length <= processed.bodyTextLength else { return [] }
+        return [HighlightRuleEngine.Range(
+            start: match.position, end: match.position + match.length,
+            style: Self.searchHighlightStyle, applyToTitle: false, applyToBody: true
+        )]
+    }
+
+    /// 一页正文的附加高亮区间：手动标注（锚点重定位）+ 当前搜索命中。
+    private func extraHighlightRanges(chapterIndex: Int, processed: ProcessedContent) -> [HighlightRuleEngine.Range] {
+        manualHighlightRanges(chapterIndex: chapterIndex, processed: processed)
+            + searchHighlightRanges(chapterIndex: chapterIndex, processed: processed)
     }
 
     private func pages(for processed: ProcessedContent, chapterIndex: Int, layoutPlan: ReaderLayoutPlan) async -> [TextPage] {
@@ -1240,6 +1283,155 @@ final class ReaderViewModel {
             end: highlight.chapterPosEnd, bookText: highlight.bookText
         )
         return anchor?.start ?? highlight.chapterPos
+    }
+
+    // MARK: - Book search
+
+    /// 搜索命中在当前页的标色（半透明琥珀底纹，区别于手动标注的 5 色）。
+    private static let searchHighlightStyle = HighlightStyle(fill: 0x99FFD54F, fillShape: "rounded")
+
+    /// 当前搜索结果数（供面板与探针使用）。
+    var searchResultCount: Int { searchResults.count }
+
+    /// 启动后台书内搜索（自动取消上一次未完成任务）。
+    func startSearch() {
+        searchTask?.cancel()
+        searchTask = Task { [weak self] in
+            await self?.performSearch()
+        }
+    }
+
+    /// 停止进行中的搜索，保留已找到的结果。
+    func cancelSearch() {
+        searchTask?.cancel()
+        searchTask = nil
+        guard case .searching = searchPhase else { return }
+        searchPhase = searchResults.isEmpty ? .idle : .finished
+    }
+
+    /// 清空搜索条件与结果，并移除页内搜索高亮。
+    func clearSearch() {
+        searchTask?.cancel()
+        searchTask = nil
+        searchGeneration += 1
+        searchQuery = ""
+        searchResults = []
+        searchPhase = .idle
+        searchElapsedMilliseconds = 0
+        if searchActiveMatch != nil {
+            searchActiveMatch = nil
+            rebuildHighlightOverlays()
+        }
+    }
+
+    /// 书内搜索主流程：逐章取正文 →（可选）应用替换净化 → 匹配 → 按范围过滤；测试可直接 await。
+    func performSearch() async {
+        searchGeneration += 1
+        let generation = searchGeneration
+        let query = searchQuery
+        let isRegex = searchIsRegex
+        let scope = searchScope
+        let useReplace = searchUsesReplaceRule
+        if let error = BookSearchEngine.validationError(pattern: query, isRegex: isRegex) {
+            searchTask = nil
+            searchResults = []
+            searchPhase = .failed(error)
+            return
+        }
+        guard !chapters.isEmpty else {
+            searchTask = nil
+            searchResults = []
+            searchPhase = .failed("没有可搜索的章节")
+            return
+        }
+        if searchActiveMatch != nil {
+            searchActiveMatch = nil
+            rebuildHighlightOverlays()
+        }
+        let anchor: BookSearchAnchor? = scope == .all
+            ? nil
+            : BookSearchAnchor(chapterIndex: chapterIndex, position: currentAnchorPosition)
+        searchResults = []
+        searchElapsedMilliseconds = 0
+        searchPhase = .searching(done: 0, total: chapters.count)
+        let started = CFAbsoluteTimeGetCurrent()
+        let rules = useReplace ? app.replaceRules(for: book) : []
+        let options = BookSearchOptions(isRegex: isRegex, scope: scope, anchor: anchor)
+        let indices: [Int]
+        switch scope {
+        case .all:
+            indices = Array(chapters.indices)
+        case .down:
+            let first = min(max(0, anchor?.chapterIndex ?? 0), chapters.count - 1)
+            indices = Array(first..<chapters.count)
+        case .up:
+            let last = min(max(0, anchor?.chapterIndex ?? chapters.count - 1), chapters.count - 1)
+            indices = Array((0...last).reversed())
+        }
+        let reSegment = book.readConfig?.reSegment ?? false
+        let bookName = book.name
+        let bookAuthor = book.author
+        var collected: [BookSearchMatch] = []
+        var scanned = 0
+        for index in indices {
+            guard !Task.isCancelled, generation == searchGeneration else { return }
+            let chapter = chapters[index]
+            let chapterTitle = chapter.title
+            do {
+                let raw = try await app.readerContent(book: book, chapter: chapter, chapters: chapters)
+                guard !Task.isCancelled, generation == searchGeneration else { return }
+                let outcome = await Task.detached(priority: .userInitiated) { () -> (ContentProcessor.ProcessResult, [BookSearchMatch]) in
+                    let processedResult = ContentProcessor.processDetailed(
+                        html: raw.content, title: raw.title,
+                        options: ContentProcessor.Options(
+                            reSegment: reSegment, removeDuplicateTitle: true,
+                            replaceRules: rules, bookName: bookName, bookAuthor: bookAuthor
+                        )
+                    )
+                    let processed = processedResult.content
+                    let matches = BookSearchEngine.search(
+                        text: processed.plainText, chapterIndex: index,
+                        chapterTitle: processed.title.isEmpty ? chapterTitle : processed.title,
+                        query: query, isRegex: isRegex
+                    )
+                    return (processedResult, matches)
+                }.value
+                guard !Task.isCancelled, generation == searchGeneration else { return }
+                if !outcome.0.replace.timedOutRuleIDs.isEmpty {
+                    await handleReplaceTimeouts(outcome.0.replace.timedOutRuleIDs)
+                }
+                collected.append(contentsOf: BookSearchEngine.select(outcome.1, options: options))
+                scanned += 1
+                searchResults = collected
+                searchPhase = .searching(done: scanned, total: indices.count)
+            } catch {
+                guard generation == searchGeneration else { return }
+                searchResults = collected
+                searchElapsedMilliseconds = Int(((CFAbsoluteTimeGetCurrent() - started) * 1000).rounded())
+                searchPhase = .failed(Self.message(error))
+                searchTask = nil
+                return
+            }
+        }
+        guard generation == searchGeneration else { return }
+        searchResults = collected
+        searchElapsedMilliseconds = Int(((CFAbsoluteTimeGetCurrent() - started) * 1000).rounded())
+        searchPhase = .finished
+        searchTask = nil
+    }
+
+    /// 跳转到搜索结果：同章直接定位，跨章加载后定位；命中在当前章页面以黄色底纹标出。
+    func jumpToSearchMatch(_ match: BookSearchMatch) {
+        activeSheet = nil
+        menuVisible = false
+        guard chapters.indices.contains(match.chapterIndex) else { return }
+        searchActiveMatch = match
+        rebuildHighlightOverlays()
+        if match.chapterIndex == chapterIndex, state == .ready, !pages.isEmpty {
+            jumpToPosition(match.position)
+            return
+        }
+        Task { await loadChapter(match.chapterIndex, target: .position(match.position)) }
     }
 
     // MARK: - Bookmarks
