@@ -65,6 +65,9 @@ public final class URLSessionHTTPClient: NSObject, HTTPClient, URLSessionTaskDel
         config.timeoutIntervalForResource = 90
         config.httpShouldSetCookies = true
         config.httpCookieAcceptPolicy = .always
+        // 与 WKWebView 登录共享同一 Cookie 存储（Phase 7 WebView 登录与 Cookie 同步）：
+        // ephemeral 会话默认使用私有存储，显式绑定 HTTPCookieStorage.shared 后原生请求可携带 WebView 登录 Cookie。
+        config.httpCookieStorage = .shared
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
         self.allowInsecureTLS = allowInsecureTLS
         super.init()
