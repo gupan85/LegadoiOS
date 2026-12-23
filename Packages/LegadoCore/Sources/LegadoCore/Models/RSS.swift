@@ -258,6 +258,26 @@ public struct RssCachePolicy: Sendable, Hashable {
     }
 }
 
+/// 文章缓存统计（缓存管理页展示与单测断言）。
+public struct RssCacheStats: Sendable, Hashable {
+    public var articleCount: Int
+    public var totalBytes: Int
+    public var readRecordCount: Int
+    public var starredCount: Int
+    public var perSourceCounts: [String: Int]
+
+    public init(
+        articleCount: Int = 0, totalBytes: Int = 0, readRecordCount: Int = 0,
+        starredCount: Int = 0, perSourceCounts: [String: Int] = [:]
+    ) {
+        self.articleCount = articleCount
+        self.totalBytes = totalBytes
+        self.readRecordCount = readRecordCount
+        self.starredCount = starredCount
+        self.perSourceCounts = perSourceCounts
+    }
+}
+
 /// 一次裁剪的计划结果（纯值，便于单测断言）。
 public struct RssCachePrunePlan: Sendable, Hashable {
     public var articleIDsToRemove: [String]

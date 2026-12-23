@@ -8,7 +8,7 @@ struct StorageTests {
     @Test("空库建表、版本校验、二次迁移幂等")
     func migration() async throws {
         let store = try LegadoStore.inMemory()
-        #expect(try await store.schemaVersion() == 2)
+        #expect(try await store.schemaVersion() == 3)
         let tables = try await store.tableNames()
         #expect(tables.contains("books"))
         #expect(tables.contains("book_sources"))
@@ -18,7 +18,7 @@ struct StorageTests {
         #expect(tables.contains("local_contents"))
         #expect(tables.count >= 26)
         try await store.migrate()
-        #expect(try await store.schemaVersion() == 2)
+        #expect(try await store.schemaVersion() == 3)
     }
 
     @Test("书架与章节读写、进度更新、删除级联")
