@@ -33,6 +33,8 @@ packages:
     path: Packages/LegadoReader
   LegadoPlayback:
     path: Packages/LegadoPlayback
+  LegadoTransfer:
+    path: Packages/LegadoTransfer
 targets:
   LegadoiOS:
     type: application
@@ -49,6 +51,7 @@ targets:
       - package: LegadoUI
       - package: LegadoReader
       - package: LegadoPlayback
+      - package: LegadoTransfer
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.legado.ios

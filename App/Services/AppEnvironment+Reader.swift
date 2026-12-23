@@ -41,8 +41,12 @@ extension AppEnvironment {
     }
 
     /// 章节正文：本地书读 local_contents；网络书走 WebBook.content（与现网书源规则一致）。
-    func readerContent(book: Book, chapter: BookChapter, chapters: [BookChapter]) async throws -> (title: String, content: String) {
+    func readerContent(book: Book, chapter: BookChapter, chapters: [BookChapter], preferCache: Bool = true) async throws -> (title: String, content: String) {
         let store = try requireStore()
+        if preferCache, let cached = try? await store.cachedChapter(bookUrl: book.bookUrl, chapterIndex: chapter.index) {
+            try? await store.touchCachedChapter(bookUrl: book.bookUrl, chapterIndex: chapter.index)
+            return (cached.title, cached.content)
+        }
         if book.isLocal {
             guard let content = try await store.localContent(bookUrl: book.bookUrl, index: chapter.index) else {
                 throw LegadoError.reader("本地章节内容缺失：\(chapter.title)")

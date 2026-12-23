@@ -9,6 +9,7 @@ struct RootTabView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var selection: AppTab = .bookshelf
     @State private var bookshelfPath = NavigationPath()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         @Bindable var app = app
@@ -52,7 +53,25 @@ struct RootTabView: View {
         .background(theme.background.ignoresSafeArea())
         .task {
             await app.bootstrap()
+            await app.runDueAutoTasks()
             await PerfProbe.shared.runIfNeeded(app: app)
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            switch newPhase {
+            case .active:
+                // 回到前台补跑错过的自动任务/到期备份，并刷新缓存统计。
+                Task {
+                    await app.runDueAutoTasks()
+                    if await app.runAutoBackupIfDue() == false {
+                        await app.refreshAudioCacheState()
+                    }
+                    app.scheduleBackgroundTasks()
+                }
+            case .background:
+                app.scheduleBackgroundTasks()
+            default:
+                break
+            }
         }
     }
 }

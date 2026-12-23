@@ -87,6 +87,46 @@ struct ProfileView: View {
                     LabeledContent("藏书", value: "\(app.bookCount) 本")
                     LabeledContent("书源", value: "\(app.bookSourceCount) 个")
                     LabeledContent("数据库", value: app.store == nil ? (app.storeError == nil ? "打开中…" : "不可用") : "已连接")
+                    NavigationLink(value: AppRoute.cacheManagement) {
+                        HStack {
+                            Label("缓存管理", systemImage: "internaldrive")
+                            Spacer()
+                            Text("章节 \(app.chapterCacheStats?.totalChapters ?? 0) · 音频 \(app.audioCacheSnapshot?.fileCount ?? 0)")
+                                .font(.footnote)
+                                .foregroundStyle(theme.textSecondary)
+                        }
+                    }
+                    .accessibilityIdentifier("profile.cacheManagement")
+                    NavigationLink(value: AppRoute.backup) {
+                        HStack {
+                            Label("备份与恢复", systemImage: "externaldrive.badge.timemachine")
+                            Spacer()
+                            Text("ZIP")
+                                .font(.footnote)
+                                .foregroundStyle(theme.textSecondary)
+                        }
+                    }
+                    .accessibilityIdentifier("profile.backup")
+                    NavigationLink(value: AppRoute.webDav) {
+                        HStack {
+                            Label("WebDAV 同步", systemImage: "icloud.and.arrow.up")
+                            Spacer()
+                            Text(app.webDavServers.isEmpty ? "未配置" : "\(app.webDavServers.count) 个服务器")
+                                .font(.footnote)
+                                .foregroundStyle(theme.textSecondary)
+                        }
+                    }
+                    .accessibilityIdentifier("profile.webDav")
+                    NavigationLink(value: AppRoute.autoTask) {
+                        HStack {
+                            Label("自动任务", systemImage: "clock.arrow.circlepath")
+                            Spacer()
+                            Text("\(app.autoTaskRules.count) 个")
+                                .font(.footnote)
+                                .foregroundStyle(theme.textSecondary)
+                        }
+                    }
+                    .accessibilityIdentifier("profile.autoTask")
                 }
 
                 Section("关于") {
@@ -100,6 +140,7 @@ struct ProfileView: View {
             .background(theme.background)
             .navigationTitle("我的")
             .appRoutes()
+            .task { await app.refreshTransferState(); await app.refreshAudioCacheState() }
         }
     }
 

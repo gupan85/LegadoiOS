@@ -11,6 +11,11 @@ enum AppRoute: Hashable {
     case highlightRules
     case layoutArchive
     case ttsEngines
+    case cacheManagement
+    case backup
+    case webDav
+    case autoTask
+    case cacheExport(Book)
 }
 
 /// 统一的路由视图构造器，各 Tab 的 NavigationStack 共用。
@@ -33,6 +38,16 @@ struct AppRouteView: View {
             LayoutArchiveView()
         case .ttsEngines:
             TTSEngineListView()
+        case .cacheManagement:
+            CacheManagementView()
+        case .backup:
+            BackupView()
+        case .webDav:
+            WebDAVView()
+        case .autoTask:
+            AutoTaskView()
+        case .cacheExport(let book):
+            BookCacheExportView(book: book)
         }
     }
 }

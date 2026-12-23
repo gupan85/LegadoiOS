@@ -1,6 +1,7 @@
 import SwiftUI
 import LegadoCore
 import LegadoUI
+import LegadoTransfer
 
 extension SearchBook {
     /// 搜索结果转为书籍详情/书架模型（目录地址先默认指向详情页，加载详情后会更新）。
@@ -33,6 +34,7 @@ struct BookDetailView: View {
     @State private var isAdding = false
     @State private var introExpanded = false
     @State private var didLoad = false
+    @State private var autoTaskMessage: String?
 
     init(book: Book) {
         _book = State(initialValue: book)
@@ -164,7 +166,43 @@ struct BookDetailView: View {
                 .buttonStyle(.bordered)
                 .tint(theme.accent)
             }
+            HStack(spacing: 12) {
+                NavigationLink(value: AppRoute.cacheExport(book)) {
+                    Label("缓存与导出", systemImage: "arrow.down.circle")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .tint(theme.accent)
+                .accessibilityIdentifier("bookDetail.cacheExport")
+
+                Button {
+                    Task { await createAutoTask() }
+                } label: {
+                    Label("目录更新任务", systemImage: "clock.arrow.circlepath")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .tint(theme.accent)
+                .accessibilityIdentifier("bookDetail.autoTask")
+            }
+            if let autoTaskMessage {
+                Text(autoTaskMessage)
+                    .font(.footnote)
+                    .foregroundStyle(theme.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
+    }
+
+    /// 为当前书生成每天 08:00 的目录更新任务（同一本书已有任务时直接提示）。
+    private func createAutoTask() async {
+        if let existing = app.autoTaskRules.first(where: { $0.name == "更新《\(book.name)》" }) {
+            autoTaskMessage = "已有同一本书的目录更新任务（#\(existing.id)）"
+            return
+        }
+        let task = AutoTaskContext.bookUpdateTask(for: book)
+        let ok = await app.saveAutoTaskRule(task)
+        autoTaskMessage = ok ? "已创建目录更新任务，到「我的 → 自动任务」查看" : (app.transferMessage ?? "创建任务失败")
     }
 
     /// 已有阅读进度时显示「继续阅读」。

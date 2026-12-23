@@ -7,6 +7,7 @@ import LegadoNetwork
 import LegadoRuleEngine
 import LegadoUI
 import LegadoPlayback
+import LegadoTransfer
 
 /// 应用级依赖容器：设置、数据库、网络、规则引擎上下文。
 /// UI 只通过它取依赖，不直接创建存储或网络对象。
@@ -39,6 +40,31 @@ final class AppEnvironment {
     private(set) var readerConfig: ReadConfig = ReadConfig()
     /// 全屏阅读器呈现请求（由根视图以 `fullScreenCover` 承载，覆盖底栏与附属条）。
     var readerPresentation: ReaderPresentation?
+    /// Phase 6：离线章节缓存统计（缓存管理页 / 筛选条展示）。
+    var chapterCacheStats: ChapterCacheStats?
+    var chapterCacheSummaries: [ChapterCacheBookSummary] = []
+    /// Phase 6：音频缓存统计快照（按设置中的上限自动淘汰）。
+    var audioCacheSnapshot: AudioCacheStats?
+    /// Phase 6：章节缓存任务进度。
+    var chapterCacheProgress: ChapterCacheProgress?
+    var chapterCacheRunning = false
+    var chapterCacheLastResult: ChapterCacheRunResult?
+    @ObservationIgnored var activeChapterCacheService: ChapterCacheService?
+    /// Phase 6：导出任务进度与结果。
+    var exportProgress: ExportProgress?
+    var exportRunning = false
+    var exportResult: ExportResult?
+    var exportURLs: [URL] = []
+    var exportError: String?
+    /// Phase 6：自动任务 / WebDAV 状态。
+    var autoTaskRules: [AutoTaskRule] = []
+    var autoTaskLogs: [AutoTaskLog] = []
+    var autoTaskLastResults: [AutoTaskExecutionResult] = []
+    var webDavServers: [Server] = []
+    var webDavRemoteBackups: [WebDAVResource] = []
+    var webDavRemoteProgress: ProgressSyncDocument?
+    var webDavBusy = false
+    var transferMessage: String?
 
     let httpClient: URLSessionHTTPClient
     let logs: JSLogCollector
@@ -86,6 +112,7 @@ final class AppEnvironment {
             await refreshHttpTTSEngines()
             installReadAloudBridge()
             await refreshCounts()
+            await refreshTransferState()
         } catch {
             storeError = (error as? LegadoError)?.userMessage ?? error.localizedDescription
         }

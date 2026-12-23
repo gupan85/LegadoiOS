@@ -71,7 +71,7 @@ public actor LegadoStore {
     }
 
     /// 重建 FTS 索引（恢复备份后调用）。
-    func rebuildFTSIndexes() throws {
+    public func rebuildFTSIndexes() throws {
         try Self.rebuildFTS(db, available: ftsAvailable)
     }
 
