@@ -75,6 +75,12 @@ public struct ReadConfig: Codable, Sendable, Hashable {
     public var tipDividerColor: String
     public var pageAnim: Int
     public var pageAnimEInk: Int
+    /// 自动翻页间隔（秒）。
+    public var autoPageInterval: Int
+    /// 音量键翻页（音量上=上一页，音量下=下一页）。
+    public var volumeKeyPage: Bool
+    /// 禁用点击翻页（仍可点击中间区域打开菜单与命中标注）。
+    public var disableTapTurn: Bool
     public var textFullJustify: Bool
     public var textBottomJustify: Bool
     public var punctuationCompress: String
@@ -150,6 +156,9 @@ public struct ReadConfig: Codable, Sendable, Hashable {
         tipDividerColor: String = "#BDBDBD",
         pageAnim: Int = 0,
         pageAnimEInk: Int = 4,
+        autoPageInterval: Int = 15,
+        volumeKeyPage: Bool = false,
+        disableTapTurn: Bool = false,
         textFullJustify: Bool = true,
         textBottomJustify: Bool = true,
         punctuationCompress: String = "none",
@@ -224,6 +233,9 @@ public struct ReadConfig: Codable, Sendable, Hashable {
         self.tipDividerColor = tipDividerColor
         self.pageAnim = pageAnim
         self.pageAnimEInk = pageAnimEInk
+        self.autoPageInterval = autoPageInterval
+        self.volumeKeyPage = volumeKeyPage
+        self.disableTapTurn = disableTapTurn
         self.textFullJustify = textFullJustify
         self.textBottomJustify = textBottomJustify
         self.punctuationCompress = punctuationCompress
@@ -302,6 +314,9 @@ public struct ReadConfig: Codable, Sendable, Hashable {
         tipDividerColor = try c.decodeIfPresent(String.self, forKey: .tipDividerColor) ?? d.tipDividerColor
         pageAnim = try c.decodeIfPresent(Int.self, forKey: .pageAnim) ?? d.pageAnim
         pageAnimEInk = try c.decodeIfPresent(Int.self, forKey: .pageAnimEInk) ?? d.pageAnimEInk
+        autoPageInterval = try c.decodeIfPresent(Int.self, forKey: .autoPageInterval) ?? d.autoPageInterval
+        volumeKeyPage = try c.decodeIfPresent(Bool.self, forKey: .volumeKeyPage) ?? d.volumeKeyPage
+        disableTapTurn = try c.decodeIfPresent(Bool.self, forKey: .disableTapTurn) ?? d.disableTapTurn
         textFullJustify = try c.decodeIfPresent(Bool.self, forKey: .textFullJustify) ?? d.textFullJustify
         textBottomJustify = try c.decodeIfPresent(Bool.self, forKey: .textBottomJustify) ?? d.textBottomJustify
         punctuationCompress = try c.decodeIfPresent(String.self, forKey: .punctuationCompress) ?? d.punctuationCompress

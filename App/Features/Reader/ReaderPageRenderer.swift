@@ -418,6 +418,17 @@ enum ReaderPageRenderer {
                     )
                 }
             }
+            // 标点挤压：把排版阶段给出的逐字字距增量叠加到基准字距上（与断行测量一致）
+            if !line.punctuationKerns.isEmpty {
+                let kernKey = NSAttributedString.Key(rawValue: kCTKernAttributeName as String)
+                for adjustment in line.punctuationKerns
+                where adjustment.location >= 0 && adjustment.location < textLength {
+                    attributed.addAttribute(
+                        kernKey, value: NSNumber(value: Double(kern + adjustment.kern)),
+                        range: NSRange(location: adjustment.location, length: 1)
+                    )
+                }
+            }
             let ctLine = CTLineCreateWithAttributedString(attributed)
 
             let metrics = ReaderFontFactory.metrics(of: font)

@@ -62,18 +62,27 @@ enum LocalBookImporter {
         let ext = (fileName as NSString).pathExtension.lowercased()
         let rules = loadBundledTxtRules()
         return try await Task.detached(priority: .userInitiated) {
+            let parsed: ParsedBook
             switch ext {
             case "epub":
-                return try EpubBookParser.parse(data: data)
+                parsed = try EpubBookParser.parse(data: data)
             case "txt", "text":
-                return try TxtBookParser.parse(data: data, fileName: fileName, rules: rules)
+                parsed = try TxtBookParser.parse(data: data, fileName: fileName, rules: rules)
             default:
                 // 无扩展名/未知扩展名：按魔数嗅探（ZIP → EPUB，否则 TXT）
                 if data.count >= 4, data[data.startIndex] == 0x50, data[data.startIndex + 1] == 0x4B {
-                    return try EpubBookParser.parse(data: data)
+                    parsed = try EpubBookParser.parse(data: data)
+                } else {
+                    parsed = try TxtBookParser.parse(data: data, fileName: fileName, rules: rules)
                 }
-                return try TxtBookParser.parse(data: data, fileName: fileName, rules: rules)
             }
+            // 拆分超长章节：纯文本章节超过 2 万 UTF-16 时按段落拆成多个子章节（HTML 章节保持原样）。
+            let chapters = ChapterSplitter.splitOversized(parsed.chapters)
+            guard chapters.count != parsed.chapters.count else { return parsed }
+            return ParsedBook(
+                title: parsed.title, author: parsed.author, chapters: chapters,
+                coverData: parsed.coverData, resources: parsed.resources, kind: parsed.kind
+            )
         }.value
     }
 

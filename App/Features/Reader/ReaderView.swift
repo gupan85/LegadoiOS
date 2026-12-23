@@ -43,6 +43,10 @@ struct ReaderView: View {
             ZStack {
                 colors.background.ignoresSafeArea()
                 content(colors: colors, scheme: scheme)
+                if model.isParagraphMode, model.state == .ready {
+                    ReaderParagraphModeView(model: model, colors: colors, safeInsets: safeInsets)
+                        .transition(.opacity)
+                }
                 statusProbe
                 if model.menuVisible, model.state == .ready {
                     ReaderChrome(model: model, colors: colors, safeInsets: safeInsets, onClose: closeReader)
@@ -112,6 +116,7 @@ struct ReaderView: View {
         }
         .onDisappear {
             PerfProbe.shared.readerDisappeared(modelID: ObjectIdentifier(model).hashValue % 100000)
+            model.suspendForDismiss()
             Task { await model.persistProgressNow() }
         }
         .sheet(item: $model.activeSheet) { sheet in
@@ -131,6 +136,8 @@ struct ReaderView: View {
                 ReaderHighlightsSheet(model: model, colors: sheetColors)
             case .search:
                 ReaderSearchSheet(model: model, colors: sheetColors)
+            case .reviews:
+                ReaderReviewPlaceholderSheet(colors: sheetColors)
             }
         }
         .alert("标注笔记", isPresented: Binding(
@@ -149,6 +156,21 @@ struct ReaderView: View {
             if let editing = model.noteEditingHighlight {
                 Text(String(editing.bookText.prefix(80)))
             }
+        }
+        .alert("本书备忘", isPresented: Binding(
+            get: { model.memoEditing },
+            set: { presented in if !presented { model.cancelMemoEditing() } }
+        )) {
+            TextField("备忘内容…", text: Binding(
+                get: { model.memoDraft },
+                set: { model.memoDraft = $0 }
+            ))
+            .accessibilityIdentifier("reader.memo.field")
+            Button("取消", role: .cancel) { model.cancelMemoEditing() }
+            Button("保存") { model.saveMemoEditing() }
+                .accessibilityIdentifier("reader.memo.save")
+        } message: {
+            Text(model.book.name.isEmpty ? "本书备忘" : "《\(model.book.name)》备忘")
         }
     }
 
@@ -257,9 +279,11 @@ struct ReaderView: View {
         .accessibilityIdentifier("reader.failed")
     }
 
+    private var configFont: String { model.config.textFont }
+
     /// 供 XCUITest 读取的页码探针（视觉不可见，不参与交互）。
     private var statusProbe: some View {
-        Text("ch\(model.chapterIndex + 1).p\(model.pageIndex + 1)/\(max(1, model.pages.count)).u\(model.unitCount).f=\(ReaderFontCatalog.probeKey(for: model.config.textFont)).r\(model.replaceHitRuleCount).rm\(model.replaceMatchCount).hl\(model.currentHighlightCount).hr\(model.ruleHighlightMatchCount).sr\(model.searchResultCount)")
+        Text("ch\(model.chapterIndex + 1).p\(model.pageIndex + 1)/\(max(1, model.pages.count)).u\(model.unitCount).f=\(ReaderFontCatalog.probeKey(for: configFont)).r\(model.replaceHitRuleCount).rm\(model.replaceMatchCount).hl\(model.currentHighlightCount).hr\(model.ruleHighlightMatchCount).sr\(model.searchResultCount).pm\(model.isParagraphMode ? 1 : 0).ap\(model.isAutoPaging ? 1 : 0)")
             .font(.system(size: 2))
             .foregroundStyle(.clear)
             .frame(width: 2, height: 2)
@@ -338,6 +362,40 @@ private struct ReaderChrome: View {
             .buttonStyle(.plain)
             .accessibilityLabel(model.currentPageHasBookmark ? "移除书签" : "添加书签")
             .accessibilityIdentifier("reader.bookmark.toggle")
+            Menu {
+                Button {
+                    model.toggleAutoPage()
+                } label: {
+                    Label(model.isAutoPaging ? "停止自动翻页" : "自动翻页", systemImage: model.isAutoPaging ? "pause.circle" : "play.circle")
+                }
+                .accessibilityIdentifier("reader.autoPage")
+                Button {
+                    model.toggleParagraphMode()
+                } label: {
+                    Label("段落模式", systemImage: "list.bullet.below.rectangle")
+                }
+                .accessibilityIdentifier("reader.paragraphMode")
+                Button {
+                    model.startMemoEditing()
+                } label: {
+                    Label("本书备忘", systemImage: "note.text")
+                }
+                .accessibilityIdentifier("reader.memo")
+                Button {
+                    model.openSheet(.reviews)
+                } label: {
+                    Label("段评", systemImage: "text.bubble")
+                }
+                .accessibilityIdentifier("reader.reviews")
+            } label: {
+                Image(systemName: "ellipsis.circle")
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(colors.text)
+                    .frame(width: 38, height: 38)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("更多")
+            .accessibilityIdentifier("reader.more")
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)

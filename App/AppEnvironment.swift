@@ -86,7 +86,9 @@ final class AppEnvironment {
             }
         }
         UserDefaults.standard.removeObject(forKey: Self.settingsKey)
+        UserDefaults.standard.removeObject(forKey: Self.readerConfigKey)
         settings = Self.loadSettings()
+        readerConfig = ReadConfig()
     }
 
     func refreshCounts() async {

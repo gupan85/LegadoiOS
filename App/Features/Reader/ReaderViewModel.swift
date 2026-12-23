@@ -41,7 +41,7 @@ struct HighlightSelection: Identifiable, Equatable {
 @Observable
 final class ReaderViewModel {
     enum Sheet: String, Identifiable {
-        case toc, bookmarks, settings, progress, replace, highlights, search
+        case toc, bookmarks, settings, progress, replace, highlights, search, reviews
         var id: String { rawValue }
     }
 
@@ -115,6 +115,15 @@ final class ReaderViewModel {
     /// 当前跳转到的搜索命中（在本章页面上以黄色底纹叠加显示）。
     private(set) var searchActiveMatch: BookSearchMatch?
 
+    /// 段落模式（逐段列表 + 控制条 + VoiceOver）。
+    private(set) var isParagraphMode = false
+    /// 自动翻页进行中。
+    private(set) var isAutoPaging = false
+    /// 本书备忘内容与编辑态。
+    private(set) var bookMemo: String = ""
+    var memoEditing = false
+    var memoDraft: String = ""
+
     var menuVisible = false
     var activeSheet: Sheet?
     var toast: String?
@@ -153,6 +162,8 @@ final class ReaderViewModel {
     @ObservationIgnored private var batteryMonitoringConfigured = false
     @ObservationIgnored private var searchTask: Task<Void, Never>?
     @ObservationIgnored private var searchGeneration = 0
+    @ObservationIgnored private var autoPageTask: Task<Void, Never>?
+    @ObservationIgnored private var volumeKeyObserver: ReaderVolumeKeyObserver?
 
     private static let timeFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -173,7 +184,7 @@ final class ReaderViewModel {
         self.pendingPosition = max(0, position)
         self.chapterTitle = book.durChapterTitle ?? ""
         self.plan = ReaderLayoutPlan.resolve(
-            config: app.readerConfig,
+            config: Self.initialConfig(book: book, app: app),
             pageSize: CGSize(width: 393, height: 852),
             insets: ReaderInsets(top: 59, bottom: 34),
             scheme: .light
@@ -187,7 +198,30 @@ final class ReaderViewModel {
 
     // MARK: - Computed
 
-    var config: ReadConfig { app.readerConfig }
+    /// 当前生效排版配置：本书开启独立配置时用本书快照，否则用全局配置。
+    var config: ReadConfig {
+        if book.readConfig?.useIndependentConfig == true,
+           let stored = book.readConfig?.independentReadConfig {
+            return stored
+        }
+        return app.readerConfig
+    }
+
+    private static func initialConfig(book: Book, app: AppEnvironment) -> ReadConfig {
+        if book.readConfig?.useIndependentConfig == true,
+           let stored = book.readConfig?.independentReadConfig {
+            return stored
+        }
+        return app.readerConfig
+    }
+
+    private static func reversedChapters(_ source: [BookChapter]) -> [BookChapter] {
+        source.reversed().enumerated().map { index, chapter in
+            var copy = chapter
+            copy.index = index
+            return copy
+        }
+    }
 
     var appearanceMode: AppearanceMode { app.settings.appearanceMode }
 
@@ -294,11 +328,13 @@ final class ReaderViewModel {
             state = .failed("这本书没有可读章节")
             return
         }
-        chapters = loaded
+        chapters = book.readConfig?.reverseToc == true ? Self.reversedChapters(loaded) : loaded
         chapterIndex = min(max(0, chapterIndex), chapters.count - 1)
         chapterTitle = chapters[chapterIndex].title
         await loadBookmarks()
         await loadHighlights()
+        await loadMemo()
+        syncVolumeKeyObserver()
         // 按需下载的系统字体只对当前进程可见，首屏排版前先激活上次选择的字体。
         await prepareConfiguredFont()
         await loadChapter(chapterIndex, target: .position(pendingPosition), initial: true)
@@ -378,9 +414,20 @@ final class ReaderViewModel {
     /// 修改排版配置：立即重排当前章节并保持阅读位置。
     func updateConfig(_ mutate: (inout ReadConfig) -> Void) {
         let anchor = state == .ready ? currentAnchorPosition : pendingPosition
-        app.updateReaderConfig(mutate)
+        if book.readConfig?.useIndependentConfig == true {
+            var updated = config
+            mutate(&updated)
+            var bookConfig = book.readConfig ?? BookReadConfig()
+            bookConfig.independentReadConfig = updated
+            book.readConfig = bookConfig
+            let bookUrl = book.bookUrl
+            Task { await app.persistBookIndependentConfig(bookUrl: bookUrl, snapshot: updated) }
+        } else {
+            app.updateReaderConfig(mutate)
+        }
         rebuildPlans()
         pageImageCache.removeAllObjects()
+        syncVolumeKeyObserver()
         guard state == .ready else { return }
         scheduleRepaginate(anchor: anchor)
     }
@@ -418,7 +465,7 @@ final class ReaderViewModel {
 
     /// 启动时激活已配置的按需字体；失败不阻塞阅读（排版回退到苹方）。
     private func prepareConfiguredFont() async {
-        let name = app.readerConfig.textFont
+        let name = config.textFont
         guard !name.isEmpty, !ReaderFontLoader.isActive(name) else { return }
         let choice = ReaderFontCatalog.choice(for: name)
         if fontDownload == nil {
@@ -462,7 +509,7 @@ final class ReaderViewModel {
 
     private func applyFont(_ choice: ReaderFontChoice) {
         let target = choice.postScriptName
-        guard app.readerConfig.textFont != target else { return }
+        guard config.textFont != target else { return }
         updateConfig { config in
             config.textFont = target
             config.titleFont = target
@@ -470,7 +517,7 @@ final class ReaderViewModel {
     }
 
     private func rebuildPlans() {
-        let config = app.readerConfig
+        let config = self.config
         var resolved: [ReaderColorScheme: ReaderLayoutPlan] = [:]
         let pageSize = viewportSize.width > 1 ? viewportSize : CGSize(width: 393, height: 852)
         for scheme in ReaderColorScheme.allCases {
@@ -854,16 +901,16 @@ final class ReaderViewModel {
             menuVisible = false
             return
         }
-        guard state == .ready, !pages.isEmpty else { return }
+        guard state == .ready, !pages.isEmpty, !isParagraphMode else { return }
         if let hit = highlightHit(at: point, in: size) {
             highlightMenuTarget = hit
             return
         }
         let xRatio = point.x / max(1, size.width)
         if xRatio < 0.34 {
-            goPrevPage()
+            if !config.disableTapTurn { goPrevPage() }
         } else if xRatio > 0.66 {
-            goNextPage()
+            if !config.disableTapTurn { goNextPage() }
         } else {
             menuVisible = true
         }
@@ -1434,6 +1481,185 @@ final class ReaderViewModel {
         Task { await loadChapter(match.chapterIndex, target: .position(match.position)) }
     }
 
+    // MARK: - 自动翻页 / 音量键 / 交互开关
+
+    func toggleAutoPage() {
+        if isAutoPaging { stopAutoPage(toast: true) } else { startAutoPage() }
+    }
+
+    func startAutoPage() {
+        guard !isParagraphMode, state == .ready, !pages.isEmpty else { return }
+        isAutoPaging = true
+        autoPageTask?.cancel()
+        autoPageTask = Task { [weak self] in
+            await self?.runAutoPageLoop()
+        }
+        showToast("自动翻页已开启（每 \(max(1, min(120, config.autoPageInterval))) 秒）")
+    }
+
+    func stopAutoPage(toast: Bool = false) {
+        let wasActive = isAutoPaging
+        isAutoPaging = false
+        autoPageTask?.cancel()
+        autoPageTask = nil
+        if toast, wasActive { showToast("自动翻页已停止") }
+    }
+
+    private func runAutoPageLoop() async {
+        while !Task.isCancelled, isAutoPaging {
+            let interval = max(1, min(120, config.autoPageInterval))
+            try? await Task.sleep(for: .seconds(interval))
+            guard !Task.isCancelled, isAutoPaging else { return }
+            guard state == .ready, !isPaginating, !menuVisible, activeSheet == nil, !isParagraphMode else { continue }
+            let step = doublePage ? 2 : 1
+            if pageIndex + step < pages.count || chapterIndex + 1 < chapters.count {
+                goNextPage()
+            } else {
+                stopAutoPage()
+                showToast("已到全书末尾，自动翻页已停止")
+                return
+            }
+        }
+    }
+
+    /// 音量键翻页（音量上=上一页，音量下=下一页），仅在配置开启时生效。
+    func handleVolumeKey(up: Bool) {
+        guard config.volumeKeyPage, state == .ready, !isParagraphMode, activeSheet == nil, !menuVisible else { return }
+        if up { goPrevPage() } else { goNextPage() }
+    }
+
+    private func syncVolumeKeyObserver() {
+        if config.volumeKeyPage {
+            guard volumeKeyObserver == nil else { return }
+            let observer = ReaderVolumeKeyObserver()
+            observer.start { [weak self] up in
+                Task { @MainActor [weak self] in self?.handleVolumeKey(up: up) }
+            }
+            volumeKeyObserver = observer
+        } else {
+            volumeKeyObserver?.stop()
+            volumeKeyObserver = nil
+        }
+    }
+
+    /// 退出阅读器时停止自动翻页并释放音量键监听。
+    func suspendForDismiss() {
+        stopAutoPage()
+        volumeKeyObserver?.stop()
+        volumeKeyObserver = nil
+    }
+
+    // MARK: - 段落模式
+
+    /// 当前章可显示的文本段落（逐段模式数据源；不含图片段）。
+    var currentParagraphs: [ContentParagraph] {
+        contentCache[chapterIndex]?.paragraphs.filter(\.isText) ?? []
+    }
+
+    func toggleParagraphMode() {
+        if isParagraphMode { exitParagraphMode() } else { enterParagraphMode() }
+    }
+
+    func enterParagraphMode() {
+        guard state == .ready, !pages.isEmpty else { return }
+        stopAutoPage()
+        activeSheet = nil
+        menuVisible = false
+        highlightSelection = nil
+        highlightMenuTarget = nil
+        isParagraphMode = true
+    }
+
+    func exitParagraphMode() {
+        isParagraphMode = false
+    }
+
+    /// 段落模式点击某段：同步阅读位置（退出后落在此段所在页）。
+    func selectParagraph(_ paragraph: ContentParagraph) {
+        guard isParagraphMode, state == .ready else { return }
+        jumpToPosition(paragraph.utf16Offset)
+    }
+
+    func paragraphModeNextChapter() {
+        guard chapterIndex + 1 < chapters.count else { showToast("已是最后一章"); return }
+        Task { await loadChapter(chapterIndex + 1, target: .start) }
+    }
+
+    func paragraphModePrevChapter() {
+        guard chapterIndex > 0 else { showToast("已是第一章"); return }
+        Task { await loadChapter(chapterIndex - 1, target: .start) }
+    }
+
+    // MARK: - 本书独立配置 / 目录反转 / 备忘
+
+    var usesIndependentConfig: Bool { book.readConfig?.useIndependentConfig == true }
+
+    /// 开启/关闭本书独立排版：开启时快照当前全局配置，之后本书修改仅写本书、不影响全局。
+    func setUsesIndependentConfig(_ enabled: Bool) async {
+        var bookConfig = book.readConfig ?? BookReadConfig()
+        let anchor = state == .ready ? currentAnchorPosition : pendingPosition
+        bookConfig.useIndependentConfig = enabled
+        if enabled { bookConfig.independentReadConfig = app.readerConfig }
+        book.readConfig = bookConfig
+        rebuildPlans()
+        pageImageCache.removeAllObjects()
+        if state == .ready { scheduleRepaginate(anchor: anchor) }
+        _ = try? await app.setBookUseIndependentConfig(bookUrl: book.bookUrl, enabled: enabled, snapshot: app.readerConfig)
+        showToast(enabled ? "已启用本书独立排版" : "已恢复使用全局排版")
+    }
+
+    /// 反转/恢复目录顺序，保持当前章节与阅读位置。
+    func toggleReverseToc() async {
+        guard chapters.count > 1 else { return }
+        let currentAnchor = currentAnchorPosition
+        let oldIndex = min(max(0, chapterIndex), chapters.count - 1)
+        let enabled = !(book.readConfig?.reverseToc ?? false)
+        var bookConfig = book.readConfig ?? BookReadConfig()
+        bookConfig.reverseToc = enabled
+        book.readConfig = bookConfig
+        chapters = Self.reversedChapters(chapters)
+        let newIndex = chapters.count - 1 - oldIndex
+        chapterIndex = newIndex
+        pendingPosition = currentAnchor
+        await loadChapter(newIndex, target: .position(currentAnchor))
+        _ = try? await app.setBookReverseToc(bookUrl: book.bookUrl, enabled: enabled)
+        showToast(enabled ? "已反转目录" : "已恢复目录顺序")
+    }
+
+    func loadMemo() async {
+        bookMemo = (await app.memo(bookUrl: book.bookUrl))?.content ?? ""
+    }
+
+    func startMemoEditing() {
+        memoDraft = bookMemo
+        memoEditing = true
+        activeSheet = nil
+        menuVisible = false
+    }
+
+    func cancelMemoEditing() {
+        memoEditing = false
+        memoDraft = ""
+    }
+
+    func saveMemoEditing() {
+        let content = memoDraft
+        let memo = BookMemo(
+            bookUrl: book.bookUrl, content: content,
+            updatedAt: Int64(Date().timeIntervalSince1970 * 1000)
+        )
+        bookMemo = content
+        memoEditing = false
+        Task {
+            do {
+                try await app.saveMemo(memo)
+                showToast("本书备忘已保存")
+            } catch {
+                showToast("备忘保存失败")
+            }
+        }
+    }
+
     // MARK: - Bookmarks
 
     func loadBookmarks() async {
@@ -1661,7 +1887,7 @@ final class ReaderViewModel {
         for page: TextPage, isBlank: Bool,
         chapterIndex: Int, chapterTitle: String, pageIndex: Int, totalPages: Int, chapterCount: Int
     ) -> ReaderRenderInfo {
-        let config = app.readerConfig
+        let config = self.config
         let battery = Self.batteryPercent()
         let total = max(1, totalPages)
         let pageForProgress = totalPages == 0 ? 0 : min(max(0, pageIndex), totalPages - 1)

@@ -55,11 +55,15 @@ struct ReaderTocSheet: View {
                     }
                 }
                 .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
+                    ToolbarItemGroup(placement: .topBarLeading) {
                         Button("定位当前章") {
                             proxy.scrollTo(model.chapterIndex, anchor: .center)
                         }
                         .accessibilityIdentifier("toc.locate")
+                        Button("反转目录") {
+                            Task { await model.toggleReverseToc() }
+                        }
+                        .accessibilityIdentifier("toc.reverse")
                     }
                 }
             }
@@ -368,9 +372,12 @@ struct ReaderSettingsSheet: View {
             Form {
                 fontSection
                 appearanceSection
+                bookConfigSection
                 textSection
                 layoutSection
+                typographySection
                 decorationSection
+                interactionSection
                 marginSection
             }
             .scrollContentBackground(.hidden)
@@ -567,6 +574,79 @@ struct ReaderSettingsSheet: View {
             ))
             .accessibilityIdentifier("settings.underline")
         }
+    }
+
+    private var bookConfigSection: some View {
+        Section {
+            Toggle("本书独立排版", isOn: Binding(
+                get: { model.usesIndependentConfig },
+                set: { value in
+                    Task { await model.setUsesIndependentConfig(value) }
+                }
+            ))
+            .accessibilityIdentifier("settings.bookIndependent")
+        } header: {
+            Text("本书配置")
+        } footer: {
+            Text(model.usesIndependentConfig
+                ? "本书使用独立排版配置：字号/行距/边距/页眉页脚等修改仅影响本书，不改变全局默认。"
+                : "当前使用全局排版配置；开启后本书单独保存一份配置（以当前全局配置为初始快照）。")
+        }
+    }
+
+    private var typographySection: some View {
+        Section {
+            Picker("标点挤压", selection: Binding(
+                get: { PunctuationCompressMode(key: config.punctuationCompress) },
+                set: { value in model.updateConfig { $0.punctuationCompress = value.rawValue } }
+            )) {
+                ForEach(PunctuationCompressMode.allCases, id: \.rawValue) { mode in
+                    Text(mode.title).tag(mode)
+                }
+            }
+            .accessibilityIdentifier("settings.punctuationCompress")
+            Toggle("段首标点悬挂", isOn: Binding(
+                get: { config.hangingPunctuation },
+                set: { value in model.updateConfig { $0.hangingPunctuation = value } }
+            ))
+            .accessibilityIdentifier("settings.hangingPunctuation")
+        } header: {
+            Text("中文排版")
+        } footer: {
+            Text("标点挤压裁掉全角标点字框内的多余空白（相邻/行尾/全部）；段首标点悬挂让开引号挂进缩进区，首行正文与其他段落对齐。")
+        }
+    }
+
+    private var interactionSection: some View {
+        Section {
+            Picker("自动翻页间隔", selection: Binding(
+                get: { Self.nearestAutoPageInterval(config.autoPageInterval) },
+                set: { value in model.updateConfig { $0.autoPageInterval = value } }
+            )) {
+                ForEach([3, 5, 10, 15, 30], id: \.self) { seconds in
+                    Text("\(seconds) 秒").tag(seconds)
+                }
+            }
+            .accessibilityIdentifier("settings.autoPageInterval")
+            Toggle("音量键翻页", isOn: Binding(
+                get: { config.volumeKeyPage },
+                set: { value in model.updateConfig { $0.volumeKeyPage = value } }
+            ))
+            .accessibilityIdentifier("settings.volumeKeyPage")
+            Toggle("禁用点击翻页", isOn: Binding(
+                get: { config.disableTapTurn },
+                set: { value in model.updateConfig { $0.disableTapTurn = value } }
+            ))
+            .accessibilityIdentifier("settings.disableTapTurn")
+        } header: {
+            Text("翻页与交互")
+        } footer: {
+            Text("自动翻页在阅读菜单「更多」中开启/停止；音量上=上一页、音量下=下一页；禁用点击翻页后左右点击不翻页，仅中间区域打开菜单。")
+        }
+    }
+
+    private static func nearestAutoPageInterval(_ value: Int) -> Int {
+        [3, 5, 10, 15, 30].min(by: { abs($0 - value) < abs($1 - value) }) ?? 15
     }
 
     private var marginSection: some View {
@@ -1421,5 +1501,52 @@ struct ReaderSearchSheet: View {
     private func runSearch() {
         fieldFocused = false
         model.startSearch()
+    }
+}
+
+
+// MARK: - 段评入口占位
+
+/// 段评占位页：规则已就绪，真实评论 UI 留 Phase 9。
+struct ReaderReviewPlaceholderSheet: View {
+    let colors: ReaderColors
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 14) {
+                Image(systemName: "text.bubble")
+                    .font(.largeTitle)
+                    .foregroundStyle(colors.accent)
+                Text("段评")
+                    .font(.headline)
+                    .foregroundStyle(colors.text)
+                Text("段评规则已就绪；评论统计、详情、回复与发评界面将在 Phase 9 提供。")
+                    .font(.footnote)
+                    .foregroundStyle(colors.tip)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 28)
+                Button("知道了") { dismiss() }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(colors.accent)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 8)
+                    .background(colors.accent.opacity(0.12), in: Capsule())
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("reader.reviews.ok")
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(colors.background.ignoresSafeArea())
+            .navigationTitle("段评")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                        .accessibilityIdentifier("reader.reviews.done")
+                }
+            }
+        }
+        .presentationDetents([.medium])
+        .presentationDragIndicator(.visible)
     }
 }

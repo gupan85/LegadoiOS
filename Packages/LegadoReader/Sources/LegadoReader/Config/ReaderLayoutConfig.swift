@@ -183,6 +183,10 @@ public struct ReaderTextStyle: Sendable, Hashable {
     public var underlineMode: Int
     public var underlineWidth: CGFloat
     public var underlineDistance: CGFloat
+    /// 标点挤压模式（`ReadConfig.punctuationCompress`）。
+    public var punctuationCompress: PunctuationCompressMode
+    /// 段首标点悬挂。
+    public var hangingPunctuation: Bool
 
     public static func resolve(config: ReadConfig) -> ReaderTextStyle {
         let size = CGFloat(max(8, config.textSize))
@@ -221,7 +225,9 @@ public struct ReaderTextStyle: Sendable, Hashable {
             titleBottomSpacing: CGFloat(max(0, config.titleBottomSpacing)),
             underlineMode: config.underlineMode,
             underlineWidth: CGFloat(config.underlineWidth),
-            underlineDistance: CGFloat(config.underlineDistance)
+            underlineDistance: CGFloat(config.underlineDistance),
+            punctuationCompress: PunctuationCompressMode(key: config.punctuationCompress),
+            hangingPunctuation: config.hangingPunctuation
         )
     }
 }
@@ -385,6 +391,8 @@ public struct ReaderLayoutPlan: Sendable, Hashable {
         parts.append("spl:\(style.splitChapterTitle)")
         parts.append("tsp:\(style.titleTopSpacing):\(style.titleBottomSpacing)")
         parts.append("ul:\(style.underlineMode):\(style.underlineWidth):\(style.underlineDistance)")
+        parts.append("pc:\(style.punctuationCompress.rawValue)")
+        parts.append("hp:\(style.hangingPunctuation)")
         parts.append("ps:\(Int(g.pageSize.width.rounded()))x\(Int(g.pageSize.height.rounded()))")
         parts.append("in:\(g.insets.top),\(g.insets.bottom),\(g.insets.left),\(g.insets.right)")
         parts.append("pd:\(g.paddingTop),\(g.paddingBottom),\(g.paddingLeft),\(g.paddingRight)")

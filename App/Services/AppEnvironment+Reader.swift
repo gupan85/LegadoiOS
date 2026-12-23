@@ -67,4 +67,49 @@ extension AppEnvironment {
         await refreshBooks()
         return book
     }
+
+    /// 修改本书级配置（`Book.readConfig`）并持久化。
+    @discardableResult
+    func saveBookReadConfig(bookUrl: String, mutate: (inout BookReadConfig) -> Void) async throws -> Book? {
+        let store = try requireStore()
+        guard var book = try await store.book(bookUrl: bookUrl) else { return nil }
+        var config = book.readConfig ?? BookReadConfig()
+        mutate(&config)
+        book.readConfig = config
+        try await store.saveBook(book)
+        await refreshBooks()
+        return book
+    }
+
+    /// 开启/关闭本书独立排版配置；开启时写入当前全局排版快照。
+    @discardableResult
+    func setBookUseIndependentConfig(bookUrl: String, enabled: Bool, snapshot: ReadConfig) async throws -> Book? {
+        try await saveBookReadConfig(bookUrl: bookUrl) { config in
+            config.useIndependentConfig = enabled
+            if enabled { config.independentReadConfig = snapshot }
+        }
+    }
+
+    /// 便捷：直接修改本书排版快照（保留其他 `BookReadConfig` 字段）。
+    func persistBookIndependentConfig(bookUrl: String, snapshot: ReadConfig) async {
+        _ = try? await saveBookReadConfig(bookUrl: bookUrl) { config in
+            config.independentReadConfig = snapshot
+        }
+    }
+
+    /// 设置本书目录反转顺序。
+    @discardableResult
+    func setBookReverseToc(bookUrl: String, enabled: Bool) async throws -> Book? {
+        try await saveBookReadConfig(bookUrl: bookUrl) { $0.reverseToc = enabled }
+    }
+
+    /// 本书备忘（BookMemo）。
+    func memo(bookUrl: String) async -> BookMemo? {
+        guard let store = try? requireStore() else { return nil }
+        return try? await store.memo(bookUrl: bookUrl)
+    }
+
+    func saveMemo(_ memo: BookMemo) async throws {
+        try await requireStore().saveMemo(memo)
+    }
 }

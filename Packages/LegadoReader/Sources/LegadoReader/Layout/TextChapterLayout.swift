@@ -110,6 +110,8 @@ public struct TextChapterLayout: Sendable {
         }
 
         // MARK: 正文
+        let punctuationCompressor = style.punctuationCompress.enabled
+            ? PunctuationCompressor(font: bodyFont) : nil
         let bodyParagraphs = processed.paragraphs
         for (offset, paragraph) in bodyParagraphs.enumerated() {
             let paragraphNum = offset + 1
@@ -143,13 +145,24 @@ public struct TextChapterLayout: Sendable {
                 y += imageHeight
 
             case .text:
-                let indentPts = style.indentWidth
+                let indentPts = min(style.indentWidth, columnWidth)
                 let indentChars = style.indentCharCount
-                let firstWidth = max(20, columnWidth - indentPts)
+                // 段首标点悬挂：开引号挂进缩进区，正文首字与其他段落对齐（非 RTL 文本）。
+                var firstStartX = indentPts
+                if style.hangingPunctuation, indentPts > 0,
+                   HangingPunctuationRule.shouldHang(text: paragraph.text) {
+                    let hangWidth = HangingPunctuationRule.hangingWidth(
+                        text: paragraph.text, font: bodyFont, kern: bodyKern
+                    )
+                    firstStartX = max(0, indentPts - min(indentPts, hangWidth))
+                }
+                let firstWidth = max(20, columnWidth - firstStartX)
                 let drafts = ReaderLineBreaker.breakLines(
                     text: paragraph.text, font: bodyFont, kern: bodyKern,
                     firstWidth: firstWidth, nextWidth: columnWidth,
-                    paragraphOffset: paragraph.utf16Offset
+                    paragraphOffset: paragraph.utf16Offset,
+                    punctuation: punctuationCompressor,
+                    punctuationMode: style.punctuationCompress
                 )
                 let paragraphGap = bodyLineHeight * style.paragraphSpacingFactor
                 for (index, draft) in drafts.enumerated() {
@@ -161,7 +174,7 @@ public struct TextChapterLayout: Sendable {
                     }
                     if currentLines.isEmpty { gap = 0 }
                     if gap > 0 { y += gap }
-                    let startX = isFirst ? min(indentPts, columnWidth) : 0
+                    let startX = isFirst ? firstStartX : 0
                     let available = isFirst ? firstWidth : columnWidth
                     let line = TextLine(
                         text: draft.text,
@@ -180,7 +193,8 @@ public struct TextChapterLayout: Sendable {
                         isTitle: false,
                         isLeftLine: isFirst,
                         isParagraphEnd: draft.isParagraphEnd,
-                        extraLetterSpacing: 0
+                        extraLetterSpacing: 0,
+                        punctuationKerns: draft.kerns
                     )
                     currentLines.append(line)
                     y += bodyLineHeight
@@ -339,26 +353,41 @@ struct LineDraft: Sendable {
     var startOffset: Int
     var length: Int
     var isParagraphEnd: Bool
+    var kerns: [TextKernAdjustment] = []
 }
 
 enum ReaderLineBreaker {
     /// 用 `CTTypesetter` 按宽度断行；返回的行文本已 trim 尾部空白。
+    /// - punctuation: 提供时按 `punctuationMode` 挤压标点（段落级 + 行尾），逐字字距写入 `LineDraft.kerns`。
     static func breakLines(
         text: String,
         font: CTFont,
         kern: CGFloat,
         firstWidth: CGFloat,
         nextWidth: CGFloat,
-        paragraphOffset: Int
+        paragraphOffset: Int,
+        punctuation: PunctuationCompressor? = nil,
+        punctuationMode: PunctuationCompressMode = .none
     ) -> [LineDraft] {
         let ns = text as NSString
         let total = ns.length
         guard total > 0 else { return [] }
+        let kernKey = NSAttributedString.Key(rawValue: kCTKernAttributeName as String)
         let attributes: [NSAttributedString.Key: Any] = [
             NSAttributedString.Key(rawValue: kCTFontAttributeName as String): font,
-            NSAttributedString.Key(rawValue: kCTKernAttributeName as String): NSNumber(value: Double(kern))
+            kernKey: NSNumber(value: Double(kern))
         ]
-        let attributed = NSAttributedString(string: text, attributes: attributes)
+        let attributed = NSMutableAttributedString(string: text, attributes: attributes)
+        let paragraphAdjustment: PunctuationAdjustment = {
+            guard let punctuation, punctuationMode.enabled else { return PunctuationAdjustment() }
+            return punctuation.paragraphAdjustment(text: text, mode: punctuationMode)
+        }()
+        for (location, delta) in paragraphAdjustment.kerns where location >= 0 && location < total {
+            attributed.addAttribute(
+                kernKey, value: NSNumber(value: Double(kern + delta)),
+                range: NSRange(location: location, length: 1)
+            )
+        }
         let typesetter = CTTypesetterCreateWithAttributedString(attributed)
 
         var drafts: [LineDraft] = []
@@ -368,8 +397,6 @@ enum ReaderLineBreaker {
             guardCount += 1
             let available = max(8, drafts.isEmpty ? firstWidth : nextWidth)
             var count = CTTypesetterSuggestLineBreak(typesetter, start, Double(available))
-            if count <= 0 { count = 1 }
-            // 避免死循环
             if count <= 0 { count = 1 }
             var trimmed = count
             while trimmed > 1 {
@@ -389,14 +416,38 @@ enum ReaderLineBreaker {
                     var ascent: CGFloat = 0
                     var descent: CGFloat = 0
                     var leading: CGFloat = 0
-                    let width = CGFloat(CTLineGetTypographicBounds(ctLine, &ascent, &descent, &leading))
+                    var width = CGFloat(CTLineGetTypographicBounds(ctLine, &ascent, &descent, &leading))
                     let endOfParagraph = start + count >= total
+                    var kerns: [TextKernAdjustment] = []
+                    for (location, delta) in paragraphAdjustment.kerns
+                    where location >= start && location < start + trimmed {
+                        kerns.append(TextKernAdjustment(location: location - start, kern: delta))
+                    }
+                    // 行尾标点挤压：仅非段落末行，避免自然排版右边界无故缩进
+                    if let punctuation, punctuationMode.compressLineEnd, !endOfParagraph {
+                        let tail = punctuation.lineEndKern(
+                            lineText: lineText, paragraphStartOffset: start,
+                            alreadyCompressed: paragraphAdjustment.compressed, mode: punctuationMode
+                        )
+                        if tail.trim > 0 {
+                            width -= tail.trim
+                            for (location, delta) in tail.kerns where location >= 0 && location < trimmed {
+                                if let existing = kerns.firstIndex(where: { $0.location == location }) {
+                                    kerns[existing].kern += delta
+                                } else {
+                                    kerns.append(TextKernAdjustment(location: location, kern: delta))
+                                }
+                            }
+                        }
+                    }
+                    kerns.sort { $0.location < $1.location }
                     drafts.append(LineDraft(
                         text: lineText,
                         width: width,
                         startOffset: paragraphOffset + start,
                         length: trimmed,
-                        isParagraphEnd: endOfParagraph
+                        isParagraphEnd: endOfParagraph,
+                        kerns: kerns
                     ))
                 }
             }

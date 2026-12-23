@@ -49,6 +49,17 @@ public enum TextFontRole: String, Sendable, Hashable {
 
 // MARK: - TextLine
 
+/// 行内字距微调：`location` 为行文本内 UTF-16 下标，`kern` 为叠加在基准字距上的增量（标点挤压为负值）。
+public struct TextKernAdjustment: Sendable, Hashable {
+    public var location: Int
+    public var kern: CGFloat
+
+    public init(location: Int, kern: CGFloat) {
+        self.location = location
+        self.kern = kern
+    }
+}
+
 /// 排版后的一行。坐标以内容区左上角为原点，单位为 point。
 public struct TextLine: Sendable, Hashable {
     /// 行文本（已 trim 尾部空白；图片行为空串）。
@@ -80,6 +91,8 @@ public struct TextLine: Sendable, Hashable {
     public var extraLetterSpacing: CGFloat
     /// 字体角色：正文 / 标题 / 章节号。
     public var fontRole: TextFontRole
+    /// 标点挤压字距微调（行内相对 UTF-16 下标）；无挤压时为空。
+    public var punctuationKerns: [TextKernAdjustment]
 
     public init(
         text: String,
@@ -99,7 +112,8 @@ public struct TextLine: Sendable, Hashable {
         isLeftLine: Bool = false,
         isParagraphEnd: Bool = false,
         extraLetterSpacing: CGFloat = 0,
-        fontRole: TextFontRole = .body
+        fontRole: TextFontRole = .body,
+        punctuationKerns: [TextKernAdjustment] = []
     ) {
         self.text = text
         self.columns = columns
@@ -119,6 +133,7 @@ public struct TextLine: Sendable, Hashable {
         self.isParagraphEnd = isParagraphEnd
         self.extraLetterSpacing = extraLetterSpacing
         self.fontRole = fontRole
+        self.punctuationKerns = punctuationKerns
     }
 }
 

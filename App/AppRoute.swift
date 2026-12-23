@@ -9,6 +9,7 @@ enum AppRoute: Hashable {
     case toc(Book)
     case replaceRules
     case highlightRules
+    case layoutArchive
 }
 
 /// 统一的路由视图构造器，各 Tab 的 NavigationStack 共用。
@@ -27,6 +28,8 @@ struct AppRouteView: View {
             ReplaceRulesView()
         case .highlightRules:
             HighlightRulesView()
+        case .layoutArchive:
+            LayoutArchiveView()
         }
     }
 }

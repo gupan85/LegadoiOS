@@ -40,6 +40,16 @@ struct ProfileView: View {
                         }
                     }
                     .accessibilityIdentifier("profile.highlightRules")
+                    NavigationLink(value: AppRoute.layoutArchive) {
+                        HStack {
+                            Label("排版导入导出", systemImage: "shippingbox")
+                            Spacer()
+                            Text("zip")
+                                .font(.footnote)
+                                .foregroundStyle(theme.textSecondary)
+                        }
+                    }
+                    .accessibilityIdentifier("profile.layoutArchive")
                 }
 
                 Section("外观") {

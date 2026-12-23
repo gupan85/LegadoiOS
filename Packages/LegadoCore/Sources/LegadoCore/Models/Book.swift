@@ -23,6 +23,10 @@ public struct BookReadConfig: Codable, Sendable, Hashable {
     public var playSpeed: Float
     public var useGlobalAudioSkip: Bool
     public var manualReplaceRuleIds: [Int64]
+    /// 本书独立排版配置开关（开启后使用 `independentReadConfig` 代替全局 `ReadConfig`）。
+    public var useIndependentConfig: Bool
+    /// 本书独立的完整排版配置快照（`useIndependentConfig == true` 时生效）。
+    public var independentReadConfig: ReadConfig?
 
     public init(
         reverseToc: Bool = false, reverseTocDisplay: Bool = false, tocExpanded: Bool = true,
@@ -31,7 +35,8 @@ public struct BookReadConfig: Codable, Sendable, Hashable {
         splitLongChapter: Bool = true, readSimulating: Bool = false, startChapter: Int? = nil,
         dailyChapters: Int = 3, openCredits: Int = 0, closeCredits: Int = 0,
         playMode: Int = 0, playSpeed: Float = 1.0, useGlobalAudioSkip: Bool = false,
-        manualReplaceRuleIds: [Int64] = []
+        manualReplaceRuleIds: [Int64] = [],
+        useIndependentConfig: Bool = false, independentReadConfig: ReadConfig? = nil
     ) {
         self.reverseToc = reverseToc
         self.reverseTocDisplay = reverseTocDisplay
@@ -52,6 +57,8 @@ public struct BookReadConfig: Codable, Sendable, Hashable {
         self.playSpeed = playSpeed
         self.useGlobalAudioSkip = useGlobalAudioSkip
         self.manualReplaceRuleIds = manualReplaceRuleIds
+        self.useIndependentConfig = useIndependentConfig
+        self.independentReadConfig = independentReadConfig
     }
 
     public init(from decoder: Decoder) throws {
@@ -75,6 +82,8 @@ public struct BookReadConfig: Codable, Sendable, Hashable {
         playSpeed = try c.decodeIfPresent(Float.self, forKey: .playSpeed) ?? 1.0
         useGlobalAudioSkip = try c.decodeIfPresent(Bool.self, forKey: .useGlobalAudioSkip) ?? false
         manualReplaceRuleIds = try c.decodeIfPresent([Int64].self, forKey: .manualReplaceRuleIds) ?? []
+        useIndependentConfig = try c.decodeIfPresent(Bool.self, forKey: .useIndependentConfig) ?? false
+        independentReadConfig = try c.decodeIfPresent(ReadConfig.self, forKey: .independentReadConfig)
     }
 }
 

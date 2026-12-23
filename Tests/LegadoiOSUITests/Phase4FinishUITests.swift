@@ -1,0 +1,353 @@
+import XCTest
+
+/// Phase 4 收尾 UI：自动翻页/段落模式/本书备忘/段评占位/中文排版/本书独立配置/目录反转/排版包导出。
+final class Phase4FinishUITests: XCTestCase {
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+    }
+
+    @MainActor
+    func testReaderAutoPageParagraphModeMemoAndReviewPlaceholder() throws {
+        let app = launchFresh()
+        importSampleBook(in: app)
+        let card = app.buttons["bookshelf.book.测试样书"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "导入后书架未显示《测试样书》")
+        card.tap()
+        XCTAssertTrue(waitForStatus(in: app, prefix: "ch1.p1/", timeout: 30), "阅读器未就绪")
+
+        // 更多菜单 → 自动翻页
+        openMenu(in: app)
+        let more = anyElement(in: app, id: "reader.more")
+        XCTAssertTrue(more.waitForExistence(timeout: 5), "缺少更多菜单")
+        more.tap()
+        let autoPage = anyElement(in: app, id: "reader.autoPage")
+        XCTAssertTrue(autoPage.waitForExistence(timeout: 5), "更多菜单缺少自动翻页")
+        attachScreenshot(named: "66-reader-more-menu")
+        autoPage.tap()
+        XCTAssertTrue(waitForStatusContains(in: app, ".ap1", timeout: 6), "自动翻页未开启（探针 ap1）")
+        // 关闭菜单等待自动翻页推进（默认 15 秒）
+        let dim = anyElement(in: app, id: "reader.dim")
+        if dim.exists { dim.tap() }
+        XCTAssertTrue(waitForStatusAwayFrom(in: app, prefix: "ch1.p1/", timeout: 22), "自动翻页未推进页面")
+        attachScreenshot(named: "67-reader-auto-page-advanced")
+        openMenu(in: app)
+        more.tap()
+        autoPage.waitForExistence(timeout: 4)
+        autoPage.tap()
+        XCTAssertTrue(waitForStatusContains(in: app, ".ap0", timeout: 6), "自动翻页未停止")
+
+        // 更多菜单 → 段落模式
+        more.tap()
+        let paragraphButton = anyElement(in: app, id: "reader.paragraphMode")
+        XCTAssertTrue(paragraphButton.waitForExistence(timeout: 5), "缺少段落模式入口")
+        paragraphButton.tap()
+        let paragraphTitle = anyElement(in: app, id: "reader.paragraph.chapterTitle")
+        XCTAssertTrue(paragraphTitle.waitForExistence(timeout: 8), "段落模式未显示章节标题")
+        XCTAssertTrue(waitForLabel(paragraphTitle, contains: "山雨欲来", timeout: 5), "段落模式标题应为当前章节")
+        let paragraph = anyElement(in: app, id: "reader.paragraph.2")
+        XCTAssertTrue(paragraph.waitForExistence(timeout: 5), "段落模式缺少段落条目")
+        attachScreenshot(named: "68-reader-paragraph-mode")
+        let nextChapter = app.buttons["下一章"].firstMatch
+        XCTAssertTrue(nextChapter.waitForExistence(timeout: 4), "段落模式缺少下一章按钮")
+        nextChapter.tap()
+        XCTAssertTrue(waitForStatusContains(in: app, "ch2.", timeout: 15), "段落模式下一章未切换")
+        XCTAssertTrue(waitForLabel(paragraphTitle, contains: "夜行船", timeout: 8), "段落模式下一章标题未更新")
+        XCTAssertTrue(waitForStatusContains(in: app, ".pm1", timeout: 6), "段落模式探针应为 pm1")
+        attachScreenshot(named: "69-reader-paragraph-mode-ch2")
+        let exit = app.buttons["返回阅读"].firstMatch
+        XCTAssertTrue(exit.waitForExistence(timeout: 4), "缺少返回阅读按钮")
+        exit.tap()
+        XCTAssertTrue(waitForStatusContains(in: app, ".pm0", timeout: 6), "退出段落模式后探针应为 pm0")
+        XCTAssertTrue(waitForStatus(in: app, prefix: "ch2.p", timeout: 10), "退出段落模式后应回到第 2 章阅读页")
+
+        // 本书备忘
+        openMenu(in: app)
+        more.tap()
+        let memoButton = anyElement(in: app, id: "reader.memo")
+        XCTAssertTrue(memoButton.waitForExistence(timeout: 5), "缺少本书备忘入口")
+        memoButton.tap()
+        let memoAlert = app.alerts["本书备忘"].firstMatch
+        XCTAssertTrue(memoAlert.waitForExistence(timeout: 5), "备忘弹窗未出现")
+        let memoField = memoAlert.textFields.firstMatch
+        XCTAssertTrue(memoField.waitForExistence(timeout: 4), "备忘输入框未出现")
+        memoField.tap()
+        memoField.typeText("这是本书备忘内容")
+        memoAlert.buttons["保存"].firstMatch.tap()
+        XCTAssertTrue(memoAlert.waitForNonExistence(timeout: 5), "备忘弹窗未关闭")
+        openMenu(in: app)
+        more.tap()
+        memoButton.waitForExistence(timeout: 4)
+        memoButton.tap()
+        XCTAssertTrue(memoAlert.waitForExistence(timeout: 5), "备忘弹窗未再次出现")
+        XCTAssertTrue(waitForValue(memoAlert.textFields.firstMatch, contains: "这是本书备忘内容", timeout: 5), "备忘内容未持久化")
+        attachScreenshot(named: "70-reader-book-memo")
+        memoAlert.buttons["取消"].firstMatch.tap()
+        XCTAssertTrue(memoAlert.waitForNonExistence(timeout: 5), "备忘弹窗未关闭")
+
+        // 段评占位
+        openMenu(in: app)
+        more.tap()
+        let reviewButton = anyElement(in: app, id: "reader.reviews")
+        XCTAssertTrue(reviewButton.waitForExistence(timeout: 5), "缺少段评入口")
+        reviewButton.tap()
+        XCTAssertTrue(app.navigationBars["段评"].waitForExistence(timeout: 6), "段评占位页未出现")
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Phase 9")).firstMatch.exists, "段评占位说明缺失")
+        attachScreenshot(named: "71-reader-reviews-placeholder")
+        anyElement(in: app, id: "reader.reviews.ok").tap()
+        XCTAssertTrue(app.navigationBars["段评"].waitForNonExistence(timeout: 5), "段评占位页未关闭")
+    }
+
+    @MainActor
+    func testTypographyIndependentBookConfigReverseTocAndLayoutArchive() throws {
+        let app = launchFresh()
+        importSampleBook(in: app)
+        let card = app.buttons["bookshelf.book.测试样书"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "导入后书架未显示《测试样书》")
+        card.tap()
+        XCTAssertTrue(waitForStatus(in: app, prefix: "ch1.p1/", timeout: 30), "阅读器未就绪")
+
+        // 本书独立排版开关（开关与字号位于设置上半部）
+        openMenu(in: app)
+        app.buttons["reader.settings"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["排版设置"].waitForExistence(timeout: 8), "排版设置未出现")
+        let independent = app.switches["settings.bookIndependent"].firstMatch
+        scrollTo(independent, in: app, maxSwipes: 6)
+        XCTAssertTrue(independent.waitForExistence(timeout: 5), "缺少本书独立排版开关")
+        XCTAssertTrue(setSwitch(independent, on: true), "本书独立排版未开启")
+        let plus = app.buttons["settings.textSize.plus"].firstMatch
+        XCTAssertTrue(plus.waitForExistence(timeout: 4), "缺少增大字号按钮")
+        plus.tap()
+        plus.tap()
+        attachScreenshot(named: "72-reader-book-independent-config")
+
+        // 中文排版设置（标点挤压 + 段首悬挂）
+        let hangingSwitch = app.switches["settings.hangingPunctuation"].firstMatch
+        scrollTo(hangingSwitch, in: app, maxSwipes: 10)
+        XCTAssertTrue(hangingSwitch.waitForExistence(timeout: 4), "缺少段首标点悬挂开关")
+        XCTAssertTrue(setSwitch(hangingSwitch, on: true), "段首标点悬挂未开启")
+        let compressPicker = anyElement(in: app, id: "settings.punctuationCompress")
+        if compressPicker.exists && compressPicker.isHittable {
+            compressPicker.tap()
+            let option = app.buttons["全部标点挤压"].firstMatch
+            if option.waitForExistence(timeout: 2.5) { option.tap() }
+        }
+        attachScreenshot(named: "73-reader-typography-settings")
+        app.buttons["完成"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["排版设置"].waitForNonExistence(timeout: 6), "排版设置未关闭")
+        XCTAssertTrue(waitForStatus(in: app, prefix: "ch1.p", timeout: 15), "关闭设置后阅读页未恢复")
+
+        // 重新进入阅读器：本书独立排版仍开启；随后关闭恢复全局
+        openMenu(in: app)
+        let back = app.buttons["reader.back"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 5), "缺少返回按钮")
+        back.tap()
+        XCTAssertTrue(card.waitForExistence(timeout: 8), "未返回书架")
+        card.tap()
+        XCTAssertTrue(waitForStatus(in: app, prefix: "ch1.p", timeout: 30), "重新打开阅读器失败")
+        openMenu(in: app)
+        app.buttons["reader.settings"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["排版设置"].waitForExistence(timeout: 8), "排版设置未再次出现")
+        let independent2 = app.switches["settings.bookIndependent"].firstMatch
+        XCTAssertTrue(independent2.waitForExistence(timeout: 5), "缺少本书独立排版开关")
+        XCTAssertTrue(waitForSwitchValue(independent2, value: "1", timeout: 4), "本书独立排版状态未持久化")
+        XCTAssertTrue(setSwitch(independent2, on: false), "本书独立排版未关闭")
+        app.buttons["完成"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["排版设置"].waitForNonExistence(timeout: 6), "排版设置未关闭")
+
+        // 目录反转：当前第 1 章变为最后一章（探针 ch12），再反转恢复
+        openMenu(in: app)
+        app.buttons["reader.toc"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["目录 · 共 12 章"].waitForExistence(timeout: 8), "目录未出现")
+        let reverse = anyElement(in: app, id: "toc.reverse")
+        XCTAssertTrue(reverse.waitForExistence(timeout: 5), "目录缺少反转按钮")
+        reverse.tap()
+        XCTAssertTrue(waitForStatusContains(in: app, "ch12.", timeout: 15), "目录反转后当前章应映射为第 12 章")
+        attachScreenshot(named: "74-reader-toc-reversed")
+        app.buttons["完成"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["目录 · 共 12 章"].waitForNonExistence(timeout: 6), "目录未关闭")
+        XCTAssertTrue(waitForStatus(in: app, prefix: "ch12.p", timeout: 15), "目录反转后阅读页未停在第 12 章")
+        openMenu(in: app)
+        app.buttons["reader.toc"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["目录 · 共 12 章"].waitForExistence(timeout: 8), "目录未再次出现")
+        anyElement(in: app, id: "toc.reverse").tap()
+        XCTAssertTrue(waitForStatusContains(in: app, "ch1.", timeout: 15), "再次反转后应回到第 1 章")
+        app.buttons["完成"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["目录 · 共 12 章"].waitForNonExistence(timeout: 6), "目录未关闭")
+
+        // 退出阅读器 → 我的 → 排版导入导出 → 导出排版包
+        openMenu(in: app)
+        app.buttons["reader.back"].firstMatch.tap()
+        XCTAssertTrue(card.waitForExistence(timeout: 8), "未返回书架")
+        tabButton("我的", in: app).tap()
+        let archiveEntry = anyElement(in: app, id: "profile.layoutArchive")
+        scrollTo(archiveEntry, in: app, maxSwipes: 8)
+        XCTAssertTrue(archiveEntry.waitForExistence(timeout: 5), "我的页缺少排版导入导出入口")
+        archiveEntry.tap()
+        XCTAssertTrue(app.navigationBars["排版导入导出"].waitForExistence(timeout: 8), "排版导入导出页未出现")
+        XCTAssertTrue(anyElement(in: app, id: "layoutArchive.summary").waitForExistence(timeout: 4), "缺少当前排版摘要")
+        anyElement(in: app, id: "layoutArchive.export").tap()
+        let status = anyElement(in: app, id: "layoutArchive.status")
+        XCTAssertTrue(status.waitForExistence(timeout: 6), "导出后未显示状态")
+        XCTAssertTrue(waitForLabel(status, contains: "已生成排版包", timeout: 5), "导出状态异常")
+        XCTAssertTrue(anyElement(in: app, id: "layoutArchive.share").waitForExistence(timeout: 4), "缺少分享排版包按钮")
+        attachScreenshot(named: "75-reader-layout-archive-export")
+    }
+
+    // MARK: - Helpers
+
+    @MainActor
+    private func launchFresh() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["--uitest-reset"]
+        app.launch()
+        return app
+    }
+
+    @MainActor
+    private func importSampleBook(in app: XCUIApplication) {
+        let button = app.buttons["bookshelf.empty.importSample"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 8), "缺少导入测试书入口")
+        button.tap()
+        let alert = app.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 25), "导入结果提示未出现")
+        XCTAssertTrue(alert.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "测试样书")).firstMatch.exists, "导入提示未包含书名")
+        alert.buttons["好"].tap()
+    }
+
+    @MainActor
+    private func anyElement(in app: XCUIApplication, id: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: id).firstMatch
+    }
+
+    @MainActor
+    private func statusElement(in app: XCUIApplication) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'ch' AND label CONTAINS '.u'")).firstMatch
+    }
+
+    @MainActor
+    @discardableResult
+    private func waitForStatus(in app: XCUIApplication, prefix: String, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            let element = statusElement(in: app)
+            if element.exists, element.label.hasPrefix(prefix) { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        XCTFail("等待阅读器状态前缀 \(prefix) 超时，当前：\(statusElement(in: app).exists ? statusElement(in: app).label : "无")")
+        return false
+    }
+
+    @MainActor
+    @discardableResult
+    private func waitForStatusContains(in app: XCUIApplication, _ needle: String, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            let element = statusElement(in: app)
+            if element.exists, element.label.contains(needle) { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        let current = statusElement(in: app)
+        XCTFail("等待阅读器状态包含 \(needle) 超时，当前：\(current.exists ? current.label : "无")")
+        return false
+    }
+
+    @MainActor
+    @discardableResult
+    private func waitForStatusAwayFrom(in app: XCUIApplication, prefix: String, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            let element = statusElement(in: app)
+            if element.exists, !element.label.hasPrefix(prefix) { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        let current = statusElement(in: app)
+        XCTFail("等待阅读器状态离开 \(prefix) 超时，当前：\(current.exists ? current.label : "无")")
+        return false
+    }
+
+    @MainActor
+    private func waitForLabel(_ element: XCUIElement, contains needle: String, timeout: TimeInterval = 6) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if element.exists, element.label.contains(needle) { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        return element.exists && element.label.contains(needle)
+    }
+
+    @MainActor
+    private func waitForValue(_ element: XCUIElement, contains needle: String, timeout: TimeInterval = 5) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if element.exists, let value = element.value as? String, value.contains(needle) { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        return element.exists && ((element.value as? String) ?? "").contains(needle)
+    }
+
+    @MainActor
+    private func waitForSwitchValue(_ element: XCUIElement, value: String, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if element.exists, (element.value as? String) == value { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        return element.exists && (element.value as? String) == value
+    }
+
+    @MainActor
+    private func setSwitch(_ element: XCUIElement, on: Bool) -> Bool {
+        let target = on ? "1" : "0"
+        for _ in 0..<4 {
+            if (element.value as? String) == target { return true }
+            if element.exists, element.isHittable {
+                element.tap()
+                if waitForSwitchValue(element, value: target, timeout: 1.0) { return true }
+            }
+            if element.exists {
+                element.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+                if waitForSwitchValue(element, value: target, timeout: 1.0) { return true }
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        }
+        return element.exists && (element.value as? String) == target
+    }
+
+    @MainActor
+    private func openMenu(in app: XCUIApplication) {
+        if app.buttons["reader.toc"].waitForExistence(timeout: 0.6) { return }
+        for dy in [0.78, 0.6, 0.9] {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: dy)).tap()
+            if app.buttons["reader.toc"].waitForExistence(timeout: 2.5) { return }
+            for cancelID in ["reader.highlightMenu.cancel", "reader.highlight.cancel"] {
+                let cancel = anyElement(in: app, id: cancelID)
+                if cancel.exists { cancel.tap() }
+            }
+        }
+        XCTAssertTrue(app.buttons["reader.toc"].waitForExistence(timeout: 6), "阅读菜单未出现")
+    }
+
+    @MainActor
+    private func scrollTo(_ element: XCUIElement, in app: XCUIApplication, maxSwipes: Int = 8) {
+        var swipes = 0
+        while !(element.exists && element.isHittable) && swipes < maxSwipes {
+            app.swipeUp(velocity: .slow)
+            swipes += 1
+        }
+    }
+
+    @MainActor
+    private func tabButton(_ title: String, in app: XCUIApplication) -> XCUIElement {
+        let inTabBar = app.tabBars.buttons[title]
+        return inTabBar.exists ? inTabBar : app.buttons[title]
+    }
+
+    @MainActor
+    private func attachScreenshot(named name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}
