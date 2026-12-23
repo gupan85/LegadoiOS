@@ -68,7 +68,9 @@ struct ExploreModelTests {
         #expect(model.isSearching)
         #expect(model.outcomes.count == 1)
         #expect(model.outcomes.first?.sourceName == "快源")
-        #expect(model.resultBooks.count == 2)
+        #expect(model.allResultBooks.count == 2)
+        #expect(model.resultBooks.count == 1)
+        #expect(model.unmatchedResultCount == 1)
 
         let finishDeadline = Date().addingTimeInterval(5)
         while model.isSearching && Date() < finishDeadline {
@@ -76,7 +78,8 @@ struct ExploreModelTests {
         }
         #expect(model.isSearching == false)
         #expect(model.outcomes.map(\.sourceName) == ["快源", "慢源"])
-        #expect(model.resultBooks.count == 4)
+        #expect(model.allResultBooks.count == 4)
+        #expect(model.resultBooks.count == 2)
     }
 
     @Test("多源搜索结束时立即补上最后一批结果")
@@ -105,7 +108,7 @@ struct ExploreModelTests {
         }
         #expect(model.isSearching == false)
         #expect(model.outcomes.map(\.sourceName) == ["快源", "慢源"])
-        #expect(model.resultBooks.count == 4)
+        #expect(model.resultBooks.count == 2)
     }
 
     @Test("取消搜索时保留已缓冲的结果")
@@ -136,7 +139,43 @@ struct ExploreModelTests {
         model.cancelSearch()
         #expect(model.isSearching == false)
         #expect(model.outcomes.count == 1)
+        #expect(model.resultBooks.count == 1)
+    }
+
+    @Test("搜索结果默认按书名/作者匹配度过滤，可关闭查看全部")
+    func filtersUnmatchedSearchResults() async throws {
+        let searchData = Data(Self.searchHTML.utf8)
+        let client = MockHTTPClient()
+        await client.add(handler: { request in
+            HTTPResponse(url: request.url!, statusCode: 200, data: searchData)
+        })
+        let store = try LegadoStore.inMemory()
+        try await store.saveBookSources([Self.searchSource(url: "https://a.test", name: "测试源")])
+        let app = AppEnvironment(store: store, http: client)
+        await app.refreshSources()
+        let model = ExploreModel()
+        model.submitSearch("斗破", app: app)
+
+        let deadline = Date().addingTimeInterval(4)
+        while model.isSearching && Date() < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(model.allResultBooks.count == 2)
+        #expect(model.resultBooks.map(\.name) == ["斗破苍穹"])
+        #expect(model.unmatchedResultCount == 1)
+
+        model.filtersUnmatchedResults = false
         #expect(model.resultBooks.count == 2)
+        #expect(model.unmatchedResultCount == 0)
+
+        model.filtersUnmatchedResults = true
+        model.submitSearch("忘语", app: app)
+        let authorDeadline = Date().addingTimeInterval(4)
+        while model.isSearching && Date() < authorDeadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(model.resultBooks.map(\.name) == ["凡人修仙传"])
+        #expect(ExploreModel.normalizedSearchText(" 斗 破 ") == "斗破")
     }
 
     @Test("无可用书源时提交搜索给出提示且不进入搜索态")

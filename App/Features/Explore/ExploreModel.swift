@@ -22,6 +22,8 @@ final class ExploreModel {
     var progress: SearchProgress?
     var outcomes: [SourceSearchOutcome] = []
     var searchFilter: SearchFilter = .results
+    /// 只显示书名或作者包含搜索词的条目（部分书源搜不到时会返回推荐/模糊列表）。
+    var filtersUnmatchedResults = true
     var history: [String] = []
     /// 搜索未能开始/被取消时的提示文案。
     var searchNotice: String?
@@ -51,13 +53,29 @@ final class ExploreModel {
 
     // MARK: - 派生数据
 
-    var resultBooks: [SearchBook] { outcomes.flatMap(\.books) }
+    var allResultBooks: [SearchBook] { outcomes.flatMap(\.books) }
+    var resultBooks: [SearchBook] {
+        let books = allResultBooks
+        guard filtersUnmatchedResults, !submittedQuery.isEmpty else { return books }
+        let query = Self.normalizedSearchText(submittedQuery)
+        guard !query.isEmpty else { return books }
+        return books.filter { book in
+            Self.normalizedSearchText(book.name).contains(query)
+                || Self.normalizedSearchText(book.author).contains(query)
+        }
+    }
+    var unmatchedResultCount: Int { allResultBooks.count - resultBooks.count }
     var successCount: Int { outcomes.filter(\.isSuccess).count }
     var failedOutcomes: [SourceSearchOutcome] { outcomes.filter { !$0.isSuccess } }
 
     /// 可用于发现的书源：启用、允许发现且配置了 exploreUrl（Phase 9 起包含 JS 单文件源，走 `JsSourceBook.explore`）。
     static func exploreSources(from sources: [BookSource]) -> [BookSource] {
         sources.filter { $0.enabled && $0.enabledExplore && $0.hasExplore }
+    }
+
+    static func normalizedSearchText(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .widthInsensitive], locale: .current)
+            .filter { !$0.isWhitespace }
     }
 
     // MARK: - 搜索历史

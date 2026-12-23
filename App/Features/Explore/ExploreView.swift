@@ -73,6 +73,10 @@ struct ExploreView: View {
         Binding(get: { model.searchFilter }, set: { model.searchFilter = $0 })
     }
 
+    private var titleFilterBinding: Binding<Bool> {
+        Binding(get: { model.filtersUnmatchedResults }, set: { model.filtersUnmatchedResults = $0 })
+    }
+
     // MARK: - Toolbar / batch bar
 
     @ToolbarContentBuilder
@@ -215,6 +219,20 @@ struct ExploreView: View {
                 }
                 .pickerStyle(.segmented)
             }
+            if model.allResultBooks.count > 0 {
+                Toggle(isOn: titleFilterBinding) {
+                    Text("只看书名/作者含「\(model.submittedQuery)」")
+                        .font(.caption)
+                        .foregroundStyle(theme.textSecondary)
+                }
+                .toggleStyle(.switch)
+                .accessibilityIdentifier("search.titleFilter")
+                if model.filtersUnmatchedResults && model.unmatchedResultCount > 0 {
+                    Text("已隐藏 \(model.unmatchedResultCount) 本不匹配的结果")
+                        .font(.caption2)
+                        .foregroundStyle(theme.textSecondary)
+                }
+            }
         }
     }
 
@@ -227,6 +245,19 @@ struct ExploreView: View {
                     .foregroundStyle(theme.textSecondary)
                     .frame(maxWidth: .infinity)
                     .padding(.top, 24)
+            } else if model.unmatchedResultCount > 0 {
+                VStack(spacing: 12) {
+                    ContentUnavailableView {
+                        Label("已隐藏不匹配的结果", systemImage: "line.3.horizontal.decrease.circle")
+                    } description: {
+                        Text("书源返回了 \(model.allResultBooks.count) 本结果，但书名和作者都不含「\(model.submittedQuery)」。")
+                    }
+                    Button("显示全部 \(model.allResultBooks.count) 本") {
+                        model.filtersUnmatchedResults = false
+                    }
+                    .buttonStyle(.bordered)
+                }
+                .padding(.top, 24)
             } else {
                 VStack(spacing: 12) {
                     ContentUnavailableView {
