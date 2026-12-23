@@ -1667,7 +1667,7 @@ final class ReaderViewModel {
         let pageForProgress = totalPages == 0 ? 0 : min(max(0, pageIndex), totalPages - 1)
         let chapterProg = totalPages == 0 ? 0 : Double(pageForProgress + 1) / Double(total)
         let overall = (Double(chapterIndex) + chapterProg) / Double(max(1, chapterCount))
-        func tip(_ raw: Int) -> ReadTip { ReadTip(rawValue: raw) ?? .none }
+        let slots = ReaderInfoTemplate.slots(for: config)
         return ReaderRenderInfo(
             bookName: book.name,
             chapterTitle: chapterTitle,
@@ -1679,8 +1679,8 @@ final class ReaderViewModel {
             bookProgress: overall,
             timeText: Self.timeFormatter.string(from: Date()),
             batteryPercent: battery,
-            headerTips: [tip(config.tipHeaderLeft), tip(config.tipHeaderMiddle), tip(config.tipHeaderRight)],
-            footerTips: [tip(config.tipFooterLeft), tip(config.tipFooterMiddle), tip(config.tipFooterRight)],
+            headerTemplates: slots.header,
+            footerTemplates: slots.footer,
             isBlank: isBlank
         )
     }

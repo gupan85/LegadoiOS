@@ -575,25 +575,36 @@ struct ReaderSettingsSheet: View {
                 let pixels = Int(value.rounded())
                 model.updateConfig { $0.paddingLeft = pixels; $0.paddingRight = pixels }
             }
-            sliderRow("上下边距", value: Double(config.paddingTop), range: 0...24, id: "settings.paddingTB") { value in
-                let pixels = Int(value.rounded())
-                model.updateConfig { $0.paddingTop = pixels; $0.paddingBottom = pixels }
+            Toggle("上下边距联动", isOn: Binding(
+                get: { config.paddingTopBottomLinked },
+                set: { value in model.updateConfig { $0.paddingTopBottomLinked = value } }
+            ))
+            .accessibilityIdentifier("settings.paddingLinked")
+            if config.paddingTopBottomLinked {
+                sliderRow("上下边距", value: Double(config.paddingTop), range: 0...24, id: "settings.paddingTB") { value in
+                    let pixels = Int(value.rounded())
+                    model.updateConfig { $0.paddingTop = pixels; $0.paddingBottom = pixels }
+                }
+            } else {
+                sliderRow("上边距", value: Double(config.paddingTop), range: 0...24, id: "settings.paddingTop") { value in
+                    model.updateConfig { $0.paddingTop = Int(value.rounded()) }
+                }
+                sliderRow("下边距", value: Double(config.paddingBottom), range: 0...24, id: "settings.paddingBottom") { value in
+                    model.updateConfig { $0.paddingBottom = Int(value.rounded()) }
+                }
             }
-            Toggle("显示页眉", isOn: Binding(
-                get: { config.headerMode != 2 },
-                set: { value in model.updateConfig { $0.headerMode = value ? 0 : 2 } }
-            ))
-            .accessibilityIdentifier("settings.header")
-            Toggle("显示页脚", isOn: Binding(
-                get: { config.footerMode == 0 },
-                set: { value in model.updateConfig { $0.footerMode = value ? 0 : 1 } }
-            ))
-            .accessibilityIdentifier("settings.footer")
-            Toggle("页眉分割线", isOn: Binding(
-                get: { config.showHeaderLine },
-                set: { value in model.updateConfig { $0.showHeaderLine = value } }
-            ))
-            .accessibilityIdentifier("settings.headerLine")
+            NavigationLink {
+                ReaderTipSettingsView(model: model, colors: colors)
+            } label: {
+                HStack(spacing: 8) {
+                    Label("页眉页脚与模板", systemImage: "textformat.top")
+                    Spacer(minLength: 6)
+                    Text("\(config.headerMode == 2 ? "页眉关" : "页眉开") · \(config.footerMode == 0 ? "页脚开" : "页脚关")")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityIdentifier("settings.tipsLink")
         }
     }
 

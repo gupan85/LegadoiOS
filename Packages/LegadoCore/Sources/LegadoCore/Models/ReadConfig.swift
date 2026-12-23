@@ -42,6 +42,8 @@ public struct ReadConfig: Codable, Sendable, Hashable {
     public var paddingBottom: Int
     public var paddingLeft: Int
     public var paddingRight: Int
+    /// 正文上下边距联动（修改上边距时同步修改下边距），对齐 Android `paddingTopBottomLinked`。
+    public var paddingTopBottomLinked: Bool
     public var headerMode: Int
     public var footerMode: Int
     public var headerPaddingTop: Int
@@ -60,6 +62,14 @@ public struct ReadConfig: Codable, Sendable, Hashable {
     public var tipFooterLeft: Int
     public var tipFooterMiddle: Int
     public var tipFooterRight: Int
+    /// 页眉/页脚槽位模板（`: nil` 时回退到旧版 `tip*` 枚举；空字符串表示隐藏该槽位）。
+    /// 变量：`{书名} {章节} {时间} {电量} {电量图标} {电量图标数值} {页码} {总页数} {阅读进度} {章节序号} {章节总数}`。
+    public var tipHeaderLeftTemplate: String?
+    public var tipHeaderMiddleTemplate: String?
+    public var tipHeaderRightTemplate: String?
+    public var tipFooterLeftTemplate: String?
+    public var tipFooterMiddleTemplate: String?
+    public var tipFooterRightTemplate: String?
     public var tipTextSize: Int
     public var tipColor: String
     public var tipDividerColor: String
@@ -110,6 +120,7 @@ public struct ReadConfig: Codable, Sendable, Hashable {
         paddingBottom: Int = 6,
         paddingLeft: Int = 16,
         paddingRight: Int = 16,
+        paddingTopBottomLinked: Bool = true,
         headerMode: Int = 0,
         footerMode: Int = 0,
         headerPaddingTop: Int = 0,
@@ -128,6 +139,12 @@ public struct ReadConfig: Codable, Sendable, Hashable {
         tipFooterLeft: Int = 1,
         tipFooterMiddle: Int = 0,
         tipFooterRight: Int = 6,
+        tipHeaderLeftTemplate: String? = nil,
+        tipHeaderMiddleTemplate: String? = nil,
+        tipHeaderRightTemplate: String? = nil,
+        tipFooterLeftTemplate: String? = nil,
+        tipFooterMiddleTemplate: String? = nil,
+        tipFooterRightTemplate: String? = nil,
         tipTextSize: Int = 12,
         tipColor: String = "#5C5C5C",
         tipDividerColor: String = "#BDBDBD",
@@ -177,6 +194,7 @@ public struct ReadConfig: Codable, Sendable, Hashable {
         self.paddingBottom = paddingBottom
         self.paddingLeft = paddingLeft
         self.paddingRight = paddingRight
+        self.paddingTopBottomLinked = paddingTopBottomLinked
         self.headerMode = headerMode
         self.footerMode = footerMode
         self.headerPaddingTop = headerPaddingTop
@@ -195,6 +213,12 @@ public struct ReadConfig: Codable, Sendable, Hashable {
         self.tipFooterLeft = tipFooterLeft
         self.tipFooterMiddle = tipFooterMiddle
         self.tipFooterRight = tipFooterRight
+        self.tipHeaderLeftTemplate = tipHeaderLeftTemplate
+        self.tipHeaderMiddleTemplate = tipHeaderMiddleTemplate
+        self.tipHeaderRightTemplate = tipHeaderRightTemplate
+        self.tipFooterLeftTemplate = tipFooterLeftTemplate
+        self.tipFooterMiddleTemplate = tipFooterMiddleTemplate
+        self.tipFooterRightTemplate = tipFooterRightTemplate
         self.tipTextSize = tipTextSize
         self.tipColor = tipColor
         self.tipDividerColor = tipDividerColor
@@ -248,6 +272,7 @@ public struct ReadConfig: Codable, Sendable, Hashable {
         paddingBottom = try c.decodeIfPresent(Int.self, forKey: .paddingBottom) ?? d.paddingBottom
         paddingLeft = try c.decodeIfPresent(Int.self, forKey: .paddingLeft) ?? d.paddingLeft
         paddingRight = try c.decodeIfPresent(Int.self, forKey: .paddingRight) ?? d.paddingRight
+        paddingTopBottomLinked = try c.decodeIfPresent(Bool.self, forKey: .paddingTopBottomLinked) ?? d.paddingTopBottomLinked
         headerMode = try c.decodeIfPresent(Int.self, forKey: .headerMode) ?? d.headerMode
         footerMode = try c.decodeIfPresent(Int.self, forKey: .footerMode) ?? d.footerMode
         headerPaddingTop = try c.decodeIfPresent(Int.self, forKey: .headerPaddingTop) ?? d.headerPaddingTop
@@ -266,6 +291,12 @@ public struct ReadConfig: Codable, Sendable, Hashable {
         tipFooterLeft = try c.decodeIfPresent(Int.self, forKey: .tipFooterLeft) ?? d.tipFooterLeft
         tipFooterMiddle = try c.decodeIfPresent(Int.self, forKey: .tipFooterMiddle) ?? d.tipFooterMiddle
         tipFooterRight = try c.decodeIfPresent(Int.self, forKey: .tipFooterRight) ?? d.tipFooterRight
+        tipHeaderLeftTemplate = try c.decodeIfPresent(String.self, forKey: .tipHeaderLeftTemplate) ?? d.tipHeaderLeftTemplate
+        tipHeaderMiddleTemplate = try c.decodeIfPresent(String.self, forKey: .tipHeaderMiddleTemplate) ?? d.tipHeaderMiddleTemplate
+        tipHeaderRightTemplate = try c.decodeIfPresent(String.self, forKey: .tipHeaderRightTemplate) ?? d.tipHeaderRightTemplate
+        tipFooterLeftTemplate = try c.decodeIfPresent(String.self, forKey: .tipFooterLeftTemplate) ?? d.tipFooterLeftTemplate
+        tipFooterMiddleTemplate = try c.decodeIfPresent(String.self, forKey: .tipFooterMiddleTemplate) ?? d.tipFooterMiddleTemplate
+        tipFooterRightTemplate = try c.decodeIfPresent(String.self, forKey: .tipFooterRightTemplate) ?? d.tipFooterRightTemplate
         tipTextSize = try c.decodeIfPresent(Int.self, forKey: .tipTextSize) ?? d.tipTextSize
         tipColor = try c.decodeIfPresent(String.self, forKey: .tipColor) ?? d.tipColor
         tipDividerColor = try c.decodeIfPresent(String.self, forKey: .tipDividerColor) ?? d.tipDividerColor
