@@ -91,6 +91,10 @@ final class SQLiteConnection {
         return rows
     }
 
+    func lastInsertRowID() -> Int64 {
+        db.map { sqlite3_last_insert_rowid($0) } ?? 0
+    }
+
     func transaction(_ body: () throws -> Void) throws {
         try exec("BEGIN IMMEDIATE;")
         do {

@@ -4,11 +4,13 @@ import LegadoCore
 /// 本地持久化层：SQLite + 宽容 JSON 列，表名/字段名对齐 Android Room 实体。
 /// 以 actor 串行化写入；UI 侧通过 `@Observable` 的 Store 门面调用。
 public actor LegadoStore {
-    public static let schemaVersion = 2
+    public static let schemaVersion = 3
 
-    private let db: SQLiteConnection
-    private let encoder: JSONEncoder
-    private let decoder: JSONDecoder
+    let db: SQLiteConnection
+    let encoder: JSONEncoder
+    let decoder: JSONDecoder
+    /// FTS5 是否可用（系统 SQLite 不支持或建表失败时回退到 LIKE 搜索）。
+    public private(set) var ftsAvailable: Bool = false
 
     public init(path: String) throws {
         self.db = try SQLiteConnection(path: path)
@@ -24,6 +26,60 @@ public actor LegadoStore {
             try db.exec("PRAGMA user_version = 2;")
             current = 2
         }
+        if current < 3 {
+            try db.exec(Self.schemaV3)
+            let available = Self.installFTS(db)
+            self.ftsAvailable = available
+            try Self.rebuildFTS(db, available: available)
+            try db.exec("PRAGMA user_version = 3;")
+        } else {
+            self.ftsAvailable = Self.installFTS(db)
+        }
+    }
+
+    /// 尝试创建 FTS5 虚表（幂等）；失败时保持 LIKE 回退。
+    private static func installFTS(_ db: SQLiteConnection) -> Bool {
+        do {
+            for statement in ftsSchema {
+                try db.exec(statement)
+            }
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// 重建 FTS 索引（迁移时调用）。
+    private static func rebuildFTS(_ db: SQLiteConnection, available: Bool) throws {
+        guard available else { return }
+        try? db.exec("DELETE FROM books_fts;")
+        try? db.exec("DELETE FROM chapter_cache_fts;")
+        let decoder = JSONDecoder()
+        let rows = try db.query("SELECT data FROM books;")
+        for row in rows {
+            guard let json = row["data"]?.string, let data = json.data(using: .utf8),
+                  let book = try? decoder.decode(Book.self, from: data) else { continue }
+            try? db.run("INSERT INTO books_fts (bookUrl, name, author, kind, intro) VALUES (?, ?, ?, ?, ?);",
+                        [.text(book.bookUrl), .text(book.name), .text(book.author), .text(book.kind ?? ""), .text(book.intro ?? "")])
+        }
+        let cached = try db.query("SELECT bookUrl, chapterIndex, title, content FROM chapter_cache;")
+        for row in cached {
+            guard let bookUrl = row["bookUrl"]?.string, let idx = row["chapterIndex"]?.int else { continue }
+            try? db.run("INSERT INTO chapter_cache_fts (bookUrl, chapterIndex, title, content) VALUES (?, ?, ?, ?);",
+                        [.text(bookUrl), .int(idx), .text(row["title"]?.string ?? ""), .text(row["content"]?.string ?? "")])
+        }
+    }
+
+    /// 重建 FTS 索引（恢复备份后调用）。
+    func rebuildFTSIndexes() throws {
+        try Self.rebuildFTS(db, available: ftsAvailable)
+    }
+
+    func syncBookFTS(_ book: Book) throws {
+        guard ftsAvailable else { return }
+        try db.run("DELETE FROM books_fts WHERE bookUrl = ?;", [.text(book.bookUrl)])
+        try db.run("INSERT INTO books_fts (bookUrl, name, author, kind, intro) VALUES (?, ?, ?, ?, ?);",
+                   [.text(book.bookUrl), .text(book.name), .text(book.author), .text(book.kind ?? ""), .text(book.intro ?? "")])
     }
 
     public static func inMemory() throws -> LegadoStore {
@@ -52,6 +108,15 @@ public actor LegadoStore {
         if (try schemaVersion()) < 2 {
             try db.exec(Self.schemaV2)
             try db.exec("PRAGMA user_version = 2;")
+        }
+        if (try schemaVersion()) < 3 {
+            try db.exec(Self.schemaV3)
+            let available = Self.installFTS(db)
+            self.ftsAvailable = available
+            try Self.rebuildFTS(db, available: available)
+            try db.exec("PRAGMA user_version = 3;")
+        } else {
+            self.ftsAvailable = Self.installFTS(db)
         }
     }
 
@@ -105,6 +170,11 @@ public actor LegadoStore {
         try db.transaction {
             try db.run("DELETE FROM chapters WHERE bookUrl = ?;", [.text(bookUrl)])
             try db.run("DELETE FROM local_contents WHERE bookUrl = ?;", [.text(bookUrl)])
+            try db.run("DELETE FROM chapter_cache WHERE bookUrl = ?;", [.text(bookUrl)])
+            if ftsAvailable {
+                try? db.run("DELETE FROM chapter_cache_fts WHERE bookUrl = ?;", [.text(bookUrl)])
+                try? db.run("DELETE FROM books_fts WHERE bookUrl = ?;", [.text(bookUrl)])
+            }
             try db.run("DELETE FROM books WHERE bookUrl = ?;", [.text(bookUrl)])
         }
     }
@@ -421,17 +491,21 @@ public actor LegadoStore {
                 try db.run("DELETE FROM \(table);")
             }
         }
+        if ftsAvailable {
+            try? db.exec("DELETE FROM books_fts;")
+            try? db.exec("DELETE FROM chapter_cache_fts;")
+        }
     }
 
     // MARK: - Encoding
 
-    private func encode<T: Encodable>(_ value: T) throws -> String {
+    func encode<T: Encodable>(_ value: T) throws -> String {
         let data = try encoder.encode(value)
         guard let string = String(data: data, encoding: .utf8) else { throw StorageError.decode("UTF-8 编码失败") }
         return string
     }
 
-    private func decode<T: Decodable>(_ type: T.Type, from string: String?) throws -> T {
+    func decode<T: Decodable>(_ type: T.Type, from string: String?) throws -> T {
         guard let string, let data = string.data(using: .utf8) else { throw StorageError.decode("空数据") }
         do { return try decoder.decode(type, from: data) } catch { throw StorageError.decode("\(T.self): \(error)") }
     }
@@ -443,8 +517,12 @@ public actor LegadoStore {
         "highlights", "book_memos", "bookmarks", "readRecord", "search_keywords", "caches",
         "cookies", "servers", "ruleSubs", "auto_task_rules", "rssSources", "rssArticles",
         "rssReadRecords", "rssStars", "txtTocRules", "dictRules", "keyboardAssists", "httpTTS",
-        "searchBooks", "bookSourceCheckStates", "book_sources_part"
+        "searchBooks", "bookSourceCheckStates", "book_sources_part",
+        "source_variables", "auto_task_logs", "chapter_cache"
     ]
+
+    /// 可转储/恢复的实体表（不含视图与 FTS 虚表）。
+    public static let dumpableTables: [String] = allTables.filter { $0 != "book_sources_part" }
 
     private static let schemaV1 = """
     CREATE TABLE IF NOT EXISTS books (
@@ -629,4 +707,40 @@ public actor LegadoStore {
       PRIMARY KEY (bookUrl, idx)
     );
     """
+
+    /// v3：Phase 6 源变量缓存、自动任务日志、章节缓存（FTS 虚表单独容错创建）。
+    private static let schemaV3 = """
+    CREATE TABLE IF NOT EXISTS source_variables (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL DEFAULT '',
+      expiresAt INTEGER NOT NULL DEFAULT 0,
+      updatedAt INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS auto_task_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      taskId INTEGER NOT NULL DEFAULT 0,
+      taskName TEXT NOT NULL DEFAULT '',
+      success INTEGER NOT NULL DEFAULT 1,
+      message TEXT NOT NULL DEFAULT '',
+      log TEXT NOT NULL DEFAULT '',
+      runAt INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS idx_auto_task_logs_run ON auto_task_logs(runAt DESC);
+    CREATE TABLE IF NOT EXISTS chapter_cache (
+      bookUrl TEXT NOT NULL,
+      chapterIndex INTEGER NOT NULL,
+      title TEXT NOT NULL DEFAULT '',
+      content TEXT NOT NULL DEFAULT '',
+      sizeBytes INTEGER NOT NULL DEFAULT 0,
+      updatedAt INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (bookUrl, chapterIndex)
+    );
+    CREATE INDEX IF NOT EXISTS idx_chapter_cache_updated ON chapter_cache(updatedAt ASC);
+    """
+
+    /// FTS5 虚表（trigram 分词支持中文子串；不可用时回退 LIKE）。
+    private static let ftsSchema: [String] = [
+        "CREATE VIRTUAL TABLE IF NOT EXISTS books_fts USING fts5(bookUrl UNINDEXED, name, author, kind, intro, tokenize='trigram');",
+        "CREATE VIRTUAL TABLE IF NOT EXISTS chapter_cache_fts USING fts5(bookUrl UNINDEXED, chapterIndex UNINDEXED, title, content, tokenize='trigram');"
+    ]
 }

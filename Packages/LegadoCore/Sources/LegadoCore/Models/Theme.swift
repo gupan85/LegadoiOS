@@ -85,6 +85,30 @@ public struct AppSettings: Codable, Sendable, Hashable {
     public var ttsCacheEnabled: Bool
     /// 手动翻页时是否从当前可见页重新开始朗读（默认关：脱离跟随）。
     public var ttsFollowManualPage: Bool
+    // 缓存治理（Phase 6）
+    /// 音频缓存总字节上限（默认 200MB）。
+    public var audioCacheMaxBytes: Int64
+    /// 音频缓存文件数上限（默认 500）。
+    public var audioCacheMaxFiles: Int
+    /// 每本书章节缓存章节数上限（默认 200）。
+    public var chapterCacheMaxChaptersPerBook: Int
+    /// 每本书章节缓存总字节上限（默认 20MB）。
+    public var chapterCacheMaxBytesPerBook: Int64
+    // 备份 / WebDAV / 同步 / 自动任务（Phase 6）
+    public var autoBackupEnabled: Bool
+    public var autoBackupIntervalDays: Int
+    public var backupMaxKeepCount: Int
+    public var backupMaxKeepDays: Int
+    public var backupOnlyWifi: Bool
+    public var backupEncrypt: Bool
+    public var webDavServerId: Int64
+    public var webDavDirectory: String
+    public var webDavAutoBackup: Bool
+    public var webDavAutoUploadBook: Bool
+    public var webDavAutoRestoreBook: Bool
+    public var syncBookProgress: Bool
+    public var syncBookProgressPlus: Bool
+    public var autoTaskEnabled: Bool
 
     public init(
         appearanceMode: AppearanceMode = .system,
@@ -103,7 +127,25 @@ public struct AppSettings: Codable, Sendable, Hashable {
         ttsSpeechRate: Int = 5,
         ttsUseStream: Bool = false,
         ttsCacheEnabled: Bool = true,
-        ttsFollowManualPage: Bool = false
+        ttsFollowManualPage: Bool = false,
+        audioCacheMaxBytes: Int64 = 200 * 1024 * 1024,
+        audioCacheMaxFiles: Int = 500,
+        chapterCacheMaxChaptersPerBook: Int = 200,
+        chapterCacheMaxBytesPerBook: Int64 = 20 * 1024 * 1024,
+        autoBackupEnabled: Bool = false,
+        autoBackupIntervalDays: Int = 7,
+        backupMaxKeepCount: Int = 5,
+        backupMaxKeepDays: Int = 30,
+        backupOnlyWifi: Bool = true,
+        backupEncrypt: Bool = false,
+        webDavServerId: Int64 = 0,
+        webDavDirectory: String = "legado",
+        webDavAutoBackup: Bool = false,
+        webDavAutoUploadBook: Bool = false,
+        webDavAutoRestoreBook: Bool = false,
+        syncBookProgress: Bool = false,
+        syncBookProgressPlus: Bool = false,
+        autoTaskEnabled: Bool = true
     ) {
         self.appearanceMode = appearanceMode
         self.selectedThemeName = selectedThemeName
@@ -122,6 +164,24 @@ public struct AppSettings: Codable, Sendable, Hashable {
         self.ttsUseStream = ttsUseStream
         self.ttsCacheEnabled = ttsCacheEnabled
         self.ttsFollowManualPage = ttsFollowManualPage
+        self.audioCacheMaxBytes = audioCacheMaxBytes
+        self.audioCacheMaxFiles = audioCacheMaxFiles
+        self.chapterCacheMaxChaptersPerBook = chapterCacheMaxChaptersPerBook
+        self.chapterCacheMaxBytesPerBook = chapterCacheMaxBytesPerBook
+        self.autoBackupEnabled = autoBackupEnabled
+        self.autoBackupIntervalDays = autoBackupIntervalDays
+        self.backupMaxKeepCount = backupMaxKeepCount
+        self.backupMaxKeepDays = backupMaxKeepDays
+        self.backupOnlyWifi = backupOnlyWifi
+        self.backupEncrypt = backupEncrypt
+        self.webDavServerId = webDavServerId
+        self.webDavDirectory = webDavDirectory
+        self.webDavAutoBackup = webDavAutoBackup
+        self.webDavAutoUploadBook = webDavAutoUploadBook
+        self.webDavAutoRestoreBook = webDavAutoRestoreBook
+        self.syncBookProgress = syncBookProgress
+        self.syncBookProgressPlus = syncBookProgressPlus
+        self.autoTaskEnabled = autoTaskEnabled
     }
 
     public init(from decoder: Decoder) throws {
@@ -144,6 +204,24 @@ public struct AppSettings: Codable, Sendable, Hashable {
         ttsUseStream = try c.decodeIfPresent(Bool.self, forKey: .ttsUseStream) ?? d.ttsUseStream
         ttsCacheEnabled = try c.decodeIfPresent(Bool.self, forKey: .ttsCacheEnabled) ?? d.ttsCacheEnabled
         ttsFollowManualPage = try c.decodeIfPresent(Bool.self, forKey: .ttsFollowManualPage) ?? d.ttsFollowManualPage
+        audioCacheMaxBytes = try c.decodeIfPresent(Int64.self, forKey: .audioCacheMaxBytes) ?? d.audioCacheMaxBytes
+        audioCacheMaxFiles = try c.decodeIfPresent(Int.self, forKey: .audioCacheMaxFiles) ?? d.audioCacheMaxFiles
+        chapterCacheMaxChaptersPerBook = try c.decodeIfPresent(Int.self, forKey: .chapterCacheMaxChaptersPerBook) ?? d.chapterCacheMaxChaptersPerBook
+        chapterCacheMaxBytesPerBook = try c.decodeIfPresent(Int64.self, forKey: .chapterCacheMaxBytesPerBook) ?? d.chapterCacheMaxBytesPerBook
+        autoBackupEnabled = try c.decodeIfPresent(Bool.self, forKey: .autoBackupEnabled) ?? d.autoBackupEnabled
+        autoBackupIntervalDays = try c.decodeIfPresent(Int.self, forKey: .autoBackupIntervalDays) ?? d.autoBackupIntervalDays
+        backupMaxKeepCount = try c.decodeIfPresent(Int.self, forKey: .backupMaxKeepCount) ?? d.backupMaxKeepCount
+        backupMaxKeepDays = try c.decodeIfPresent(Int.self, forKey: .backupMaxKeepDays) ?? d.backupMaxKeepDays
+        backupOnlyWifi = try c.decodeIfPresent(Bool.self, forKey: .backupOnlyWifi) ?? d.backupOnlyWifi
+        backupEncrypt = try c.decodeIfPresent(Bool.self, forKey: .backupEncrypt) ?? d.backupEncrypt
+        webDavServerId = try c.decodeIfPresent(Int64.self, forKey: .webDavServerId) ?? d.webDavServerId
+        webDavDirectory = try c.decodeIfPresent(String.self, forKey: .webDavDirectory) ?? d.webDavDirectory
+        webDavAutoBackup = try c.decodeIfPresent(Bool.self, forKey: .webDavAutoBackup) ?? d.webDavAutoBackup
+        webDavAutoUploadBook = try c.decodeIfPresent(Bool.self, forKey: .webDavAutoUploadBook) ?? d.webDavAutoUploadBook
+        webDavAutoRestoreBook = try c.decodeIfPresent(Bool.self, forKey: .webDavAutoRestoreBook) ?? d.webDavAutoRestoreBook
+        syncBookProgress = try c.decodeIfPresent(Bool.self, forKey: .syncBookProgress) ?? d.syncBookProgress
+        syncBookProgressPlus = try c.decodeIfPresent(Bool.self, forKey: .syncBookProgressPlus) ?? d.syncBookProgressPlus
+        autoTaskEnabled = try c.decodeIfPresent(Bool.self, forKey: .autoTaskEnabled) ?? d.autoTaskEnabled
     }
 }
 
