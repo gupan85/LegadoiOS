@@ -204,12 +204,17 @@ public struct HttpTTS: Codable, Sendable, Hashable, Identifiable {
     public var concurrentRate: String?
     public var headerMap: [String: String]?
     public var pauseDuration: Int?
+    /// 登录信息 JSON（`source.getLoginInfoMap()` 的内容；iOS 扩展字段，Android 存于源变量）。
+    public var loginInfo: String?
+    /// 登录头 JSON（`source.getLoginHeader()` 的内容；iOS 扩展字段）。
+    public var loginHeader: String?
 
     public init(
         id: Int64 = 0, name: String, url: String, contentType: String? = "audio/mpeg",
         loginUrl: String? = nil, loginUi: String? = nil, loginCheckJs: String? = nil,
         header: String? = nil, jsLib: String? = nil, enabledCookieJar: Bool? = true,
-        concurrentRate: String? = nil, headerMap: [String: String]? = nil, pauseDuration: Int? = 0
+        concurrentRate: String? = nil, headerMap: [String: String]? = nil, pauseDuration: Int? = 0,
+        loginInfo: String? = nil, loginHeader: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -224,6 +229,8 @@ public struct HttpTTS: Codable, Sendable, Hashable, Identifiable {
         self.concurrentRate = concurrentRate
         self.headerMap = headerMap
         self.pauseDuration = pauseDuration
+        self.loginInfo = loginInfo
+        self.loginHeader = loginHeader
     }
 
     public init(from decoder: Decoder) throws {
@@ -241,6 +248,8 @@ public struct HttpTTS: Codable, Sendable, Hashable, Identifiable {
         concurrentRate = try c.decodeIfPresent(String.self, forKey: .concurrentRate)
         headerMap = try c.decodeIfPresent([String: String].self, forKey: .headerMap)
         pauseDuration = try c.decodeIfPresent(Int.self, forKey: .pauseDuration) ?? 0
+        loginInfo = try c.decodeIfPresent(String.self, forKey: .loginInfo)
+        loginHeader = try c.decodeIfPresent(String.self, forKey: .loginHeader)
     }
 }
 

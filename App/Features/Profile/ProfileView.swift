@@ -50,6 +50,16 @@ struct ProfileView: View {
                         }
                     }
                     .accessibilityIdentifier("profile.layoutArchive")
+                    NavigationLink(value: AppRoute.ttsEngines) {
+                        HStack {
+                            Label("朗读引擎", systemImage: "waveform")
+                            Spacer()
+                            Text(app.httpTTSEngines.isEmpty ? "系统朗读" : "\(app.httpTTSEngines.count + 1) 个")
+                                .font(.footnote)
+                                .foregroundStyle(theme.textSecondary)
+                        }
+                    }
+                    .accessibilityIdentifier("profile.ttsEngines")
                 }
 
                 Section("外观") {

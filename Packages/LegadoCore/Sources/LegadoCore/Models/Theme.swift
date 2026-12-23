@@ -74,6 +74,17 @@ public struct AppSettings: Codable, Sendable, Hashable {
     public var showReadingProgressInTabBar: Bool
     public var disclaimerAccepted: Bool
     public var customTheme: ThemeConfig?
+    // 听书 / 朗读设置（Phase 5；全局，按书可在 BookReadConfig.ttsEngine 覆盖）
+    /// 当前朗读引擎：空串=系统 TTS；否则为 HTTP 引擎 id 字符串（`httpTTS` 表）。
+    public var ttsEngine: String
+    /// 语速 0–10（对应 0.5–1.5 倍，默认 5 → 1.0x）。
+    public var ttsSpeechRate: Int
+    /// HTTP TTS 流式模式（不落持久缓存，即下即播）。
+    public var ttsUseStream: Bool
+    /// HTTP TTS 下载模式是否写入音频缓存（离线回放）。
+    public var ttsCacheEnabled: Bool
+    /// 手动翻页时是否从当前可见页重新开始朗读（默认关：脱离跟随）。
+    public var ttsFollowManualPage: Bool
 
     public init(
         appearanceMode: AppearanceMode = .system,
@@ -87,7 +98,12 @@ public struct AppSettings: Codable, Sendable, Hashable {
         logHTTPRequests: Bool = true,
         showReadingProgressInTabBar: Bool = true,
         disclaimerAccepted: Bool = false,
-        customTheme: ThemeConfig? = nil
+        customTheme: ThemeConfig? = nil,
+        ttsEngine: String = "",
+        ttsSpeechRate: Int = 5,
+        ttsUseStream: Bool = false,
+        ttsCacheEnabled: Bool = true,
+        ttsFollowManualPage: Bool = false
     ) {
         self.appearanceMode = appearanceMode
         self.selectedThemeName = selectedThemeName
@@ -101,6 +117,11 @@ public struct AppSettings: Codable, Sendable, Hashable {
         self.showReadingProgressInTabBar = showReadingProgressInTabBar
         self.disclaimerAccepted = disclaimerAccepted
         self.customTheme = customTheme
+        self.ttsEngine = ttsEngine
+        self.ttsSpeechRate = ttsSpeechRate
+        self.ttsUseStream = ttsUseStream
+        self.ttsCacheEnabled = ttsCacheEnabled
+        self.ttsFollowManualPage = ttsFollowManualPage
     }
 
     public init(from decoder: Decoder) throws {
@@ -118,6 +139,11 @@ public struct AppSettings: Codable, Sendable, Hashable {
         showReadingProgressInTabBar = try c.decodeIfPresent(Bool.self, forKey: .showReadingProgressInTabBar) ?? d.showReadingProgressInTabBar
         disclaimerAccepted = try c.decodeIfPresent(Bool.self, forKey: .disclaimerAccepted) ?? d.disclaimerAccepted
         customTheme = try c.decodeIfPresent(ThemeConfig.self, forKey: .customTheme)
+        ttsEngine = try c.decodeIfPresent(String.self, forKey: .ttsEngine) ?? d.ttsEngine
+        ttsSpeechRate = try c.decodeIfPresent(Int.self, forKey: .ttsSpeechRate) ?? d.ttsSpeechRate
+        ttsUseStream = try c.decodeIfPresent(Bool.self, forKey: .ttsUseStream) ?? d.ttsUseStream
+        ttsCacheEnabled = try c.decodeIfPresent(Bool.self, forKey: .ttsCacheEnabled) ?? d.ttsCacheEnabled
+        ttsFollowManualPage = try c.decodeIfPresent(Bool.self, forKey: .ttsFollowManualPage) ?? d.ttsFollowManualPage
     }
 }
 

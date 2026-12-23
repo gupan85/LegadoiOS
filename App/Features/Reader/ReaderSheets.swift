@@ -2,6 +2,7 @@ import SwiftUI
 import LegadoCore
 import LegadoReader
 import LegadoUI
+import LegadoPlayback
 
 // MARK: - 目录
 
@@ -1548,5 +1549,322 @@ struct ReaderReviewPlaceholderSheet: View {
         }
         .presentationDetents([.medium])
         .presentationDragIndicator(.visible)
+    }
+}
+
+// MARK: - 朗读控制面板（听书 / TTS）
+
+/// 朗读控制面板：播放/暂停、上下句、上下段、语速、定时（分钟/章节/剩余章节）、引擎切换与缓存选项。
+struct ReaderReadAloudSheet: View {
+    let model: ReaderViewModel
+    let colors: ReaderColors
+    @Environment(AppEnvironment.self) private var app
+    @Environment(\.dismiss) private var dismiss
+
+    private var controller: ReadAloudController { app.readAloud }
+    private var rate: Double { Double(app.settings.ttsSpeechRate) }
+    private var playbackRateText: String {
+        String(format: "%.1fx", (rate + 5) / 10)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    statusHeader
+                    currentCard
+                    transportRow
+                    rateSection
+                    timerSection
+                    engineSection
+                    optionsSection
+                    stopRow
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, 6)
+                .padding(.bottom, 20)
+            }
+            .background(colors.background.ignoresSafeArea())
+            .navigationTitle("朗读")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                        .accessibilityIdentifier("reader.aloud.done")
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    // MARK: Sections
+
+    private var statusHeader: some View {
+        HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(model.book.name.isEmpty ? "听书" : model.book.name)
+                    .font(.headline)
+                    .foregroundStyle(colors.text)
+                    .lineLimit(1)
+                Text(model.isReadAloudActive ? controller.chapterTitle : (model.chapterTitle.isEmpty ? "未开始" : model.chapterTitle))
+                    .font(.caption)
+                    .foregroundStyle(colors.tip)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Text(statusText)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(model.isReadAloudActive ? colors.accent : colors.tip)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background((model.isReadAloudActive ? colors.accent : colors.tip).opacity(0.12), in: Capsule())
+                .accessibilityIdentifier("reader.aloud.status")
+        }
+    }
+
+    private var statusText: String {
+        guard model.isReadAloudActive else { return "未开始" }
+        switch controller.state {
+        case .playing: return "朗读中"
+        case .paused: return "已暂停"
+        case .loading: return "加载中"
+        case .failed(let message): return message
+        case .idle: return "未开始"
+        }
+    }
+
+    private var currentCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if model.isReadAloudActive {
+                Text(controller.currentText)
+                    .font(.subheadline)
+                    .foregroundStyle(colors.text)
+                    .lineLimit(3)
+                    .accessibilityIdentifier("reader.aloud.currentText")
+                HStack(spacing: 8) {
+                    Text("第 \(controller.currentIndex + 1) / \(max(1, controller.items.count)) 句")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(colors.tip)
+                    Text("倍速 \(playbackRateText)")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(colors.tip)
+                    if let error = controller.lastError, !error.isEmpty {
+                        Text(error)
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                            .lineLimit(1)
+                            .accessibilityIdentifier("reader.aloud.error")
+                    }
+                }
+            } else {
+                Text("点击播放从当前页开始朗读；可调整语速、定时并在锁屏/控制中心控制播放。")
+                    .font(.footnote)
+                    .foregroundStyle(colors.tip)
+                Text("当前引擎：\(app.selectedSpeechEngine().displayName)")
+                    .font(.caption)
+                    .foregroundStyle(colors.tip)
+                    .accessibilityIdentifier("reader.aloud.engineSummary")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(colors.text.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    private var transportRow: some View {
+        HStack(spacing: 8) {
+            transportButton("backward.end.fill", id: "reader.aloud.prevParagraph", label: "上一段", enabled: model.isReadAloudActive && controller.canGoPrevParagraph) {
+                _ = controller.previousParagraph()
+            }
+            transportButton("backward.frame.fill", id: "reader.aloud.prevSentence", label: "上一句", enabled: model.isReadAloudActive && controller.canGoPrevItem) {
+                _ = controller.previousSentence()
+            }
+            Button {
+                model.handleReadAloudPlayPause()
+            } label: {
+                Image(systemName: controller.state == .playing ? "pause.fill" : "play.fill")
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(colors.background)
+                    .frame(width: 56, height: 48)
+                    .background(colors.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(controller.state == .playing ? "暂停" : "播放")
+            .accessibilityIdentifier("reader.aloud.playPause")
+            transportButton("forward.frame.fill", id: "reader.aloud.nextSentence", label: "下一句", enabled: model.isReadAloudActive && controller.canGoNextItem) {
+                _ = controller.nextSentence()
+            }
+            transportButton("forward.end.fill", id: "reader.aloud.nextParagraph", label: "下一段", enabled: model.isReadAloudActive && controller.canGoNextParagraph) {
+                _ = controller.nextParagraph()
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func transportButton(_ icon: String, id: String, label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(enabled ? colors.text : colors.tip.opacity(0.45))
+                .frame(width: 44, height: 44)
+                .background(colors.text.opacity(enabled ? 0.07 : 0.03), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(id)
+    }
+
+    private var rateSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("语速")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(colors.text)
+                Spacer()
+                Text(playbackRateText)
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(colors.accent)
+                    .accessibilityIdentifier("reader.aloud.rateValue")
+            }
+            HStack(spacing: 10) {
+                Button { model.setReadAloudSpeechRate(app.settings.ttsSpeechRate - 1) } label: {
+                    Image(systemName: "minus.circle")
+                        .font(.body)
+                        .foregroundStyle(app.settings.ttsSpeechRate > 0 ? colors.text : colors.tip.opacity(0.4))
+                }
+                .buttonStyle(.plain)
+                .disabled(app.settings.ttsSpeechRate <= 0)
+                .accessibilityIdentifier("reader.aloud.rateDown")
+                Slider(
+                    value: Binding(
+                        get: { Double(app.settings.ttsSpeechRate) },
+                        set: { model.setReadAloudSpeechRate(Int($0.rounded())) }
+                    ),
+                    in: 0...10, step: 1
+                )
+                .tint(colors.accent)
+                .accessibilityIdentifier("reader.aloud.rate")
+                Button { model.setReadAloudSpeechRate(app.settings.ttsSpeechRate + 1) } label: {
+                    Image(systemName: "plus.circle")
+                        .font(.body)
+                        .foregroundStyle(app.settings.ttsSpeechRate < 10 ? colors.text : colors.tip.opacity(0.4))
+                }
+                .buttonStyle(.plain)
+                .disabled(app.settings.ttsSpeechRate >= 10)
+                .accessibilityIdentifier("reader.aloud.rateUp")
+            }
+        }
+    }
+
+    private var timerSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("定时停止")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(colors.text)
+                Spacer()
+                Text(model.readAloudTimerStatusText)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(colors.tip)
+                    .accessibilityIdentifier("reader.aloud.timerStatus")
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(ReaderViewModel.ReadAloudTimerOption.allCases) { option in
+                        let selected = model.readAloudTimerSelection == option
+                        Button {
+                            model.setReadAloudTimer(option)
+                        } label: {
+                            Text(option.title)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(selected ? colors.background : colors.text)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(selected ? colors.accent : colors.text.opacity(0.07), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("reader.aloud.timer.\(option.rawValue)")
+                    }
+                }
+            }
+        }
+    }
+
+    private var engineSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("朗读引擎")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(colors.text)
+            Picker("朗读引擎", selection: Binding(
+                get: { app.selectedSpeechEngine().engineID.map(String.init) ?? "" },
+                set: { newValue in
+                    if let id = Int64(newValue), let engine = app.httpTTSEngine(id: id) {
+                        model.selectReadAloudEngine(.http(engine))
+                    } else {
+                        model.selectReadAloudEngine(.system)
+                    }
+                }
+            )) {
+                Text("系统朗读").tag("")
+                ForEach(app.httpTTSEngines) { engine in
+                    Text(engine.name.isEmpty ? "HTTP 引擎 \(engine.id)" : engine.name).tag(String(engine.id))
+                }
+            }
+            .pickerStyle(.menu)
+            .tint(colors.accent)
+            .accessibilityIdentifier("reader.aloud.engine")
+        }
+    }
+
+    private var optionsSection: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Toggle("下载缓存（离线回放）", isOn: Binding(
+                get: { app.settings.ttsCacheEnabled },
+                set: { value in
+                    app.updateSettings { $0.ttsCacheEnabled = value }
+                    model.applyReadAloudSettingsChange()
+                }
+            ))
+            .tint(colors.accent)
+            .accessibilityIdentifier("reader.aloud.cache")
+            Toggle("流式模式（不落缓存）", isOn: Binding(
+                get: { app.settings.ttsUseStream },
+                set: { value in
+                    app.updateSettings { $0.ttsUseStream = value }
+                    model.applyReadAloudSettingsChange()
+                }
+            ))
+            .tint(colors.accent)
+            .accessibilityIdentifier("reader.aloud.stream")
+            Toggle("手动翻页时跟随朗读", isOn: Binding(
+                get: { app.settings.ttsFollowManualPage },
+                set: { value in app.updateSettings { $0.ttsFollowManualPage = value } }
+            ))
+            .tint(colors.accent)
+            .accessibilityIdentifier("reader.aloud.followManual")
+        }
+        .font(.subheadline)
+        .foregroundStyle(colors.text)
+    }
+
+    private var stopRow: some View {
+        Button {
+            model.stopReadAloud()
+        } label: {
+            HStack {
+                Spacer()
+                Label("停止朗读", systemImage: "stop.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(model.isReadAloudActive ? .red : colors.tip.opacity(0.6))
+                Spacer()
+            }
+            .padding(.vertical, 10)
+            .background(colors.text.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .disabled(!model.isReadAloudActive)
+        .accessibilityIdentifier("reader.aloud.stop")
     }
 }

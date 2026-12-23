@@ -6,6 +6,7 @@ import LegadoStorage
 import LegadoNetwork
 import LegadoRuleEngine
 import LegadoUI
+import LegadoPlayback
 
 /// 应用级依赖容器：设置、数据库、网络、规则引擎上下文。
 /// UI 只通过它取依赖，不直接创建存储或网络对象。
@@ -26,6 +27,14 @@ final class AppEnvironment {
     var replaceRules: [ReplaceRule] = []
     /// 全局自动高亮规则；写入统一走 `AppEnvironment+Highlights.swift`。
     var highlightRules: [HighlightRule] = []
+    /// HTTP 朗读引擎（`httpTTS` 表）；写入统一走 `AppEnvironment+Speech.swift`。
+    var httpTTSEngines: [HttpTTS] = []
+    /// 全局朗读控制器（后台播放在阅读器退出后继续；Phase 5）。
+    let readAloud = ReadAloudController()
+    /// HTTP TTS 音频缓存（下载模式持久化；流式模式不落盘）。
+    let audioCache: AudioCacheService
+    /// 系统朗读桥（Audio Session / Now Playing / 远程控制 / 中断与耳机事件）。
+    @ObservationIgnored var readAloudBridge: ReadAloudSystemBridge?
     /// 阅读器全局排版/主题配置（UserDefaults 持久化，Phase 3 起使用）。
     private(set) var readerConfig: ReadConfig = ReadConfig()
     /// 全屏阅读器呈现请求（由根视图以 `fullScreenCover` 承载，覆盖底栏与附属条）。
@@ -45,10 +54,14 @@ final class AppEnvironment {
     init(store: LegadoStore? = nil) {
         self.settings = Self.loadSettings()
         self.readerConfig = Self.loadReaderConfig()
-        self.httpClient = URLSessionHTTPClient()
+        let http = URLSessionHTTPClient()
+        self.httpClient = http
+        self.audioCache = AudioCacheService { request in
+            try await http.send(request)
+        }
         let logs = JSLogCollector()
         self.logs = logs
-        self.ruleContext = RuleEngineContext(http: httpClient, logs: logs)
+        self.ruleContext = RuleEngineContext(http: http, logs: logs)
         self.webBook = WebBook(context: ruleContext)
         self.store = store
     }
@@ -70,6 +83,8 @@ final class AppEnvironment {
             await refreshGroups()
             await refreshReplaceRules()
             await refreshHighlightRules()
+            await refreshHttpTTSEngines()
+            installReadAloudBridge()
             await refreshCounts()
         } catch {
             storeError = (error as? LegadoError)?.userMessage ?? error.localizedDescription

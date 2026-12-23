@@ -31,6 +31,8 @@ packages:
     path: Packages/LegadoUI
   LegadoReader:
     path: Packages/LegadoReader
+  LegadoPlayback:
+    path: Packages/LegadoPlayback
 targets:
   LegadoiOS:
     type: application
@@ -46,6 +48,7 @@ targets:
       - package: LegadoRuleEngine
       - package: LegadoUI
       - package: LegadoReader
+      - package: LegadoPlayback
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.legado.ios
@@ -81,6 +84,8 @@ targets:
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
         ITSAppUsesNonExemptEncryption: false
+        UIBackgroundModes:
+          - audio
   LegadoiOSTests:
     type: bundle.unit-test
     platform: iOS

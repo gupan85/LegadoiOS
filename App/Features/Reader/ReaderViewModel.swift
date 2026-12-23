@@ -4,6 +4,7 @@ import SwiftUI
 import UIKit
 import LegadoCore
 import LegadoReader
+import LegadoPlayback
 
 /// 阅读器视图模型：加载目录/章节 → 分页（CoreText 内核）→ 页图渲染缓存 → 翻页/进度/书签/排版配置。
 import Foundation
@@ -41,8 +42,35 @@ struct HighlightSelection: Identifiable, Equatable {
 @Observable
 final class ReaderViewModel {
     enum Sheet: String, Identifiable {
-        case toc, bookmarks, settings, progress, replace, highlights, search, reviews
+        case toc, bookmarks, settings, progress, replace, highlights, search, reviews, readAloud
         var id: String { rawValue }
+    }
+
+    /// 朗读定时选项（面板 Picker 使用）。
+    enum ReadAloudTimerOption: Int, CaseIterable, Identifiable {
+        case off = 0
+        case minutes10
+        case minutes20
+        case minutes30
+        case minutes60
+        case chapters1
+        case chapters3
+        case remainingChapters
+
+        var id: Int { rawValue }
+
+        var title: String {
+            switch self {
+            case .off: return "关闭"
+            case .minutes10: return "10 分钟"
+            case .minutes20: return "20 分钟"
+            case .minutes30: return "30 分钟"
+            case .minutes60: return "60 分钟"
+            case .chapters1: return "1 章"
+            case .chapters3: return "3 章"
+            case .remainingChapters: return "剩余章节"
+            }
+        }
     }
 
     enum LoadState: Equatable {
@@ -114,6 +142,11 @@ final class ReaderViewModel {
     private(set) var searchElapsedMilliseconds: Int = 0
     /// 当前跳转到的搜索命中（在本章页面上以黄色底纹叠加显示）。
     private(set) var searchActiveMatch: BookSearchMatch?
+
+    /// 当前朗读片段（页面高亮 + 跟随翻页使用）。
+    private(set) var aloudHighlight: ReadAloudHighlight?
+    /// 朗读定时选项（面板展示）。
+    private(set) var readAloudTimerSelection: ReadAloudTimerOption = .off
 
     /// 段落模式（逐段列表 + 控制条 + VoiceOver）。
     private(set) var isParagraphMode = false
@@ -335,9 +368,11 @@ final class ReaderViewModel {
         await loadHighlights()
         await loadMemo()
         syncVolumeKeyObserver()
+        bindReadAloud()
         // 按需下载的系统字体只对当前进程可见，首屏排版前先激活上次选择的字体。
         await prepareConfiguredFont()
         await loadChapter(chapterIndex, target: .position(pendingPosition), initial: true)
+        syncReadAloudAfterInitialLoad()
     }
 
     func retry() {
@@ -765,10 +800,31 @@ final class ReaderViewModel {
         )]
     }
 
-    /// 一页正文的附加高亮区间：手动标注（锚点重定位）+ 当前搜索命中。
+    /// 当前朗读片段在本章的页内高亮区间（朗读中浅蓝底纹；标题与正文分别处理）。
+    private func readAloudRanges(chapterIndex: Int, processed: ProcessedContent) -> [HighlightRuleEngine.Range] {
+        guard let highlight = aloudHighlight, highlight.chapterIndex == chapterIndex, highlight.length > 0 else { return [] }
+        if highlight.isTitle {
+            let titleLength = (processed.title as NSString).length
+            let end = min(max(0, highlight.length), titleLength)
+            guard end > 0 else { return [] }
+            return [HighlightRuleEngine.Range(
+                start: 0, end: end, style: Self.readAloudStyle, applyToTitle: true, applyToBody: false
+            )]
+        }
+        let bodyLength = processed.bodyTextLength
+        let start = max(0, min(highlight.position, bodyLength))
+        let end = max(start, min(highlight.endPosition, bodyLength))
+        guard end > start else { return [] }
+        return [HighlightRuleEngine.Range(
+            start: start, end: end, style: Self.readAloudStyle, applyToTitle: false, applyToBody: true
+        )]
+    }
+
+    /// 一页正文的附加高亮区间：手动标注（锚点重定位）+ 当前搜索命中 + 当前朗读片段。
     private func extraHighlightRanges(chapterIndex: Int, processed: ProcessedContent) -> [HighlightRuleEngine.Range] {
         manualHighlightRanges(chapterIndex: chapterIndex, processed: processed)
             + searchHighlightRanges(chapterIndex: chapterIndex, processed: processed)
+            + readAloudRanges(chapterIndex: chapterIndex, processed: processed)
     }
 
     private func pages(for processed: ProcessedContent, chapterIndex: Int, layoutPlan: ReaderLayoutPlan) async -> [TextPage] {
@@ -934,6 +990,7 @@ final class ReaderViewModel {
         pageIndex = target
         pendingPosition = pages[target].chapterPosition
         persistProgress()
+        readAloudManualPageChanged()
     }
 
     func goNextPage() {
@@ -943,7 +1000,9 @@ final class ReaderViewModel {
             pageIndex = normalizedPageIndex(pageIndex + step, count: pages.count)
             pendingPosition = pages[pageIndex].chapterPosition
             persistProgress()
+            readAloudManualPageChanged()
         } else {
+            detachReadAloudForManualNavigation()
             Task { await loadChapter(chapterIndex + 1, target: .start) }
         }
     }
@@ -955,18 +1014,22 @@ final class ReaderViewModel {
             pageIndex = normalizedPageIndex(pageIndex - step, count: pages.count)
             pendingPosition = pages[pageIndex].chapterPosition
             persistProgress()
+            readAloudManualPageChanged()
         } else {
+            detachReadAloudForManualNavigation()
             Task { await loadChapter(chapterIndex - 1, target: .end) }
         }
     }
 
     func goNextChapter() {
         guard chapterIndex + 1 < chapters.count else { showToast("已是最后一章"); return }
+        detachReadAloudForManualNavigation()
         Task { await loadChapter(chapterIndex + 1, target: .start) }
     }
 
     func goPrevChapter() {
         guard chapterIndex - 1 >= 0 else { showToast("已是第一章"); return }
+        detachReadAloudForManualNavigation()
         Task { await loadChapter(chapterIndex - 1, target: .start) }
     }
 
@@ -974,6 +1037,7 @@ final class ReaderViewModel {
     func jumpToChapter(_ index: Int, position: Int = 0) {
         activeSheet = nil
         menuVisible = false
+        detachReadAloudForManualNavigation()
         guard chapters.indices.contains(index) else { return }
         if index == chapterIndex, state == .ready {
             jumpToPosition(position)
@@ -985,6 +1049,7 @@ final class ReaderViewModel {
     /// 跳转当前章节内的字符偏移。
     func jumpToPosition(_ position: Int) {
         guard state == .ready, !pages.isEmpty else { return }
+        detachReadAloudForManualNavigation()
         let idx = TextChapterLayout(plan: plan).pageIndex(forChapterPosition: max(0, position), in: pages)
         pageIndex = normalizedPageIndex(idx, count: pages.count)
         pendingPosition = pages[pageIndex].chapterPosition
@@ -994,6 +1059,7 @@ final class ReaderViewModel {
     /// 章节内按页跳转（进度条）。
     func jumpToPage(_ index: Int) {
         guard state == .ready, !pages.isEmpty else { return }
+        detachReadAloudForManualNavigation()
         pageIndex = normalizedPageIndex(index, count: pages.count)
         pendingPosition = pages[pageIndex].chapterPosition
         persistProgress()
@@ -1658,6 +1724,261 @@ final class ReaderViewModel {
                 showToast("备忘保存失败")
             }
         }
+    }
+
+    // MARK: - Read aloud（听书 / TTS）
+
+    /// 朗读中当前语句的页内高亮（半透明浅蓝底纹，区别于搜索琥珀与手动标注 5 色）。
+    private static let readAloudStyle = HighlightStyle(fill: 0x6681D4FA, fillShape: "rounded")
+
+    var isReadingAloudThisBook: Bool { app.readAloud.bookID == book.bookUrl }
+    var isReadAloudActive: Bool { isReadingAloudThisBook && app.readAloud.isActive }
+    var isReadAloudPlaying: Bool { isReadingAloudThisBook && app.readAloud.isPlaying }
+    var followReadAloud: Bool { isReadingAloudThisBook ? app.readAloud.followReadAloudPosition : true }
+    /// 朗读中但已脱离跟随（手动翻页）时显示「回到朗读位置 / 从当前页朗读」快捷条。
+    var showsReadAloudReturnBar: Bool {
+        isReadAloudActive && !followReadAloud && !menuVisible && activeSheet == nil && !isParagraphMode && state == .ready
+    }
+    /// 探针：0 未朗读 / 1 播放 / 2 暂停 / 3 加载或失败。
+    var readAloudStateCode: Int {
+        guard isReadingAloudThisBook else { return 0 }
+        switch app.readAloud.state {
+        case .playing: return 1
+        case .paused: return 2
+        case .loading, .failed: return 3
+        case .idle: return 0
+        }
+    }
+    var readAloudItemDisplayIndex: Int {
+        guard isReadingAloudThisBook, app.readAloud.isActive else { return 0 }
+        return app.readAloud.currentIndex + 1
+    }
+    var readAloudTimerStatusText: String {
+        let controller = app.readAloud
+        if let minutes = controller.sleepMinutesRemaining { return "分钟定时剩余 \(minutes) 分钟" }
+        if controller.chapterStopRemaining > 0 { return "章节定时剩余 \(controller.chapterStopRemaining) 章" }
+        return "未设置定时"
+    }
+
+    private func bindReadAloud() {
+        let controller = app.readAloud
+        controller.onHighlightChange = { [weak self] highlight in
+            self?.handleReadAloudHighlightChange(highlight)
+        }
+        if controller.isActive, controller.bookID == book.bookUrl {
+            aloudHighlight = controller.highlight
+        } else {
+            aloudHighlight = nil
+        }
+    }
+
+    private func syncReadAloudAfterInitialLoad() {
+        guard let highlight = aloudHighlight, highlight.chapterIndex != chapterIndex else {
+            if aloudHighlight != nil { rebuildHighlightOverlays() }
+            return
+        }
+        guard app.readAloud.followReadAloudPosition else { return }
+        Task { await loadChapter(highlight.chapterIndex, target: .position(highlight.position)) }
+    }
+
+    /// 朗读片段变化：更新页面高亮；跟随开启时自动翻到对应章节/页（不触发脱离跟随）。
+    private func handleReadAloudHighlightChange(_ highlight: ReadAloudHighlight?) {
+        let controller = app.readAloud
+        guard controller.bookID == book.bookUrl else { return }
+        aloudHighlight = highlight
+        guard state == .ready, !pages.isEmpty, !isParagraphMode else {
+            rebuildHighlightOverlays()
+            return
+        }
+        guard let highlight else {
+            rebuildHighlightOverlays()
+            return
+        }
+        if highlight.chapterIndex != chapterIndex {
+            if app.readAloud.followReadAloudPosition {
+                Task { await loadChapter(highlight.chapterIndex, target: .position(highlight.position)) }
+            } else {
+                rebuildHighlightOverlays()
+            }
+            return
+        }
+        if app.readAloud.followReadAloudPosition {
+            let bodyLength = contentCache[chapterIndex]?.bodyTextLength ?? Int.max
+            let clamped = min(max(0, highlight.position), bodyLength)
+            let idx = TextChapterLayout(plan: plan).pageIndex(forChapterPosition: clamped, in: pages)
+            let target = normalizedPageIndex(idx, count: pages.count)
+            if target != pageIndex {
+                pageIndex = target
+                pendingPosition = pages[pageIndex].chapterPosition
+                persistProgress()
+            }
+        }
+        rebuildHighlightOverlays()
+    }
+
+    /// 手动翻页/跳转/切章：默认脱离朗读位置跟随（不打断后台朗读）。
+    private func detachReadAloudForManualNavigation() {
+        let controller = app.readAloud
+        guard controller.isActive, controller.bookID == book.bookUrl else { return }
+        controller.detachForManualNavigation()
+    }
+
+    /// 手动翻页后按「手动翻页跟随」开关决定：开则从当前页重读，关则脱离跟随。
+    private func readAloudManualPageChanged() {
+        let controller = app.readAloud
+        guard controller.isActive, controller.bookID == book.bookUrl else { return }
+        let restart = ReadAloudManualPagePolicy.shouldRestartFromVisiblePage(
+            isReadAloudRunning: true, speechDrivenNavigation: false,
+            followManualPageTurns: app.settings.ttsFollowManualPage,
+            followingReadAloudPosition: controller.followReadAloudPosition
+        )
+        if restart {
+            startReadAloudFromCurrentPosition()
+        } else {
+            controller.detachForManualNavigation()
+        }
+    }
+
+    private func makeSpeechChapter(from processed: ProcessedContent, chapterIndex index: Int) -> SpeechChapter {
+        var paragraphs: [SpeechParagraph] = []
+        if !processed.title.isEmpty {
+            paragraphs.append(SpeechParagraph(id: "title", text: processed.title, chapterPosition: 0, isTitle: true))
+        }
+        for (offset, paragraph) in processed.paragraphs.enumerated() {
+            guard paragraph.isText else { continue }
+            paragraphs.append(SpeechParagraph(
+                id: "p\(offset)", text: paragraph.text,
+                chapterPosition: paragraph.utf16Offset, isTitle: false, isImage: false
+            ))
+        }
+        let title = processed.title.isEmpty ? (chapters.indices.contains(index) ? chapters[index].title : "") : processed.title
+        return SpeechChapter(chapterIndex: index, title: title, paragraphs: paragraphs)
+    }
+
+    private func speechChapter(at index: Int) async -> SpeechChapter? {
+        guard chapters.indices.contains(index) else { return nil }
+        guard let processed = try? await processedContent(for: index) else { return nil }
+        return makeSpeechChapter(from: processed, chapterIndex: index)
+    }
+
+    /// 从当前页锚点开始（或重新开始）朗读。新会话会恢复跟随并清空定时器。
+    func startReadAloudFromCurrentPosition() {
+        guard state == .ready, !pages.isEmpty, chapters.indices.contains(chapterIndex) else { return }
+        let currentChapterIndex = chapterIndex
+        let startPosition = pages[min(max(0, pageIndex), pages.count - 1)].chapterPosition
+        let selection = app.selectedSpeechEngine()
+        let engine = app.makeSpeechEngine(for: selection)
+        let bookUrl = book.bookUrl
+        Task { [weak self] in
+            guard let self else { return }
+            guard let processed = try? await self.processedContent(for: currentChapterIndex) else {
+                self.showToast("当前章节无法朗读")
+                return
+            }
+            guard self.state == .ready, self.chapters.indices.contains(currentChapterIndex) else { return }
+            let speechChapter = self.makeSpeechChapter(from: processed, chapterIndex: currentChapterIndex)
+            let controller = self.app.readAloud
+            controller.onHighlightChange = { [weak self] highlight in
+                self?.handleReadAloudHighlightChange(highlight)
+            }
+            controller.start(
+                bookName: self.book.name,
+                bookID: bookUrl,
+                chapter: speechChapter,
+                totalChapters: self.chapters.count,
+                startPosition: startPosition,
+                selection: selection,
+                engine: engine,
+                speechRate: self.app.settings.ttsSpeechRate,
+                provider: { [weak self] index in
+                    guard let self, let processed = try? await self.processedContent(for: index),
+                          self.chapters.indices.contains(index) else { return nil }
+                    return self.makeSpeechChapter(from: processed, chapterIndex: index)
+                }
+            )
+            if case .failed(let message) = controller.state {
+                self.showToast(message)
+            }
+        }
+    }
+
+    /// 面板主按钮：未开始时从当前页开始；已激活时切换播放/暂停。
+    func handleReadAloudPlayPause() {
+        if isReadAloudActive {
+            app.readAloud.togglePlayPause()
+        } else {
+            startReadAloudFromCurrentPosition()
+        }
+    }
+
+    /// 从当前页重新朗读（新建会话，恢复跟随）。
+    func restartReadAloudFromCurrentPage() {
+        startReadAloudFromCurrentPosition()
+    }
+
+    /// 快捷条：回到朗读位置并恢复跟随。
+    func returnToReadAloud() {
+        let controller = app.readAloud
+        guard isReadAloudActive else { return }
+        controller.restoreFollow()
+        if let highlight = controller.highlight {
+            handleReadAloudHighlightChange(highlight)
+        }
+    }
+
+    func stopReadAloud() {
+        guard isReadingAloudThisBook else { return }
+        app.readAloud.stop()
+    }
+
+    /// 切换朗读引擎并持久化；朗读中立即切换当前句到新引擎。
+    func selectReadAloudEngine(_ selection: ReadAloudEngineSelection) {
+        app.selectSpeechEngine(selection)
+        guard isReadAloudActive else { return }
+        let engine = app.makeSpeechEngine(for: selection)
+        app.readAloud.switchEngine(selection: selection, engine: engine)
+    }
+
+    /// 缓存/流式等设置变化后按当前选择重建引擎（播放中立即生效）。
+    func applyReadAloudSettingsChange() {
+        guard isReadAloudActive else { return }
+        let selection = app.readAloud.engineSelection
+        let engine = app.makeSpeechEngine(for: selection)
+        app.readAloud.switchEngine(selection: selection, engine: engine)
+    }
+
+    func setReadAloudSpeechRate(_ value: Int) {
+        let clamped = min(max(value, 0), 10)
+        app.updateSettings { $0.ttsSpeechRate = clamped }
+        app.readAloud.setSpeechRate(clamped)
+    }
+
+    /// 设定定时停止（分钟/章节/剩余章节，互斥）。
+    func setReadAloudTimer(_ option: ReadAloudTimerOption) {
+        readAloudTimerSelection = option
+        let controller = app.readAloud
+        switch option {
+        case .off:
+            controller.startMinuteTimer(minutes: 0)
+            controller.setChapterStop(count: 0)
+        case .minutes10, .minutes20, .minutes30, .minutes60:
+            controller.setChapterStop(count: 0)
+            let minutes = [.minutes10: 10, .minutes20: 20, .minutes30: 30, .minutes60: 60][option] ?? 0
+            controller.startMinuteTimer(minutes: minutes)
+        case .chapters1:
+            controller.startMinuteTimer(minutes: 0)
+            controller.setChapterStop(count: 1)
+        case .chapters3:
+            controller.startMinuteTimer(minutes: 0)
+            controller.setChapterStop(count: 3)
+        case .remainingChapters:
+            controller.startMinuteTimer(minutes: 0)
+            controller.stopAfterRemainingChapters()
+        }
+    }
+
+    private func readAloudResetTimerSelectionIfNeeded() {
+        if !isReadAloudActive { readAloudTimerSelection = .off }
     }
 
     // MARK: - Bookmarks

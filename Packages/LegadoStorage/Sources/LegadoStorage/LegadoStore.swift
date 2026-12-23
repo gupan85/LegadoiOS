@@ -275,6 +275,25 @@ public actor LegadoStore {
         try db.run("DELETE FROM highlight_rules WHERE id = ?;", [.int(id)])
     }
 
+    // MARK: - HTTP TTS engines
+
+    public func httpTTSEngines() throws -> [HttpTTS] {
+        let rows = try db.query("SELECT data FROM httpTTS ORDER BY id ASC;")
+        return try rows.map { try decode(HttpTTS.self, from: $0["data"]?.string) }
+    }
+
+    public func saveHttpTTS(_ engine: HttpTTS) throws {
+        let json = try encode(engine)
+        try db.run("""
+            INSERT INTO httpTTS (id, data) VALUES (?, ?)
+            ON CONFLICT(id) DO UPDATE SET data=excluded.data;
+            """, [.int(Int64(engine.id)), .text(json)])
+    }
+
+    public func deleteHttpTTS(id: Int64) throws {
+        try db.run("DELETE FROM httpTTS WHERE id = ?;", [.int(id)])
+    }
+
     // MARK: - Highlights / bookmarks / memos
 
     public func highlights(bookUrl: String) throws -> [BookHighlight] {

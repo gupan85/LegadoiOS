@@ -1,0 +1,357 @@
+import XCTest
+
+/// Phase 5 UI：阅读器朗读面板（播放/暂停/上下句/语速/定时/高亮/跟随/快捷条/停止）与朗读引擎管理（增删改/选择）。
+final class Phase5UITests: XCTestCase {
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+    }
+
+    @MainActor
+    func testReaderReadAloudControlsHighlightAndQuickBar() throws {
+        let app = launchFresh()
+        importSampleBook(in: app)
+        let card = app.buttons["bookshelf.book.测试样书"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "导入后书架未显示《测试样书》")
+        card.tap()
+        XCTAssertTrue(waitForStatus(in: app, prefix: "ch1.p1/", timeout: 30), "阅读器未就绪")
+        XCTAssertTrue(waitForStatusContains(in: app, ".tts0.al0", timeout: 8), "初始探针应为 tts0.al0")
+
+        // 菜单 → 更多 → 朗读
+        openReadAloudSheet(in: app)
+        let status = anyElement(in: app, id: "reader.aloud.status")
+        XCTAssertTrue(waitForLabel(status, contains: "未开始", timeout: 6), "初始应显示未开始")
+        attachScreenshot(named: "76-reader-readaloud-sheet")
+
+        // 播放
+        let playPause = anyElement(in: app, id: "reader.aloud.playPause")
+        XCTAssertTrue(playPause.waitForExistence(timeout: 5), "缺少播放按钮")
+        playPause.tap()
+        XCTAssertTrue(waitForLabel(status, contains: "朗读中", timeout: 12), "点击播放后未进入朗读中")
+        let current = anyElement(in: app, id: "reader.aloud.currentText")
+        XCTAssertTrue(current.waitForExistence(timeout: 8), "未显示当前朗读句")
+        attachScreenshot(named: "77-reader-readaloud-playing")
+
+        // 下一句 + 语速 + 定时
+        let nextSentence = anyElement(in: app, id: "reader.aloud.nextSentence")
+        XCTAssertTrue(nextSentence.waitForExistence(timeout: 5), "缺少下一句按钮")
+        nextSentence.tap()
+        let rateUp = anyElement(in: app, id: "reader.aloud.rateUp")
+        scrollTo(rateUp, in: app, maxSwipes: 6)
+        XCTAssertTrue(rateUp.waitForExistence(timeout: 5), "缺少语速加按钮")
+        rateUp.tap()
+        rateUp.tap()
+        let rateValue = anyElement(in: app, id: "reader.aloud.rateValue")
+        XCTAssertTrue(waitForLabel(rateValue, contains: "1.2x", timeout: 5), "连续加速两次应显示 1.2x")
+        let timer30 = anyElement(in: app, id: "reader.aloud.timer.3")
+        scrollTo(timer30, in: app, maxSwipes: 8)
+        XCTAssertTrue(timer30.waitForExistence(timeout: 5), "缺少 30 分钟定时选项")
+        timer30.tap()
+        let timerStatus = anyElement(in: app, id: "reader.aloud.timerStatus")
+        XCTAssertTrue(waitForLabel(timerStatus, contains: "30 分钟", timeout: 5), "定时状态应显示 30 分钟")
+        attachScreenshot(named: "78-reader-readaloud-controls")
+
+        // 关闭面板：保持播放并推进到第 2 句以后；页面显示朗读高亮
+        let done = anyElement(in: app, id: "reader.aloud.done")
+        XCTAssertTrue(done.waitForExistence(timeout: 5), "缺少完成按钮")
+        done.tap()
+        XCTAssertTrue(app.navigationBars["朗读"].waitForNonExistence(timeout: 6), "朗读面板未关闭")
+        XCTAssertTrue(waitForStatusContains(in: app, ".tts1", timeout: 6), "关闭面板后应保持播放（tts1）")
+        XCTAssertTrue(waitForAloudIndex(in: app, atLeast: 2, timeout: 8), "下一句后朗读索引应至少为 2")
+        attachScreenshot(named: "79-reader-readaloud-highlight")
+
+        // 手动翻页：脱离跟随并显示快捷条；点击回到朗读位置
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.86, dy: 0.45)).tap()
+        let returnButton = anyElement(in: app, id: "reader.aloud.return")
+        XCTAssertTrue(returnButton.waitForExistence(timeout: 8), "手动翻页后未出现回到朗读位置快捷条")
+        attachScreenshot(named: "80-reader-readaloud-return-bar")
+        returnButton.tap()
+        XCTAssertTrue(waitForNonExistence(returnButton, timeout: 6), "回到朗读位置后快捷条未消失")
+        XCTAssertTrue(waitForStatusContains(in: app, ".tts1", timeout: 5), "回到朗读位置后应仍在播放")
+
+        // 重新打开面板：暂停 → 停止
+        openReadAloudSheet(in: app)
+        let status2 = anyElement(in: app, id: "reader.aloud.status")
+        XCTAssertTrue(status2.waitForExistence(timeout: 6), "朗读面板未再次出现")
+        let playPause2 = anyElement(in: app, id: "reader.aloud.playPause")
+        // 系统 TTS 若已自然播完并停住（极少见），先确保处于播放态再暂停
+        if waitForLabel(status2, contains: "已暂停", timeout: 0.5) {
+            // already paused
+        } else if waitForLabel(status2, contains: "朗读中", timeout: 1) {
+            playPause2.tap()
+        }
+        XCTAssertTrue(waitForLabel(status2, contains: "已暂停", timeout: 8), "暂停后状态应为已暂停")
+        attachScreenshot(named: "81-reader-readaloud-paused")
+        let stop = anyElement(in: app, id: "reader.aloud.stop")
+        scrollTo(stop, in: app, maxSwipes: 8)
+        XCTAssertTrue(stop.waitForExistence(timeout: 5), "缺少停止朗读按钮")
+        stop.tap()
+        XCTAssertTrue(waitForLabel(status2, contains: "未开始", timeout: 8), "停止后状态应为未开始")
+        attachScreenshot(named: "82-reader-readaloud-stopped")
+        let done2 = anyElement(in: app, id: "reader.aloud.done")
+        done2.tap()
+        XCTAssertTrue(app.navigationBars["朗读"].waitForNonExistence(timeout: 6), "朗读面板未关闭")
+        XCTAssertTrue(waitForStatusContains(in: app, ".tts0.al0", timeout: 8), "停止后探针应恢复 tts0.al0")
+    }
+
+    @MainActor
+    func testTTSEngineManagementCRUDAndReaderIntegration() throws {
+        let app = launchFresh()
+        importSampleBook(in: app)
+        tabButton("我的", in: app).tap()
+        openTTSEngines(in: app)
+        XCTAssertTrue(app.navigationBars["朗读引擎"].waitForExistence(timeout: 8), "朗读引擎页未出现")
+        XCTAssertTrue(anyElement(in: app, id: "ttsEngines.useSystem").waitForExistence(timeout: 5), "缺少系统朗读条目")
+        XCTAssertTrue(anyElement(in: app, id: "ttsEngines.empty").waitForExistence(timeout: 5), "初始应显示无 HTTP 引擎提示")
+        attachScreenshot(named: "83-tts-engines-empty")
+
+        // 新增：空字段校验
+        let add = app.buttons["ttsEngines.add"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 5), "缺少新增按钮")
+        add.tap()
+        XCTAssertTrue(app.navigationBars["新增朗读引擎"].waitForExistence(timeout: 8), "新增引擎表单未出现")
+        let save = anyElement(in: app, id: "ttsEngine.save")
+        XCTAssertTrue(save.waitForExistence(timeout: 5), "缺少保存按钮")
+        save.tap()
+        let error = anyElement(in: app, id: "ttsEngine.error")
+        XCTAssertTrue(error.waitForExistence(timeout: 6), "空名称/URL 应显示校验错误")
+        attachScreenshot(named: "84-tts-engine-validation")
+
+        // 填写并保存
+        let nameField = anyElement(in: app, id: "ttsEngine.name")
+        XCTAssertTrue(nameField.waitForExistence(timeout: 5), "缺少名称输入框")
+        nameField.tap()
+        nameField.typeText("测试引擎")
+        let urlField = anyElement(in: app, id: "ttsEngine.url")
+        XCTAssertTrue(urlField.waitForExistence(timeout: 5), "缺少 URL 输入框")
+        urlField.tap()
+        urlField.typeText("https://tts.example/tts?text=hello")
+        save.tap()
+        XCTAssertTrue(app.navigationBars["朗读引擎"].waitForExistence(timeout: 8), "保存后未返回列表")
+        XCTAssertTrue(app.staticTexts["测试引擎"].firstMatch.waitForExistence(timeout: 6), "列表未显示新引擎")
+        XCTAssertTrue(app.buttons["ttsEngines.export"].firstMatch.exists, "缺少导出按钮")
+        XCTAssertTrue(app.buttons["ttsEngines.import"].firstMatch.exists, "缺少导入按钮")
+        attachScreenshot(named: "85-tts-engines-list")
+
+        // 选择新建的 HTTP 引擎
+        let row = anyElement(in: app, id: "ttsEngines.use.1")
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "缺少新建引擎行")
+        row.tap()
+
+        // 打开阅读器朗读面板：显示所选 HTTP 引擎
+        tabButton("书架", in: app).tap()
+        let card = app.buttons["bookshelf.book.测试样书"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 8), "书架未显示测试样书")
+        card.tap()
+        XCTAssertTrue(waitForStatus(in: app, prefix: "ch1.p1/", timeout: 30), "阅读器未就绪")
+        openReadAloudSheet(in: app)
+        let summary = anyElement(in: app, id: "reader.aloud.engineSummary")
+        XCTAssertTrue(summary.waitForExistence(timeout: 6), "朗读面板缺少当前引擎摘要")
+        XCTAssertTrue(waitForLabel(summary, contains: "测试引擎", timeout: 5), "朗读面板应显示已选 HTTP 引擎")
+        attachScreenshot(named: "86-reader-readaloud-engine-selected")
+        let done = anyElement(in: app, id: "reader.aloud.done")
+        done.tap()
+        XCTAssertTrue(app.navigationBars["朗读"].waitForNonExistence(timeout: 6), "朗读面板未关闭")
+        openMenu(in: app)
+        let backButton = app.buttons["reader.back"].firstMatch
+        XCTAssertTrue(backButton.waitForExistence(timeout: 5), "菜单缺少返回按钮")
+        backButton.tap()
+
+        // 编辑引擎名称
+        tabButton("我的", in: app).tap()
+        openTTSEngines(in: app)
+        XCTAssertTrue(app.navigationBars["朗读引擎"].waitForExistence(timeout: 8), "朗读引擎页未再次出现")
+        let targetRow = anyElement(in: app, id: "ttsEngines.use.1")
+        XCTAssertTrue(targetRow.waitForExistence(timeout: 6), "引擎行丢失")
+        targetRow.swipeLeft()
+        let editAction = app.buttons.matching(NSPredicate(format: "label == '编辑'")).firstMatch
+        if editAction.waitForExistence(timeout: 3) {
+            editAction.tap()
+        } else {
+            anyElement(in: app, id: "ttsEngines.edit.1").tap()
+        }
+        XCTAssertTrue(app.navigationBars["编辑朗读引擎"].waitForExistence(timeout: 8), "编辑表单未出现")
+        let editName = anyElement(in: app, id: "ttsEngine.name")
+        XCTAssertTrue(editName.waitForExistence(timeout: 5), "编辑表单缺少名称输入框")
+        editName.tap()
+        editName.typeText("-改")
+        anyElement(in: app, id: "ttsEngine.save").tap()
+        XCTAssertTrue(app.navigationBars["朗读引擎"].waitForExistence(timeout: 8), "保存编辑后未返回列表")
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "测试引擎-改")).firstMatch.waitForExistence(timeout: 6), "编辑后的名称未显示")
+        attachScreenshot(named: "87-tts-engine-edited")
+
+        // 删除引擎
+        let editedRow = anyElement(in: app, id: "ttsEngines.use.1")
+        XCTAssertTrue(editedRow.waitForExistence(timeout: 5), "编辑后的引擎行丢失")
+        editedRow.swipeLeft()
+        let swipeDelete = app.buttons.matching(NSPredicate(format: "label == '删除'")).firstMatch
+        XCTAssertTrue(swipeDelete.waitForExistence(timeout: 4), "缺少删除操作")
+        swipeDelete.tap()
+        // 确认对话框中的「删除」
+        let confirm = app.buttons.matching(NSPredicate(format: "label == '删除'")).firstMatch
+        if confirm.waitForExistence(timeout: 3) {
+            confirm.tap()
+        }
+        XCTAssertTrue(anyElement(in: app, id: "ttsEngines.empty").waitForExistence(timeout: 8), "删除后未显示空列表提示")
+        attachScreenshot(named: "88-tts-engines-deleted")
+    }
+
+    // MARK: - Helpers
+
+    @MainActor
+    private func launchFresh() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["--uitest-reset"]
+        app.launch()
+        return app
+    }
+
+    @MainActor
+    private func importSampleBook(in app: XCUIApplication) {
+        let button = app.buttons["bookshelf.empty.importSample"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 8), "缺少导入测试书入口")
+        button.tap()
+        let alert = app.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 25), "导入结果提示未出现")
+        XCTAssertTrue(alert.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "测试样书")).firstMatch.exists, "导入提示未包含书名")
+        alert.buttons["好"].tap()
+    }
+
+    @MainActor
+    private func anyElement(in app: XCUIApplication, id: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: id).firstMatch
+    }
+
+    @MainActor
+    private func anyElement(in app: XCUIApplication, prefix: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", prefix)).firstMatch
+    }
+
+    @MainActor
+    private func statusElement(in app: XCUIApplication) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'ch' AND label CONTAINS '.u'")).firstMatch
+    }
+
+    @MainActor
+    @discardableResult
+    private func waitForStatus(in app: XCUIApplication, prefix: String, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            let element = statusElement(in: app)
+            if element.exists, element.label.hasPrefix(prefix) { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        let current = statusElement(in: app)
+        XCTFail("等待阅读器状态前缀 \(prefix) 超时，当前：\(current.exists ? current.label : "无")")
+        return false
+    }
+
+    @MainActor
+    @discardableResult
+    private func waitForStatusContains(in app: XCUIApplication, _ needle: String, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            let element = statusElement(in: app)
+            if element.exists, element.label.contains(needle) { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        let current = statusElement(in: app)
+        XCTFail("等待阅读器状态包含 \(needle) 超时，当前：\(current.exists ? current.label : "无")")
+        return false
+    }
+
+    @MainActor
+    private func waitForAloudIndex(in app: XCUIApplication, atLeast minimum: Int, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            let label = statusElement(in: app).label
+            if let range = label.range(of: ".al", options: .backwards) {
+                let digits = label[range.upperBound...].prefix(while: { $0.isNumber })
+                if let index = Int(digits), index >= minimum { return true }
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        return false
+    }
+
+    @MainActor
+    private func waitForLabel(_ element: XCUIElement, contains needle: String, timeout: TimeInterval = 6) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if element.exists, element.label.contains(needle) { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        return element.exists && element.label.contains(needle)
+    }
+
+    @MainActor
+    private func waitForNonExistence(_ element: XCUIElement, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if !element.exists { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        return !element.exists
+    }
+
+    @MainActor
+    private func openMenu(in app: XCUIApplication) {
+        if app.buttons["reader.toc"].waitForExistence(timeout: 0.6) { return }
+        for dy in [0.78, 0.6, 0.9] {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: dy)).tap()
+            if app.buttons["reader.toc"].waitForExistence(timeout: 2.5) { return }
+            for cancelID in ["reader.highlightMenu.cancel", "reader.highlight.cancel"] {
+                let cancel = anyElement(in: app, id: cancelID)
+                if cancel.exists { cancel.tap() }
+            }
+        }
+        XCTAssertTrue(app.buttons["reader.toc"].waitForExistence(timeout: 6), "阅读菜单未出现")
+    }
+
+    @MainActor
+    private func openReadAloudSheet(in app: XCUIApplication) {
+        openMenu(in: app)
+        let more = anyElement(in: app, id: "reader.more")
+        XCTAssertTrue(more.waitForExistence(timeout: 5), "缺少更多菜单")
+        more.tap()
+        let readAloud = anyElement(in: app, id: "reader.readAloud")
+        XCTAssertTrue(readAloud.waitForExistence(timeout: 5), "更多菜单缺少朗读入口")
+        readAloud.tap()
+        XCTAssertTrue(app.navigationBars["朗读"].waitForExistence(timeout: 8), "朗读面板未出现")
+    }
+
+    @MainActor
+    private func openTTSEngines(in app: XCUIApplication) {
+        let entry = app.buttons["profile.ttsEngines"].firstMatch
+        if entry.waitForExistence(timeout: 3) {
+            entry.tap()
+            return
+        }
+        let label = app.staticTexts["朗读引擎"].firstMatch
+        XCTAssertTrue(label.waitForExistence(timeout: 5), "我的页缺少朗读引擎入口")
+        label.tap()
+    }
+
+    @MainActor
+    private func scrollTo(_ element: XCUIElement, in app: XCUIApplication, maxSwipes: Int = 8) {
+        var swipes = 0
+        while !(element.exists && element.isHittable) && swipes < maxSwipes {
+            app.swipeUp(velocity: .slow)
+            swipes += 1
+        }
+    }
+
+    @MainActor
+    private func tabButton(_ title: String, in app: XCUIApplication) -> XCUIElement {
+        let inTabBar = app.tabBars.buttons[title]
+        return inTabBar.exists ? inTabBar : app.buttons[title]
+    }
+
+    @MainActor
+    private func attachScreenshot(named name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

@@ -3,6 +3,7 @@ import UIKit
 import LegadoCore
 import LegadoReader
 import LegadoUI
+import LegadoPlayback
 
 /// 阅读器使用的语义配色（由 `ReadConfig` 按当前方案解析的 `ReaderPalette` 转换）。
 struct ReaderColors {
@@ -74,6 +75,42 @@ struct ReaderView: View {
                         onCancel: { model.dismissHighlightMenu() }
                     )
                 }
+                if model.showsReadAloudReturnBar {
+                    VStack {
+                        Spacer()
+                        HStack(spacing: 10) {
+                            Image(systemName: model.isReadAloudPlaying ? "waveform" : "pause.circle")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(colors.accent)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(model.isReadAloudPlaying ? "正在朗读" : "朗读已暂停")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(colors.text)
+                                Text(Self.shortReadAloudText(app.readAloud.currentText))
+                                    .font(.caption2)
+                                    .foregroundStyle(colors.tip)
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 4)
+                            Button("回到朗读位置") { model.returnToReadAloud() }
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(colors.accent)
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("reader.aloud.return")
+                            Button("从当前页朗读") { model.restartReadAloudFromCurrentPage() }
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(colors.accent)
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("reader.aloud.restart")
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .glassEffect(.regular, in: Capsule())
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, safeInsets.bottom + 14)
+                    }
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                }
                 if let toast = model.toast {
                     VStack {
                         Spacer()
@@ -138,6 +175,8 @@ struct ReaderView: View {
                 ReaderSearchSheet(model: model, colors: sheetColors)
             case .reviews:
                 ReaderReviewPlaceholderSheet(colors: sheetColors)
+            case .readAloud:
+                ReaderReadAloudSheet(model: model, colors: sheetColors)
             }
         }
         .alert("标注笔记", isPresented: Binding(
@@ -283,13 +322,19 @@ struct ReaderView: View {
 
     /// 供 XCUITest 读取的页码探针（视觉不可见，不参与交互）。
     private var statusProbe: some View {
-        Text("ch\(model.chapterIndex + 1).p\(model.pageIndex + 1)/\(max(1, model.pages.count)).u\(model.unitCount).f=\(ReaderFontCatalog.probeKey(for: configFont)).r\(model.replaceHitRuleCount).rm\(model.replaceMatchCount).hl\(model.currentHighlightCount).hr\(model.ruleHighlightMatchCount).sr\(model.searchResultCount).pm\(model.isParagraphMode ? 1 : 0).ap\(model.isAutoPaging ? 1 : 0)")
+        Text("ch\(model.chapterIndex + 1).p\(model.pageIndex + 1)/\(max(1, model.pages.count)).u\(model.unitCount).f=\(ReaderFontCatalog.probeKey(for: configFont)).r\(model.replaceHitRuleCount).rm\(model.replaceMatchCount).hl\(model.currentHighlightCount).hr\(model.ruleHighlightMatchCount).sr\(model.searchResultCount).pm\(model.isParagraphMode ? 1 : 0).ap\(model.isAutoPaging ? 1 : 0).tts\(model.readAloudStateCode).al\(model.readAloudItemDisplayIndex)")
             .font(.system(size: 2))
             .foregroundStyle(.clear)
             .frame(width: 2, height: 2)
             .opacity(0.02)
             .allowsHitTesting(false)
             .accessibilityIdentifier("reader.status")
+    }
+
+    private static func shortReadAloudText(_ text: String) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count > 22 else { return trimmed }
+        return String(trimmed.prefix(22)) + "…"
     }
 
     private func closeReader() {
@@ -381,6 +426,12 @@ private struct ReaderChrome: View {
                     Label("本书备忘", systemImage: "note.text")
                 }
                 .accessibilityIdentifier("reader.memo")
+                Button {
+                    model.openSheet(.readAloud)
+                } label: {
+                    Label(model.isReadAloudActive ? (model.isReadAloudPlaying ? "朗读（播放中）" : "朗读（已暂停）") : "朗读", systemImage: "waveform")
+                }
+                .accessibilityIdentifier("reader.readAloud")
                 Button {
                     model.openSheet(.reviews)
                 } label: {
