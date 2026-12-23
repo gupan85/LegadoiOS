@@ -44,6 +44,13 @@ final class TabAndThemeUITests: XCTestCase {
 
         // 4. 我的 + 外观模式切换
         tabButton("我的", in: app).tap()
+        // Phase 10 在「我的」顶部新增了「工具与帮助」区块，List 懒加载下「外观」不再出现在首屏层级里；
+        // 向上滚动直到它被渲染出来。
+        var profileSwipes = 0
+        while profileSwipes < 10 && !app.staticTexts["外观"].exists {
+            app.swipeUp(velocity: .slow)
+            profileSwipes += 1
+        }
         XCTAssertTrue(app.staticTexts["外观"].waitForExistence(timeout: 5), "我的页未出现")
         attachScreenshot(named: "04-profile-light")
 
