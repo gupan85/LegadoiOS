@@ -1,0 +1,224 @@
+import XCTest
+
+/// Phase 8 UI：四种本地格式样书导入、PDF 阅读缩放/大纲/页码定位/进度恢复、EPUB 多级目录与 MOBI/UMD 冒烟。
+final class Phase8UITests: XCTestCase {
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+    }
+
+    @MainActor
+    func testPhase8PDFImportZoomOutlinePageJumpAndRestore() throws {
+        let app = launchFreshImportingFormats()
+        attachScreenshot(named: "phase8-01-imported-formats")
+
+        let card = app.buttons["bookshelf.book.灯塔与海"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 8), "书架未显示《灯塔与海》")
+        card.tap()
+
+        let status = anyElement(in: app, id: "pdf.status")
+        XCTAssertTrue(waitForLabel(status, contains: "pdf.p1/5.z100", timeout: 20), "PDF 阅读器未就绪")
+        XCTAssertTrue(anyElement(in: app, id: "pdf.view").waitForExistence(timeout: 5), "PDF 渲染视图未出现")
+        attachScreenshot(named: "phase8-02-pdf-reader")
+
+        let next = anyElement(in: app, id: "pdf.next")
+        XCTAssertTrue(next.waitForExistence(timeout: 5), "缺少下一页按钮")
+        next.tap()
+        XCTAssertTrue(waitForLabel(status, contains: "pdf.p2/5.z100", timeout: 5), "PDF 下一页未推进")
+
+        let zoomIn = anyElement(in: app, id: "pdf.zoomIn")
+        XCTAssertTrue(zoomIn.waitForExistence(timeout: 5), "缺少放大按钮")
+        zoomIn.tap()
+        XCTAssertTrue(waitForLabel(status, contains: "pdf.p2/5.z125", timeout: 5), "PDF 放大未生效")
+
+        let outline = anyElement(in: app, id: "pdf.outline")
+        outline.tap()
+        XCTAssertTrue(app.navigationBars["PDF 大纲 · 共 6 项"].waitForExistence(timeout: 6), "PDF 大纲未出现")
+        let outlineRow = anyElement(in: app, id: "pdf.outline.4")
+        XCTAssertTrue(outlineRow.waitForExistence(timeout: 5), "PDF 大纲缺少「第三章 风暴」")
+        attachScreenshot(named: "phase8-03-pdf-outline")
+        outlineRow.tap()
+        XCTAssertTrue(waitForLabel(status, contains: "pdf.p4/5.z125", timeout: 8), "PDF 大纲跳转未到第 4 页")
+        let pageLabel = anyElement(in: app, id: "pdf.pageLabel")
+        XCTAssertTrue(waitForLabel(pageLabel, contains: "4 / 5", timeout: 4), "PDF 页码标签未更新")
+
+        anyElement(in: app, id: "pdf.pageJump").tap()
+        let field = anyElement(in: app, id: "pdf.pageField")
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "页码跳转面板未出现")
+        field.tap()
+        field.typeText("5")
+        let go = anyElement(in: app, id: "pdf.pageGo")
+        XCTAssertTrue(go.waitForExistence(timeout: 4), "缺少页码跳转按钮")
+        go.tap()
+        if field.waitForExistence(timeout: 2) {
+            // 表单里键盘仍在前台时，第一次点按钮可能只结束编辑；再点一次确认提交。
+            go.tap()
+        }
+        XCTAssertTrue(waitForLabel(status, contains: "pdf.p5/5.z125", timeout: 8), "PDF 页码跳转未到第 5 页")
+        attachScreenshot(named: "phase8-04-pdf-page5")
+
+        anyElement(in: app, id: "pdf.back").tap()
+        XCTAssertTrue(app.navigationBars["书架"].waitForExistence(timeout: 8), "未返回书架")
+        XCTAssertTrue(card.waitForExistence(timeout: 5), "返回后书架未显示《灯塔与海》")
+        card.tap()
+        XCTAssertTrue(waitForLabel(status, contains: "pdf.p5/5.z125", timeout: 20), "PDF 进度未恢复")
+        attachScreenshot(named: "phase8-05-pdf-restored")
+    }
+
+    @MainActor
+    func testPhase8ImportFormatsAndEPUBMultiLevelTOC() throws {
+        let app = launchFreshImportingFormats()
+
+        let epub = app.buttons["bookshelf.book.多级目录样书"].firstMatch
+        epub.tap()
+        XCTAssertTrue(waitForStatusPrefix(in: app, prefix: "ch1.", timeout: 25), "EPUB 阅读器未就绪")
+
+        openMenu(in: app)
+        anyElement(in: app, id: "reader.toc").tap()
+        XCTAssertTrue(app.navigationBars["目录 · 共 4 章"].waitForExistence(timeout: 8), "EPUB 目录未出现")
+        let group = anyElement(in: app, id: "toc.group.0")
+        XCTAssertTrue(group.waitForExistence(timeout: 5), "EPUB 目录缺少卷分组")
+        XCTAssertTrue(waitForLabel(group, contains: "第一卷 风起", timeout: 4), "EPUB 卷分组标题不正确")
+        let nested = anyElement(in: app, id: "toc.chapter.1")
+        XCTAssertTrue(nested.waitForExistence(timeout: 4), "EPUB 目录缺少嵌套章节")
+        attachScreenshot(named: "phase8-06-epub-toc")
+
+        group.tap()
+        XCTAssertTrue(waitForGone(nested, timeout: 4), "点击卷分组未折叠")
+        let top = anyElement(in: app, id: "toc.chapter.2")
+        XCTAssertTrue(top.waitForExistence(timeout: 4), "折叠卷后顶层章节消失")
+        attachScreenshot(named: "phase8-07-epub-toc-collapsed")
+        group.tap()
+        XCTAssertTrue(nested.waitForExistence(timeout: 4), "再次点击卷分组未展开")
+        nested.tap()
+        XCTAssertTrue(waitForStatusPrefix(in: app, prefix: "ch2.", timeout: 15), "EPUB 嵌套目录跳转未到第 2 章")
+        attachScreenshot(named: "phase8-08-epub-chapter2")
+
+        // 退出后重开恢复进度
+        openMenu(in: app)
+        anyElement(in: app, id: "reader.back").tap()
+        XCTAssertTrue(app.navigationBars["书架"].waitForExistence(timeout: 8), "未返回书架")
+        epub.tap()
+        XCTAssertTrue(waitForStatusPrefix(in: app, prefix: "ch2.", timeout: 20), "EPUB 进度未恢复")
+        openMenu(in: app)
+        anyElement(in: app, id: "reader.back").tap()
+        XCTAssertTrue(app.navigationBars["书架"].waitForExistence(timeout: 8), "未返回书架")
+
+        // MOBI / UMD 冒烟
+        let mobi = app.buttons["bookshelf.book.雾中山城"].firstMatch
+        XCTAssertTrue(mobi.waitForExistence(timeout: 5), "书架缺少 MOBI 样书")
+        mobi.tap()
+        XCTAssertTrue(waitForStatusPrefix(in: app, prefix: "ch1.", timeout: 25), "MOBI 阅读器未就绪")
+        attachScreenshot(named: "phase8-09-mobi-reader")
+        openMenu(in: app)
+        anyElement(in: app, id: "reader.back").tap()
+        XCTAssertTrue(app.navigationBars["书架"].waitForExistence(timeout: 8), "未返回书架")
+
+        let umd = app.buttons["bookshelf.book.山海旧事"].firstMatch
+        XCTAssertTrue(umd.waitForExistence(timeout: 5), "书架缺少 UMD 样书")
+        umd.tap()
+        XCTAssertTrue(waitForStatusPrefix(in: app, prefix: "ch1.", timeout: 25), "UMD 阅读器未就绪")
+        attachScreenshot(named: "phase8-10-umd-reader")
+    }
+
+    // MARK: - Helpers
+
+    @MainActor
+    private func launchFreshImportingFormats() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["--uitest-reset"]
+        app.launch()
+        let importButton = app.buttons["bookshelf.empty.importFormats"].firstMatch
+        XCTAssertTrue(importButton.waitForExistence(timeout: 10), "缺少导入格式样书入口")
+        importButton.tap()
+        let alert = app.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 30), "导入样书结果提示未出现")
+        XCTAssertTrue(
+            alert.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "已导入 4 本样书")).firstMatch.exists,
+            "导入结果未显示 4 本样书"
+        )
+        alert.buttons["好"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 6), "导入提示未关闭")
+        for name in ["灯塔与海", "多级目录样书", "雾中山城", "山海旧事"] {
+            XCTAssertTrue(app.buttons["bookshelf.book.\(name)"].firstMatch.waitForExistence(timeout: 10), "书架未显示《\(name)》")
+        }
+        return app
+    }
+
+    @MainActor
+    private func anyElement(in app: XCUIApplication, id: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: id).firstMatch
+    }
+
+    @MainActor
+    private func waitForLabel(_ element: XCUIElement, contains needle: String, timeout: TimeInterval = 6) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if element.exists, element.label.contains(needle) { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        return element.exists && element.label.contains(needle)
+    }
+
+    @MainActor
+    private func waitForGone(_ element: XCUIElement, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if !element.exists { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        return !element.exists
+    }
+
+    @MainActor
+    private func waitForText(in app: XCUIApplication, containing needle: String, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", needle)).firstMatch.exists {
+                return true
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        return app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", needle)).firstMatch.exists
+    }
+
+    @MainActor
+    private func statusElement(in app: XCUIApplication) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'ch' AND label CONTAINS '.u'")).firstMatch
+    }
+
+    @MainActor
+    private func waitForStatusPrefix(in app: XCUIApplication, prefix: String, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            let element = statusElement(in: app)
+            if element.exists, element.label.hasPrefix(prefix) { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        let current = statusElement(in: app)
+        XCTFail("等待阅读器状态前缀 \(prefix) 超时，当前：\(current.exists ? current.label : "无")")
+        return false
+    }
+
+    @MainActor
+    private func openMenu(in app: XCUIApplication) {
+        if app.buttons["reader.toc"].waitForExistence(timeout: 0.6) { return }
+        for dy in [0.78, 0.6, 0.9] {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: dy)).tap()
+            if app.buttons["reader.toc"].waitForExistence(timeout: 2.5) { return }
+            for cancelID in ["reader.highlightMenu.cancel", "reader.highlight.cancel"] {
+                let cancel = anyElement(in: app, id: cancelID)
+                if cancel.exists { cancel.tap() }
+            }
+        }
+        XCTAssertTrue(app.buttons["reader.toc"].waitForExistence(timeout: 6), "阅读菜单未出现")
+    }
+
+    @MainActor
+    private func attachScreenshot(named name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

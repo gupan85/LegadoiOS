@@ -51,6 +51,7 @@ final class TabAndThemeUITests: XCTestCase {
             let predicate = NSPredicate(format: "label BEGINSWITH %@", label)
             let segment = app.buttons.matching(predicate).firstMatch
             XCTAssertTrue(segment.waitForExistence(timeout: 5), "缺少外观模式选项：\(label)")
+            scrollToClearArea(segment, in: app)
             segment.tap()
             // 等待界面与主题切换稳定
             _ = app.staticTexts["外观"].waitForExistence(timeout: 2)
@@ -58,12 +59,33 @@ final class TabAndThemeUITests: XCTestCase {
         }
 
         // 5. 回到书架（确认切换后仍可正常导航）
+        // 上滚会让悬浮 TabBar 按 onScrollDown 最小化；先滚回顶部让它恢复，再切回书架。
+        var restoreSwipes = 0
+        while restoreSwipes < 4 && !tabButton("书架", in: app).exists {
+            app.swipeDown(velocity: .slow)
+            restoreSwipes += 1
+        }
+        XCTAssertTrue(tabButton("书架", in: app).waitForExistence(timeout: 5), "滚动后 TabBar 未恢复")
         tabButton("书架", in: app).tap()
         XCTAssertTrue(app.staticTexts["书架"].waitForExistence(timeout: 5), "未能回到书架")
         attachScreenshot(named: "08-bookshelf-final")
     }
 
     // MARK: - Helpers
+
+    @MainActor
+    /// 底部悬浮“继续阅读”会盖住表尾，这时外观选项虽 isHittable 为 true，点击可能落到悬浮条上。
+    /// 将目标滚到悬浮条上方再点击。
+    private func scrollToClearArea(_ element: XCUIElement, in app: XCUIApplication, maxSwipes: Int = 8) {
+        let accessory = app.descendants(matching: .any)["accessory.continueReading"].firstMatch
+        var swipes = 0
+        while swipes < maxSwipes {
+            let limit = accessory.exists ? accessory.frame.minY - 8 : app.frame.height - 140
+            if element.exists && element.isHittable && element.frame.maxY <= limit { break }
+            if element.exists && element.frame.minY < 120 { app.swipeDown(velocity: .slow) } else { app.swipeUp(velocity: .slow) }
+            swipes += 1
+        }
+    }
 
     @MainActor
     private func tabButton(_ title: String, in app: XCUIApplication) -> XCUIElement {

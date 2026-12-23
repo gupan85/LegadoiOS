@@ -34,15 +34,23 @@ final class Phase6UITests: XCTestCase {
         password.typeText("uitest-pass")
         let restorePredicate = NSPredicate(format: "identifier BEGINSWITH 'backup.restore.'")
         let restoreButtons = app.descendants(matching: .any).matching(restorePredicate)
-        let beforeCount = restoreButtons.count
+        // SwiftUI List 只实例化可见窗口的行：行数达到 5 后，新增备份时最底行会出窗，
+        // count 不变但顶部会出现新的 backup.restore.<file> 标识。按标识集合差判断。
+        let beforeIDs = Set(restoreButtons.allElementsBoundByIndex.map(\.identifier))
         let create = anyElement(in: app, id: "backup.create")
         XCTAssertTrue(create.waitForExistence(timeout: 5), "缺少立即备份按钮")
         create.tap()
         let deadline = Date().addingTimeInterval(25)
-        while restoreButtons.count <= beforeCount && Date() < deadline {
+        var hasNewBackup = false
+        while Date() < deadline {
+            let ids = Set(restoreButtons.allElementsBoundByIndex.map(\.identifier))
+            if !ids.subtracting(beforeIDs).isEmpty {
+                hasNewBackup = true
+                break
+            }
             RunLoop.current.run(until: Date().addingTimeInterval(0.5))
         }
-        XCTAssertGreaterThan(restoreButtons.count, beforeCount, "备份列表未显示新建的备份")
+        XCTAssertTrue(hasNewBackup, "备份列表未显示新建的备份")
         attachScreenshot(named: "phase6-02-backup-created")
         app.navigationBars.buttons.element(boundBy: 0).tap()
 

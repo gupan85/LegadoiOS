@@ -60,6 +60,7 @@
 		6034662CFB8915D2CDCD967E /* LegadoNetwork in Frameworks */ = {isa = PBXBuildFile; productRef = FEED92B766801C0223BABD6F /* LegadoNetwork */; };
 		60B5ADA32274EB9FDA5A8270 /* real-sources-subset.json in Resources */ = {isa = PBXBuildFile; fileRef = 6483D3BA985E95FA8F397AF9 /* real-sources-subset.json */; };
 		673D16DDDD8961AC7BE6E167 /* AppSmokeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2953D693DF81AD66F9F1F139 /* AppSmokeTests.swift */; };
+		67FF1321289548B2A3A52B44 /* Phase8UITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B70C13758D4087129294E79 /* Phase8UITests.swift */; };
 		698AEA78C8BEDB437AA5C579 /* SourceImportExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 285F2CA3C36E260927E98113 /* SourceImportExport.swift */; };
 		6DF6C18FBA3266F80E7C6BB7 /* ReadAloudSystemBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADB63DE6D86CD84B8971820F /* ReadAloudSystemBridge.swift */; };
 		6EC8DAC8883E7DAEBF2F646C /* LegadoStorage in Frameworks */ = {isa = PBXBuildFile; productRef = 6595F836F1396D7478F0AAF6 /* LegadoStorage */; };
@@ -192,6 +193,7 @@
 		796EDBA415183142504986F8 /* ExploreView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExploreView.swift; sourceTree = "<group>"; };
 		7A6870D14088BED3E6085D3F /* SourceEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceEditorView.swift; sourceTree = "<group>"; };
 		7ADFE5EE46696D88A33AE0E9 /* Phase6UITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Phase6UITests.swift; sourceTree = "<group>"; };
+		7B70C13758D4087129294E79 /* Phase8UITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Phase8UITests.swift; sourceTree = "<group>"; };
 		7F590E9421FBC0DC19DA5769 /* ReaderVolumeKeyObserver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderVolumeKeyObserver.swift; sourceTree = "<group>"; };
 		81B51266A9EAFB9974BAFFD0 /* LegadoNetwork */ = {isa = PBXFileReference; lastKnownFileType = folder; name = LegadoNetwork; path = Packages/LegadoNetwork; sourceTree = SOURCE_ROOT; };
 		83BCDF71BC5B821ED6790685 /* AppEnvironment+Speech.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppEnvironment+Speech.swift"; sourceTree = "<group>"; };
@@ -580,6 +582,7 @@
 				E2E93556F1B65910067FE174 /* Phase5UITests.swift */,
 				7ADFE5EE46696D88A33AE0E9 /* Phase6UITests.swift */,
 				5E347A7F970C7010383C45A9 /* Phase7UITests.swift */,
+				7B70C13758D4087129294E79 /* Phase8UITests.swift */,
 				27356CF7C580A860ED7FA753 /* TabAndThemeUITests.swift */,
 			);
 			path = LegadoiOSUITests;
@@ -879,6 +882,7 @@
 				BB9B84CCE56F4F7C5CD9C6CA /* Phase5UITests.swift in Sources */,
 				8DB18E0E6583BD94B0C79290 /* Phase6UITests.swift in Sources */,
 				F6EE1CBE2BDBD8A4751934CE /* Phase7UITests.swift in Sources */,
+				67FF1321289548B2A3A52B44 /* Phase8UITests.swift in Sources */,
 				4BF0A9F7E7575A402323FF1F /* TabAndThemeUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
