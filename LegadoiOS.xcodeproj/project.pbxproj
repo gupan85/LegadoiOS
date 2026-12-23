@@ -116,6 +116,7 @@
 		EEB457869AABB6D739D6489B /* ExploreModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD85E96B95F1B8CAC557BE7E /* ExploreModelTests.swift */; };
 		EEC59204DCC38E13F921E8AB /* HighlightRulesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30435D6D74A5D77B1C67FCBD /* HighlightRulesView.swift */; };
 		F03104AD016D5C51116B91E2 /* TTSEngineListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 515DD5C6E59A7A997178E8BD /* TTSEngineListView.swift */; };
+		F6EE1CBE2BDBD8A4751934CE /* Phase7UITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E347A7F970C7010383C45A9 /* Phase7UITests.swift */; };
 		FF0839F49E54E0316ED934D8 /* Phase3Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD853FA902C792F8EB6A2141 /* Phase3Tests.swift */; };
 /* End PBXBuildFile section */
 
@@ -170,6 +171,7 @@
 		515DD5C6E59A7A997178E8BD /* TTSEngineListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TTSEngineListView.swift; sourceTree = "<group>"; };
 		540B1C69248BAFC237CF8A01 /* LegadoTransfer */ = {isa = PBXFileReference; lastKnownFileType = folder; name = LegadoTransfer; path = Packages/LegadoTransfer; sourceTree = SOURCE_ROOT; };
 		57113FA33305B3ED58545527 /* ReaderPagesController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderPagesController.swift; sourceTree = "<group>"; };
+		5E347A7F970C7010383C45A9 /* Phase7UITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Phase7UITests.swift; sourceTree = "<group>"; };
 		5E5166B64244FCF05E130375 /* Phase4ReplaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Phase4ReplaceTests.swift; sourceTree = "<group>"; };
 		607415E6CF30E3961B148E67 /* LegadoiOSUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = LegadoiOSUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		625C264B05196324899DAC53 /* dictRules.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = dictRules.json; sourceTree = "<group>"; };
@@ -565,6 +567,7 @@
 				AF55B9A15A2FF5DE8B29FE36 /* Phase4TipUITests.swift */,
 				E2E93556F1B65910067FE174 /* Phase5UITests.swift */,
 				7ADFE5EE46696D88A33AE0E9 /* Phase6UITests.swift */,
+				5E347A7F970C7010383C45A9 /* Phase7UITests.swift */,
 				27356CF7C580A860ED7FA753 /* TabAndThemeUITests.swift */,
 			);
 			path = LegadoiOSUITests;
@@ -859,6 +862,7 @@
 				B2FCAE1C691785DA7BF5BAF5 /* Phase4TipUITests.swift in Sources */,
 				BB9B84CCE56F4F7C5CD9C6CA /* Phase5UITests.swift in Sources */,
 				8DB18E0E6583BD94B0C79290 /* Phase6UITests.swift in Sources */,
+				F6EE1CBE2BDBD8A4751934CE /* Phase7UITests.swift in Sources */,
 				4BF0A9F7E7575A402323FF1F /* TabAndThemeUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

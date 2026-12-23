@@ -631,7 +631,8 @@ struct Phase7RSSTests {
         #expect(result.text.contains("夹具释义：考查、测验某物的性能或效果。") || result.text.contains("考查、测验某物的性能或效果"))
         #expect(result.text.contains("cè shì"))
         #expect(!result.text.contains("广告：词典会员限时优惠"))
-        #expect(result.html.contains("entry"))
+        #expect(result.html.contains("测试"))
+        #expect(result.html.contains("考查、测验某物的性能或效果"))
         #expect(result.durationMilliseconds >= 0)
 
         // 停用 → 拒绝查词
@@ -736,7 +737,8 @@ struct Phase7RSSTests {
         #expect(verification.headings == ["第一章 晨间随笔", "第二章 夜读札记", "第三章 开源速览"])
         #expect(verification.chapters.map(\.title) == ["第一章 晨间随笔", "第二章 夜读札记", "第三章 开源速览"])
         #expect(verification.chapters.allSatisfy { $0.length > 0 })
-        #expect(verification.chapters[0].length == verification.chapters[1].length)
+        // 三章正文长度；「尾声」不命中规则，其正文归入最后一章。
+        #expect(verification.chapters.map(\.length) == [11, 10, 25])
 
         // 示例命中测试
         #expect(AppEnvironment.txtRuleMatchesExample(saved, example: "第一章 晨间随笔"))
@@ -906,7 +908,8 @@ struct Phase7RSSTests {
         #expect(AppEnvironment.filterArticles(list, query: "", sourceNames: names, sort: .title).map(\.title) == ["Alpha Article", "Beta Article", "Gamma Article"])
         #expect(AppEnvironment.filterArticles(list, query: "swift", sourceNames: names, sort: .newest).map(\.title) == ["Beta Article"])
         #expect(AppEnvironment.filterArticles(list, query: "科技周刊", sourceNames: names, sort: .newest).map(\.title) == ["Gamma Article", "Beta Article"])
-        #expect(AppEnvironment.filterArticles(list, query: "科技", sourceNames: names).map(\.title) == ["Gamma Article"])
+        // 源名「科技周刊」也参与匹配，所以 o1 的 Beta 与 group=科技 的 Gamma 同时命中。
+        #expect(AppEnvironment.filterArticles(list, query: "科技", sourceNames: names).map(\.title) == ["Gamma Article", "Beta Article"])
         #expect(AppEnvironment.filterArticles(list, query: "l2", sourceNames: names).map(\.title) == ["Alpha Article"])
         #expect(AppEnvironment.filterArticles(list, query: "不存在", sourceNames: names).isEmpty)
 

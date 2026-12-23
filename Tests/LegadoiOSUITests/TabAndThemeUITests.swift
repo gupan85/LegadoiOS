@@ -38,7 +38,8 @@ final class TabAndThemeUITests: XCTestCase {
 
         // 3. 订阅
         tabButton("订阅", in: app).tap()
-        XCTAssertTrue(app.staticTexts["暂无订阅"].waitForExistence(timeout: 5), "订阅页未出现")
+        // Phase 7 起订阅页有文章/空态多种展示，用导航标题作为稳定的到达断言。
+        XCTAssertTrue(app.navigationBars["订阅"].waitForExistence(timeout: 5), "订阅页未出现")
         attachScreenshot(named: "03-rss")
 
         // 4. 我的 + 外观模式切换

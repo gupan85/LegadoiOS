@@ -21,7 +21,12 @@ final class Phase4FinishUITests: XCTestCase {
         let more = anyElement(in: app, id: "reader.more")
         XCTAssertTrue(more.waitForExistence(timeout: 5), "缺少更多菜单")
         more.tap()
-        let autoPage = anyElement(in: app, id: "reader.autoPage")
+        // SwiftUI Menu 项偶尔在 XCUITest 快照里只暴露 label、不带 accessibilityIdentifier（曾全量复跑偶发命中）。
+        // 同时按 identifier 与中英文/状态文案匹配，避免把菜单已弹出误判为缺少入口。
+        let autoPage = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == %@ OR label == %@ OR label == %@",
+            "reader.autoPage", "自动翻页", "停止自动翻页"
+        )).firstMatch
         XCTAssertTrue(autoPage.waitForExistence(timeout: 5), "更多菜单缺少自动翻页")
         attachScreenshot(named: "66-reader-more-menu")
         autoPage.tap()
