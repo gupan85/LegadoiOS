@@ -35,6 +35,8 @@ packages:
     path: Packages/LegadoPlayback
   LegadoTransfer:
     path: Packages/LegadoTransfer
+  LegadoWebService:
+    path: Packages/LegadoWebService
 targets:
   LegadoiOS:
     type: application
@@ -52,6 +54,7 @@ targets:
       - package: LegadoReader
       - package: LegadoPlayback
       - package: LegadoTransfer
+      - package: LegadoWebService
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.legado.ios
@@ -102,6 +105,7 @@ targets:
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
         ITSAppUsesNonExemptEncryption: false
+        NSLocalNetworkUsageDescription: "用于在同一 Wi-Fi 局域网内提供 Web 书架、WiFi 传书与 MCP 服务（仅前台运行，可随时在设置中关闭）。"
         UIBackgroundModes:
           - audio
   LegadoiOSTests:

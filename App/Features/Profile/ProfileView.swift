@@ -125,6 +125,43 @@ struct ProfileView: View {
                     .accessibilityIdentifier("profile.rssCache")
                 }
 
+                Section("工具与帮助") {
+                    NavigationLink(value: AppRoute.webService) {
+                        HStack {
+                            Label("Web 与 MCP 服务", systemImage: "network")
+                            Spacer()
+                            Text(app.webHub.anyRunning ? "运行中" : "未开启")
+                                .font(.footnote)
+                                .foregroundStyle(app.webHub.anyRunning ? theme.accent : theme.textSecondary)
+                        }
+                    }
+                    .accessibilityIdentifier("profile.webService")
+                    NavigationLink(value: AppRoute.diagnostics) {
+                        Label("日志与诊断", systemImage: "stethoscope")
+                    }
+                    .accessibilityIdentifier("profile.diagnostics")
+                    NavigationLink(value: AppRoute.helpCenter) {
+                        HStack {
+                            Label("帮助中心", systemImage: "questionmark.circle")
+                            Spacer()
+                            Text("18 篇")
+                                .font(.footnote)
+                                .foregroundStyle(theme.textSecondary)
+                        }
+                    }
+                    .accessibilityIdentifier("profile.helpCenter")
+                    NavigationLink(value: AppRoute.updates) {
+                        HStack {
+                            Label("检查更新", systemImage: "arrow.triangle.2.circlepath")
+                            Spacer()
+                            Text("v\(app.currentAppVersion)")
+                                .font(.footnote)
+                                .foregroundStyle(theme.textSecondary)
+                        }
+                    }
+                    .accessibilityIdentifier("profile.updates")
+                }
+
                 Section("外观") {
                     Picker("显示模式", selection: appearanceBinding) {
                         ForEach(AppearanceMode.allCases) { mode in
@@ -218,13 +255,15 @@ struct ProfileView: View {
 
                 Section("关于") {
                     LabeledContent("版本", value: appVersion)
+                    LabeledContent("开源许可", value: "GPL-3.0")
                     NavigationLink(value: AppRoute.welcome) {
                         Label("欢迎页", systemImage: "hand.wave")
                     }
                     .accessibilityIdentifier("profile.welcome")
-                    NavigationLink("免责声明与开源许可") {
+                    NavigationLink("免责声明、隐私与开源许可") {
                         DisclaimerView()
                     }
+                    .accessibilityIdentifier("profile.disclaimer")
                 }
             }
             .scrollContentBackground(.hidden)
@@ -257,26 +296,8 @@ struct ProfileView: View {
 }
 
 private struct DisclaimerView: View {
-    @Environment(\.legadoTheme) private var theme
-
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("阅读（LegadoiOS）是规则驱动的阅读工具，不内置任何书籍内容或书源。")
-                    .font(.body.weight(.semibold))
-                Text("所有书源、订阅源均由用户自行导入，内容来自第三方站点，应用不对其合法性、准确性或可用性负责。请确保导入与使用行为符合当地法律法规及目标站点的使用条款。")
-                    .font(.footnote)
-                    .foregroundStyle(theme.textSecondary)
-                Text("本项目参考 Legado（GPL-3.0）的公开规则格式与功能设计，按 GPL-3.0 许可开源；第三方组件（SwiftSoup、Fuzi、ZIPFoundation、CryptoJS 等）遵循各自许可。")
-                    .font(.footnote)
-                    .foregroundStyle(theme.textSecondary)
-            }
-            .padding(20)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .background(theme.background)
-        .navigationTitle("免责声明")
-        .navigationBarTitleDisplayMode(.inline)
+        ComplianceView()
     }
 }
 

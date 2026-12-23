@@ -80,6 +80,13 @@ final class AppEnvironment {
     let webBook: WebBook
     /// RSS 订阅源解析编排（Phase 7，与 `webBook` 共用 `ruleContext`；单测可注入 mock HTTP）。
     let rssWebBook: RssWebBook
+    /// Phase 10：HTTP 日志环形缓冲（50 条，脱敏/截断）与记录器（见 `HTTPLogRecorder.swift`）。
+    let httpLogStore: HTTPLogStore
+    let httpLogRecorder: HTTPLogRecorder
+    /// Phase 10：崩溃与诊断日志（见 `CrashReporter.swift`）。
+    let crashReporter: CrashReporter
+    /// Phase 10：Web / MCP 服务控制器（见 `WebServiceHub.swift`）。
+    let webHub: WebServiceHub
 
     private static let settingsKey = "legado.app.settings.v1"
     private static let readerConfigKey = "legado.reader.config.v1"
@@ -87,8 +94,9 @@ final class AppEnvironment {
     static let uiTestResetArgument = "--uitest-reset"
     private var didHandleLaunchArguments = false
 
-    init(store: LegadoStore? = nil, http: HTTPClient? = nil) {
-        self.settings = Self.loadSettings()
+    init(store: LegadoStore? = nil, http: HTTPClient? = nil, crashReporter: CrashReporter = .shared) {
+        let loadedSettings = Self.loadSettings()
+        self.settings = loadedSettings
         self.readerConfig = Self.loadReaderConfig()
         let net = URLSessionHTTPClient()
         self.httpClient = net
@@ -99,11 +107,19 @@ final class AppEnvironment {
         }
         let logs = JSLogCollector()
         self.logs = logs
-        let context = RuleEngineContext(http: transport, logs: logs)
+        let logStore = HTTPLogStore()
+        let logRecorder = HTTPLogRecorder(store: logStore, enabled: loadedSettings.logHTTPRequests)
+        self.httpLogStore = logStore
+        self.httpLogRecorder = logRecorder
+        self.crashReporter = crashReporter
+        self.webHub = WebServiceHub(recorder: logRecorder)
+        // 所有 HTTP 请求（规则引擎、封面、图片等）统一经日志装饰器，开启记录时写入脱敏环形缓冲。
+        let context = RuleEngineContext(http: HTTPLogRecordingClient(base: transport, recorder: logRecorder), logs: logs)
         self.ruleContext = context
         self.webBook = WebBook(context: context)
         self.rssWebBook = RssWebBook(context: context)
         self.store = store
+        self.webHub.app = self
     }
 
     // MARK: - Lifecycle
@@ -131,6 +147,7 @@ final class AppEnvironment {
             _ = await runAutoRuleSubUpdates(silentOnly: true)
             await refreshCounts()
             await refreshTransferState()
+            await setupWebService()
         } catch {
             storeError = (error as? LegadoError)?.userMessage ?? error.localizedDescription
         }
@@ -147,6 +164,8 @@ final class AppEnvironment {
         }
         UserDefaults.standard.removeObject(forKey: Self.settingsKey)
         UserDefaults.standard.removeObject(forKey: Self.readerConfigKey)
+        UserDefaults.standard.removeObject(forKey: WebServicePreferences.storageKey)
+        crashReporter.clear()
         settings = Self.loadSettings()
         readerConfig = ReadConfig()
     }

@@ -26,6 +26,11 @@ enum AppRoute: Hashable {
     case bottomBarSkin
     case keyboardAssist
     case welcome
+    // Phase 10：Web/MCP、诊断、帮助中心、检查更新
+    case webService
+    case diagnostics
+    case helpCenter
+    case updates
 }
 
 /// 统一的路由视图构造器，各 Tab 的 NavigationStack 共用。
@@ -78,6 +83,14 @@ struct AppRouteView: View {
             KeyboardAssistView()
         case .welcome:
             WelcomeView()
+        case .webService:
+            WebServiceView()
+        case .diagnostics:
+            DiagnosticsView()
+        case .helpCenter:
+            HelpCenterView()
+        case .updates:
+            UpdateCheckView()
         }
     }
 }
