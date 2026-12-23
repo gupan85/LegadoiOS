@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <title>阅读 · Web 书架</title>
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">讀</span>
+      <div>
+        <h1>阅读 · Web 书架</h1>
+        <p class="sub" id="connState">未连接</p>
+      </div>
+    </div>
+    <form id="tokenForm" class="token-form" autocomplete="off">
+      <input id="tokenInput" type="password" placeholder="访问令牌（X-Legado-Token）" spellcheck="false" autocomplete="off">
+      <button type="submit">连接</button>
+      <button type="button" id="logoutBtn" class="ghost" hidden>断开</button>
+    </form>
+  </header>
+
+  <nav class="tabs" id="tabs">
+    <button data-tab="shelf" class="active">书架</button>
+    <button data-tab="upload">WiFi 传书</button>
+    <button data-tab="sources">书源</button>
+    <button data-tab="check">书源校验</button>
+    <button data-tab="replace">替换规则</button>
+    <button data-tab="logs">HTTP 日志</button>
+    <button data-tab="rss">订阅</button>
+    <button data-tab="help">帮助</button>
+  </nav>
+
+  <main id="main">
+    <section id="panel-shelf" class="panel active">
+      <div class="toolbar">
+        <button id="refreshShelf">刷新书架</button>
+        <span class="hint" id="shelfHint"></span>
+      </div>
+      <div id="shelfList" class="list"></div>
+      <div id="reader" class="reader" hidden>
+        <div class="reader-head">
+          <button id="backToShelf" class="ghost">← 返回书架</button>
+          <div id="readerTitle" class="reader-title"></div>
+        </div>
+        <div id="toc" class="toc"></div>
+        <article id="content" class="content"></article>
+      </div>
+    </section>
+
+    <section id="panel-upload" class="panel">
+      <div id="dropzone" class="dropzone">
+        <p><strong>拖拽文件到此处</strong> 或 <label class="filelabel">选择文件<input id="fileInput" type="file" multiple hidden></label></p>
+        <p class="hint">支持 TXT / EPUB 等本地书籍；上传后保存到 App 导入目录并尝试自动导入书架。</p>
+      </div>
+      <div id="uploadList" class="list"></div>
+    </section>
+
+    <section id="panel-sources" class="panel">
+      <div class="toolbar">
+        <input id="sourceSearch" placeholder="按名称或 URL 过滤">
+        <button id="refreshSources">刷新</button>
+        <button id="newSource" class="primary">新建书源</button>
+      </div>
+      <div id="sourceList" class="list"></div>
+      <div id="sourceEditor" class="editor" hidden>
+        <div class="editor-head">
+          <strong id="sourceEditorTitle">编辑书源</strong>
+          <label class="inline"><input type="checkbox" id="sourceAsJS"> JS 单文件书源</label>
+        </div>
+        <textarea id="sourceText" spellcheck="false" rows="18" placeholder="BookSource JSON 或 JavaScript 单文件源脚本"></textarea>
+        <div class="toolbar">
+          <button id="saveSource" class="primary">保存</button>
+          <button id="deleteSource" class="danger">删除</button>
+          <button id="closeSource" class="ghost">关闭</button>
+          <span class="hint" id="sourceMsg"></span>
+        </div>
+      </div>
+    </section>
+
+    <section id="panel-check" class="panel">
+      <div class="toolbar">
+        <button id="startCheck" class="primary">校验全部书源</button>
+        <button id="stopCheck" class="ghost">停止</button>
+        <span class="hint" id="checkHint"></span>
+      </div>
+      <div id="checkList" class="list"></div>
+    </section>
+
+    <section id="panel-replace" class="panel">
+      <div class="toolbar">
+        <button id="refreshRules">刷新</button>
+        <button id="newRule" class="primary">新建规则</button>
+      </div>
+      <div id="ruleList" class="list"></div>
+      <div id="ruleEditor" class="editor" hidden>
+        <div class="grid2">
+          <label>名称<input id="ruleName"></label>
+          <label>分组<input id="ruleGroup"></label>
+        </div>
+        <label>匹配模式（正则或文本）<input id="rulePattern" spellcheck="false"></label>
+        <label>替换为<input id="ruleReplacement" spellcheck="false"></label>
+        <div class="toolbar">
+          <label class="inline"><input type="checkbox" id="ruleRegex" checked> 正则</label>
+          <label class="inline"><input type="checkbox" id="ruleEnabled" checked> 启用</label>
+          <button id="saveRule" class="primary">保存</button>
+          <button id="testRule">测试</button>
+          <button id="closeRule" class="ghost">关闭</button>
+        </div>
+        <label>测试文本<textarea id="ruleSample" rows="4"></textarea></label>
+        <pre id="ruleTestResult" class="output" hidden></pre>
+        <span class="hint" id="ruleMsg"></span>
+      </div>
+    </section>
+
+    <section id="panel-logs" class="panel">
+      <div class="toolbar">
+        <button id="refreshLogs">刷新</button>
+        <span class="hint" id="logsHint"></span>
+      </div>
+      <div id="logList" class="list"></div>
+      <pre id="logDetail" class="output" hidden></pre>
+    </section>
+
+    <section id="panel-rss" class="panel">
+      <div class="toolbar">
+        <button id="refreshRss">刷新订阅源</button>
+        <button id="loadArticles">加载文章</button>
+        <span class="hint" id="rssHint"></span>
+      </div>
+      <div id="rssList" class="list"></div>
+      <div id="rssArticles" class="list"></div>
+    </section>
+
+    <section id="panel-help" class="panel">
+      <div id="helpList" class="list"></div>
+      <pre id="helpContent" class="output" hidden></pre>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>仅前台可用 · 同一局域网访问 · <a href="/api.md" target="_blank" rel="noopener">接口文档 api.md</a></span>
+  </footer>
+  <script src="/assets/app.js"></script>
+</body>
+</html>
