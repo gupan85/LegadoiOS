@@ -4,7 +4,7 @@ import LegadoRuleEngine
 
 /// 书源校验/调试的步骤，对应 Android 书源调试页的各个动作。
 enum SourceDebugStep: String, CaseIterable, Identifiable, Sendable {
-    case search, explore, bookInfo, toc, content
+    case search, explore, bookInfo, toc, content, review
 
     var id: String { rawValue }
 
@@ -15,6 +15,7 @@ enum SourceDebugStep: String, CaseIterable, Identifiable, Sendable {
         case .bookInfo: "详情"
         case .toc: "目录"
         case .content: "正文"
+        case .review: "段评"
         }
     }
 
@@ -25,6 +26,7 @@ enum SourceDebugStep: String, CaseIterable, Identifiable, Sendable {
         case .bookInfo: "info.circle"
         case .toc: "list.bullet.indent"
         case .content: "doc.text"
+        case .review: "text.bubble"
         }
     }
 
@@ -35,6 +37,7 @@ enum SourceDebugStep: String, CaseIterable, Identifiable, Sendable {
         case .bookInfo: "书籍详情页 URL"
         case .toc: "书籍详情页 URL"
         case .content: "章节 URL"
+        case .review: "章节 URL（调试 getReviewSummary / getReviewDetail）"
         }
     }
 
@@ -45,6 +48,7 @@ enum SourceDebugStep: String, CaseIterable, Identifiable, Sendable {
         case .bookInfo: "https://example.com/book/123"
         case .toc: "https://example.com/book/123"
         case .content: "https://example.com/book/123/456.html"
+        case .review: "https://example.com/book/123/456.html"
         }
     }
 }
@@ -69,7 +73,21 @@ struct SourceDebugger: Sendable {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
         let output: (requestURL: String, rawHTML: String, summary: String, lines: [String])
 
+        if source.isJsSource {
+            output = try await runJsSource(step: step, source: source, input: trimmed)
+            return SourceDebugOutput(
+                step: step,
+                requestURL: output.requestURL,
+                rawHTML: output.rawHTML,
+                summary: output.summary,
+                lines: output.lines,
+                durationMilliseconds: Int(Date().timeIntervalSince(started) * 1000)
+            )
+        }
+
         switch step {
+        case .review:
+            throw LegadoError.rule("段评调试仅支持 JS 单文件书源（声明式书源请在阅读页使用段评面板）")
         case .search:
             guard let searchUrl = source.searchUrl?.trimmingCharacters(in: .whitespacesAndNewlines), !searchUrl.isEmpty else {
                 throw LegadoError.rule("书源未配置搜索 URL")
@@ -163,6 +181,98 @@ struct SourceDebugger: Sendable {
             lines: output.lines,
             durationMilliseconds: Int(Date().timeIntervalSince(started) * 1000)
         )
+    }
+
+    // MARK: - JS 单文件书源调试
+
+    private static let jsRawNote = "（JS 单文件书源无 HTML 响应；函数调用、解析结果与 JS 日志见「结果」「日志」页签。）"
+
+    private func runJsSource(
+        step: SourceDebugStep, source: BookSource, input: String
+    ) async throws -> (requestURL: String, rawHTML: String, summary: String, lines: [String]) {
+        let raw = Self.jsRawNote
+        switch step {
+        case .search:
+            guard !input.isEmpty else { throw LegadoError.rule("请输入搜索关键词") }
+            let books = try await webBook.search(source: source, key: input, page: 1)
+            return ("JS:search(\(input), 1)", raw, "JS search 返回 \(books.count) 本", books.map(Self.describe(searchBook:)))
+        case .explore:
+            var url = input
+            if url.isEmpty {
+                let kinds = webBook.exploreKinds(source: source)
+                guard let first = kinds.first(where: { !($0.url ?? "").isEmpty })?.url else {
+                    throw LegadoError.rule("书源未配置发现分类（exploreUrl 为空或没有可用分类）")
+                }
+                url = first
+            }
+            let books = try await webBook.explore(source: source, url: url, page: 1)
+            return ("JS:explore(\(url), 1)", raw, "JS explore 返回 \(books.count) 本", books.map(Self.describe(searchBook:)))
+        case .bookInfo:
+            guard !input.isEmpty else { throw LegadoError.rule("请输入书籍详情页 URL") }
+            let book = try await webBook.bookInfo(source: source, book: Self.jsBook(url: input, source: source), canReName: true)
+            return ("JS:getBookInfo(\(input))", raw, "JS getBookInfo 解析完成", Self.describe(book: book))
+        case .toc:
+            guard !input.isEmpty else { throw LegadoError.rule("请输入书籍详情页 URL") }
+            let detailed = try await webBook.bookInfo(source: source, book: Self.jsBook(url: input, source: source), canReName: true)
+            let chapters = try await webBook.chapterList(source: source, book: detailed)
+            var lines = ["共 \(chapters.count) 章，目录地址：\(detailed.tocUrl)"]
+            lines.append(contentsOf: chapters.prefix(30).enumerated().map { index, chapter in
+                "\(index + 1). \(chapter.title)\(chapter.isVip ? " [VIP]" : "") → \(chapter.url)"
+            })
+            if chapters.count > 30 { lines.append("… 其余 \(chapters.count - 30) 章已省略") }
+            return ("JS:getChapters(\(input))", raw, "JS getChapters 返回 \(chapters.count) 章", lines)
+        case .content:
+            guard !input.isEmpty else { throw LegadoError.rule("请输入章节 URL") }
+            let book = Self.jsBook(url: input, source: source)
+            let chapter = BookChapter(bookUrl: input, index: 0, title: "调试章节", url: input)
+            let result = try await webBook.content(source: source, book: book, chapter: chapter)
+            let lines = ["标题：\(result.title)", "正文长度：\(result.text.count) 字符", "正文预览：", String(result.text.prefix(400))]
+            return ("JS:getContent(\(input))", raw, "JS getContent 返回正文 \(result.text.count) 字符", lines)
+        case .review:
+            guard !input.isEmpty else { throw LegadoError.rule("请输入章节 URL") }
+            let book = Self.jsBook(url: input, source: source)
+            let chapter = BookChapter(bookUrl: input, index: 0, title: "调试章节", url: input)
+            guard let summary = try await webBook.reviewSummary(source: source, book: book, chapter: chapter) else {
+                throw LegadoError.rule("该 JS 源未声明 getReviewSummary/getReviewDetail 段评函数")
+            }
+            var lines: [String] = []
+            let paragraphs = summary.counts.keys.sorted()
+            lines.append("段评统计：\(summary.counts.count) 个段落，共 \(summary.counts.values.reduce(0, +)) 条")
+            for index in paragraphs {
+                lines.append("第 \(index) 段：\(summary.counts[index] ?? 0) 条（paraData: \(summary.keys[index] ?? "")）")
+            }
+            if let first = paragraphs.first,
+               let detail = try await webBook.reviewDetail(
+                   source: source, book: book, chapter: chapter,
+                   paraIndex: first, paraData: summary.keys[first] ?? "\(first)", page: 1
+               ) {
+                lines.append("")
+                lines.append("第 \(first) 段详情：\(detail.items.count) 条\(detail.nextPageUrl == nil ? "" : "（有下一页）")")
+                for (offset, item) in detail.items.prefix(10).enumerated() {
+                    let name = item.name ?? "匿名"
+                    let content = String((item.content ?? "").prefix(40))
+                    lines.append("\(offset + 1). \(name)：\(content)（赞 \(item.likeCount ?? 0) / 回复 \(item.replyCount ?? 0)）")
+                }
+            }
+            return ("JS:getReviewSummary(\(input))", raw, "JS 段评：\(summary.counts.count) 个段落有评论", lines)
+        }
+    }
+
+    private static func jsBook(url: String, source: BookSource) -> Book {
+        Book(bookUrl: url, tocUrl: url, origin: source.bookSourceUrl, originName: source.bookSourceName, name: "", type: source.bookSourceType.rawValue)
+    }
+
+    private static func describe(book: Book) -> [String] {
+        [
+            "书名：\(book.name)",
+            "作者：\(book.author)",
+            "分类：\(book.kind ?? "—")",
+            "字数：\(book.wordCount ?? "—")",
+            "最新：\(book.latestChapterTitle ?? "—")",
+            "封面：\(book.coverUrl ?? "—")",
+            "目录：\(book.tocUrl)",
+            "简介：\(book.displayIntro?.prefix(120) ?? "—")"
+        ]
     }
 
     private static func describe(searchBook book: SearchBook) -> String {

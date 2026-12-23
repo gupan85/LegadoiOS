@@ -85,7 +85,7 @@ struct SourceDebugView: View {
     private var stepPicker: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(SourceDebugStep.allCases) { item in
+                ForEach(availableSteps) { item in
                     Button {
                         step = item
                         errorMessage = nil
@@ -149,7 +149,9 @@ struct SourceDebugView: View {
                 Label("选择步骤并输入参数后开始调试", systemImage: "ladybug")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(theme.textPrimary)
-                Text("调试会真实请求书源站点并执行规则与 JS，结果包含解析摘要、原始响应源码与本次 JS 日志。留空发现 URL 时自动使用 exploreUrl 的第一个分类。")
+                Text(source.isJsSource
+                     ? "JS 单文件书源按顶层函数调试：search / explore / getBookInfo / getChapters / getContent / 段评（getReviewSummary + getReviewDetail）。每次调用新建 scope，不污染其它请求；返回值与 JS 日志见下方页签。留空发现 URL 时自动使用 exploreUrl 的第一个分类。"
+                     : "调试会真实请求书源站点并执行规则与 JS，结果包含解析摘要、原始响应源码与本次 JS 日志。留空发现 URL 时自动使用 exploreUrl 的第一个分类。")
                     .font(.footnote)
                     .foregroundStyle(theme.textSecondary)
             }
@@ -289,6 +291,10 @@ struct SourceDebugView: View {
     }
 
     // MARK: - Actions
+
+    private var availableSteps: [SourceDebugStep] {
+        SourceDebugStep.allCases.filter { $0 != .review || source.isJsSource }
+    }
 
     private var canRun: Bool {
         step == .explore || !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty

@@ -11,6 +11,11 @@ enum AppRoute: Hashable {
     case highlightRules
     case layoutArchive
     case ttsEngines
+    case themeArchive
+    case appIcon
+    case bottomBarSkin
+    case keyboardAssist
+    case welcome
 }
 
 /// 统一的路由视图构造器，各 Tab 的 NavigationStack 共用。
@@ -33,6 +38,16 @@ struct AppRouteView: View {
             LayoutArchiveView()
         case .ttsEngines:
             TTSEngineListView()
+        case .themeArchive:
+            ThemeArchiveView()
+        case .appIcon:
+            AppIconView()
+        case .bottomBarSkin:
+            BottomBarSkinView()
+        case .keyboardAssist:
+            KeyboardAssistView()
+        case .welcome:
+            WelcomeView()
         }
     }
 }

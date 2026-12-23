@@ -1,5 +1,6 @@
 import Foundation
 import LegadoCore
+import LegadoRuleEngine
 
 /// 书源导入结果统计。
 struct SourceImportResult: Sendable, Equatable {
@@ -38,8 +39,21 @@ enum SourceImportError: LocalizedError, Equatable {
 enum SourceImportExport {
 
     /// 解析书源 JSON 数据：支持数组、单个书源对象；非法条目记入 invalid 而不是整体失败。
+    /// Phase 9 扩展：非 JSON 文本按「JS 单文件书源」脚本处理（`JsSourceConfig.extract` 执行脚本读取 config）。
     static func parse(data: Data) throws -> (sources: [BookSource], invalid: [String]) {
         guard !data.isEmpty else { throw SourceImportError.emptyInput }
+        do {
+            return try parseJSON(data: data)
+        } catch let jsonError as SourceImportError {
+            // 仅当不是合法 JSON 时尝试 JS 单文件书源；JSON 合法但结构/字段非法时保持原错误。
+            if case .invalidJSON = jsonError, let text = String(data: data, encoding: .utf8), looksLikeJsSource(text) {
+                return try parseJsSource(text: text)
+            }
+            throw jsonError
+        }
+    }
+
+    private static func parseJSON(data: Data) throws -> (sources: [BookSource], invalid: [String]) {
         let json: Any
         do {
             json = try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
@@ -87,6 +101,30 @@ enum SourceImportExport {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw SourceImportError.emptyInput }
         return try parse(data: Data(trimmed.utf8))
+    }
+
+    /// 粗略判断文本是否像 JS 单文件书源脚本（含顶层 config/source 配置对象或必备函数声明）。
+    static func looksLikeJsSource(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.hasPrefix("{"), !trimmed.hasPrefix("[") else { return false }
+        let patterns = [
+            "\\b(config|source)\\s*=\\s*\\{",
+            "\\b(function\\s+)?(search|getChapters|getContent)\\s*[(=]"
+        ]
+        return patterns.contains { pattern in
+            trimmed.range(of: pattern, options: .regularExpression) != nil
+        }
+    }
+
+    /// 解析 JS 单文件书源脚本：执行脚本读取 config/source（`JsSourceConfig.extract`），失败给出中文原因。
+    static func parseJsSource(text: String) throws -> (sources: [BookSource], invalid: [String]) {
+        do {
+            let source = try JsSourceConfig.extract(text)
+            return (sources: [source], invalid: [])
+        } catch {
+            let message = (error as? LegadoError)?.userMessage ?? error.localizedDescription
+            throw SourceImportError.invalidJSON("JS 单文件书源解析失败：\(message)")
+        }
     }
 
     /// 将导入的书源与现有列表合并：同 URL 覆盖（内容相同则跳过），返回需写入的列表与统计。

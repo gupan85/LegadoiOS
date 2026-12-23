@@ -107,7 +107,7 @@ struct SourceListView: View {
                 await importText(text)
             }
         }
-        .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.json, .plainText, .text]) { result in
+        .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.json, .plainText, .text, .data]) { result in
             handleFileImport(result)
         }
         .alert("提示", isPresented: Binding(get: { alertMessage != nil }, set: { if !$0 { alertMessage = nil } })) {
@@ -232,7 +232,7 @@ struct SourceListView: View {
                 Button {
                     showPasteSheet = true
                 } label: {
-                    Label("粘贴 JSON 导入", systemImage: "doc.on.clipboard")
+                    Label("粘贴 JSON / JS 书源导入", systemImage: "doc.on.clipboard")
                 }
                 Divider()
                 if let text = exportText(for: selection.isEmpty ? app.bookSources : app.bookSources.filter { selection.contains($0.bookSourceUrl) }) {
@@ -436,7 +436,7 @@ private struct PasteImportSheet: View {
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 12) {
-                Text("粘贴书源 JSON（数组或单个对象），支持一次导入多个书源。")
+                Text("粘贴书源 JSON（数组或单个对象），或 JS 单文件书源脚本（顶层含 config/source 与 search/getChapters/getContent 函数），支持一次导入多个书源。")
                     .font(.footnote)
                     .foregroundStyle(theme.textSecondary)
                 TextEditor(text: $text)
