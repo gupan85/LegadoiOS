@@ -57,8 +57,8 @@ enum BookshelfGroupFilter: Hashable {
     case group(Int64)
 }
 
-/// 书架：网格/列表、分组筛选与新建/删除、排序、多选批量（移出/移动分组）、进度与继续阅读、
-/// 本地 TXT/EPUB 导入、书源入口。
+/// 书架：网格/列表、分组筛选与新建/删除、排序、多选批量（移出/移动分组）、阅读进度、
+/// 本地 TXT/EPUB 导入、书源入口；继续阅读入口由根视图底栏上方附属条提供。
 struct BookshelfView: View {
     @Environment(AppEnvironment.self) private var app
     @Environment(\.legadoTheme) private var theme
@@ -217,10 +217,6 @@ struct BookshelfView: View {
         return list
     }
 
-    private var continueReadingBook: Book? {
-        app.books.filter { $0.durChapterTime > 0 }.max { $0.durChapterTime < $1.durChapterTime }
-    }
-
     // MARK: - Group bar
 
     private var groupBar: some View {
@@ -321,21 +317,15 @@ struct BookshelfView: View {
 
     private var gridContent: some View {
         ScrollView {
-            VStack(spacing: 16) {
-                if let book = continueReadingBook, filter == .all, !editMode.isEditing {
-                    continueCard(book)
-                        .padding(.horizontal, 16)
+            LazyVGrid(
+                columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top), count: layout.columns),
+                spacing: 18
+            ) {
+                ForEach(visibleBooks) { book in
+                    bookCard(book)
                 }
-                LazyVGrid(
-                    columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top), count: layout.columns),
-                    spacing: 18
-                ) {
-                    ForEach(visibleBooks) { book in
-                        bookCard(book)
-                    }
-                }
-                .padding(.horizontal, 16)
             }
+            .padding(.horizontal, 16)
             .padding(.top, 4)
             .padding(.bottom, 28)
         }
@@ -344,13 +334,6 @@ struct BookshelfView: View {
 
     private var listContent: some View {
         List {
-            if let book = continueReadingBook, filter == .all, !editMode.isEditing {
-                Section {
-                    continueCard(book)
-                        .listRowBackground(theme.background)
-                        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
-                }
-            }
             Section {
                 ForEach(visibleBooks) { book in
                     Button {
@@ -442,45 +425,6 @@ struct BookshelfView: View {
         .accessibilityIdentifier("bookshelf.book.\(book.name)")
     }
 
-    // MARK: - Continue card
-
-    private func continueCard(_ book: Book) -> some View {
-        Button {
-            app.openReader(book)
-        } label: {
-            HStack(spacing: 12) {
-                BookCoverView(urlString: book.displayCover, width: 46, height: 62, cornerRadius: 6)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("继续阅读")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(theme.accent)
-                    Text(book.name.isEmpty ? "未命名书籍" : book.name)
-                        .font(.headline)
-                        .foregroundStyle(theme.textPrimary)
-                        .lineLimit(1)
-                    Text(progressDetailText(book))
-                        .font(.caption)
-                        .foregroundStyle(theme.textSecondary)
-                        .lineLimit(1)
-                    progressBar(book)
-                }
-                Spacer(minLength: 6)
-                Image(systemName: "play.circle.fill")
-                    .font(.title2)
-                    .foregroundStyle(theme.accent)
-            }
-            .padding(12)
-            .background(theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(theme.separator, lineWidth: 0.5)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("bookshelf.continue")
-    }
-
     // MARK: - Progress
 
     /// 网格卡片副标题：本地书显示格式徽标 + 作者（PDF/EPUB/MOBI/AZW3/UMD/TXT）。
@@ -515,26 +459,6 @@ struct BookshelfView: View {
             return latest
         }
         return nil
-    }
-
-    private func progressDetailText(_ book: Book) -> String {
-        let title = book.durChapterTitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let base = title.isEmpty ? "尚未开始阅读" : "读到：\(title)"
-        if let percent = progressPercent(book) { return "\(base) · \(percent)" }
-        return base
-    }
-
-    @ViewBuilder
-    private func progressBar(_ book: Book) -> some View {
-        if let fraction = progressFraction(book) {
-            GeometryReader { proxy in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(theme.separator.opacity(0.6))
-                    Capsule().fill(theme.accent).frame(width: max(4, proxy.size.width * fraction))
-                }
-            }
-            .frame(height: 3)
-        }
     }
 
     @ViewBuilder

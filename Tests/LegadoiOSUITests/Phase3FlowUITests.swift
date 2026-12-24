@@ -107,7 +107,7 @@ final class Phase3FlowUITests: XCTestCase {
         // 返回书架
         openMenu(in: app)
         app.buttons["reader.back"].tap()
-        XCTAssertTrue(app.buttons["bookshelf.continue"].waitForExistence(timeout: 10), "返回书架未显示继续阅读卡片")
+        XCTAssertTrue(app.descendants(matching: .any)["accessory.continueReading"].firstMatch.waitForExistence(timeout: 10), "返回书架未显示继续阅读入口")
         attachScreenshot(named: "15-bookshelf-continue")
     }
 
@@ -208,16 +208,16 @@ final class Phase3FlowUITests: XCTestCase {
         attachScreenshot(named: "17-reader-bookmarks")
         closeSheet(in: app, title: "书签 · 1")
 
-        // 退出到书架：应显示继续阅读卡片与进度
+        // 退出到书架：底栏附属条应显示继续阅读入口与进度
         openMenu(in: app)
         app.buttons["reader.back"].tap()
-        let continueCard = app.buttons["bookshelf.continue"].firstMatch
-        XCTAssertTrue(continueCard.waitForExistence(timeout: 10), "返回书架未显示继续阅读卡片")
-        XCTAssertTrue(continueCard.label.contains("读到") || app.staticTexts.containing(NSPredicate(format: "label CONTAINS '读到：'")).firstMatch.exists, "继续阅读卡片缺少进度")
+        let continueEntry = app.descendants(matching: .any)["accessory.continueReading"].firstMatch
+        XCTAssertTrue(continueEntry.waitForExistence(timeout: 10), "返回书架未显示继续阅读入口")
+        XCTAssertTrue(continueEntry.label.contains("读到") || app.staticTexts.containing(NSPredicate(format: "label CONTAINS '读到：'")).firstMatch.exists, "继续阅读入口缺少进度")
         attachScreenshot(named: "18-bookshelf-continue")
 
         // 重进阅读器：恢复到第 1 章第 3 页
-        continueCard.tap()
+        continueEntry.tap()
         XCTAssertTrue(waitForStatus(in: app, prefix: "ch1.p3/", timeout: 30), "重进阅读器未恢复到上次页码")
 
         // 目录跳到第五章
@@ -243,9 +243,9 @@ final class Phase3FlowUITests: XCTestCase {
         // 退出重进：恢复第六章
         openMenu(in: app)
         app.buttons["reader.back"].tap()
-        XCTAssertTrue(continueCard.waitForExistence(timeout: 10), "返回书架未显示继续阅读卡片")
-        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS '第六章'")).firstMatch.waitForExistence(timeout: 5), "继续阅读卡片未更新到第六章")
-        continueCard.tap()
+        XCTAssertTrue(continueEntry.waitForExistence(timeout: 10), "返回书架未显示继续阅读入口")
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS '第六章'")).firstMatch.waitForExistence(timeout: 5), "继续阅读入口未更新到第六章")
+        continueEntry.tap()
         XCTAssertTrue(waitForStatus(in: app, prefix: "ch6.p1/", timeout: 30), "重进阅读器未恢复第六章")
     }
 

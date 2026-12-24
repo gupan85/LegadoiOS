@@ -166,7 +166,7 @@ final class Phase4ReplaceUITests: XCTestCase {
         closeSheet(in: app, title: "替换净化 · 本章预览")
         openMenu(in: app)
         app.buttons["reader.back"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["bookshelf.continue"].firstMatch.waitForExistence(timeout: 10), "返回书架失败")
+        XCTAssertTrue(anyElement(in: app, id: "accessory.continueReading").waitForExistence(timeout: 10), "返回书架失败")
 
         // 回到我的 → 替换净化删除规则
         tabButton("我的", in: app).tap()
