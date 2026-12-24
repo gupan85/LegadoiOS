@@ -288,7 +288,7 @@
 		C3D56C7FE0A186F60A9E912D /* coverRule.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = coverRule.json; sourceTree = "<group>"; };
 		C86BB767FE52ADBB9D9E4166 /* WebServiceHub.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebServiceHub.swift; sourceTree = "<group>"; };
 		CC569A2E30B66ED54ABA3636 /* ReaderSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderSheets.swift; sourceTree = "<group>"; };
-		CD560FBFA165CC1AF6297D10 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		CD560FBFA165CC1AF6297D10 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		CDB7C938047815FBC53D0663 /* WelcomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeView.swift; sourceTree = "<group>"; };
 		CE72DED578DF406D9CAE2565 /* RssSourceDebugView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RssSourceDebugView.swift; sourceTree = "<group>"; };
 		D02463E057BBB4A454524BAC /* AppRoute.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRoute.swift; sourceTree = "<group>"; };
@@ -312,7 +312,7 @@
 		E8CB96ACFBEA59DD516F5B05 /* Phase4HighlightUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Phase4HighlightUITests.swift; sourceTree = "<group>"; };
 		E916636C9826A761C4E0B612 /* Phase10UITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Phase10UITests.swift; sourceTree = "<group>"; };
 		E92F6B8533FAEC79A2EF3AD0 /* feed_html.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = feed_html.html; sourceTree = "<group>"; };
-		EA8417E189C261E8F66F6C63 /* LegadoiOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = LegadoiOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		EA8417E189C261E8F66F6C63 /* LegadoiOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LegadoiOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		EAAAE89C6DD4CB1B5E39A4F3 /* Phase2FlowUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Phase2FlowUITests.swift; sourceTree = "<group>"; };
 		EC217771C6958EE0BB22702D /* Phase4HighlightTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Phase4HighlightTests.swift; sourceTree = "<group>"; };
 		ED860F2CEC7F2CB6485739F3 /* WebCookieSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebCookieSync.swift; sourceTree = "<group>"; };
@@ -816,7 +816,6 @@
 				LastUpgradeCheck = 2700;
 				TargetAttributes = {
 					0F046814F3E13B3659D6809B = {
-						DevelopmentTeam = "";
 						ProvisioningStyle = Automatic;
 					};
 					2605FED415D469804EC5C4C7 = {
@@ -1080,7 +1079,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 8S5BZR87D8;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = App/Resources/Info.plist;
@@ -1182,7 +1181,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 8S5BZR87D8;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = App/Resources/Info.plist;
