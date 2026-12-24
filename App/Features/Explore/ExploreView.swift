@@ -15,6 +15,9 @@ struct ExploreView: View {
     @State private var selectedBookIDs = Set<String>()
     @State private var isAddingBatch = false
     @State private var alertMessage: String?
+    /// 搜索结果一次只渲染前面一小段；其余通过「显示更多」逐段加载。
+    /// 避免 1 万+ 条结果每次 5 秒批刷新都让 LazyVStack 做一次全量 diff。
+    @State private var resultDisplayLimit = 80
 
     private let gridColumns = Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: 3)
 
@@ -38,6 +41,9 @@ struct ExploreView: View {
                 if newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !model.submittedQuery.isEmpty {
                     model.resetSearch()
                 }
+            }
+            .onChange(of: model.submittedQuery) { _, _ in
+                resultDisplayLimit = 80
             }
             .appRoutes()
             .toolbar { toolbarContent }
@@ -137,7 +143,7 @@ struct ExploreView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
                 if model.isSearching {
-                    searchProgressCard
+                    SearchProgressCard(model: model)
                 }
                 if model.outcomes.isEmpty && !model.isSearching {
                     if let notice = model.searchNotice {
@@ -171,35 +177,6 @@ struct ExploreView: View {
             .padding(.bottom, 24)
         }
         .scrollDismissesKeyboard(.interactively)
-    }
-
-    private var searchProgressCard: some View {
-        LegadoGlassCard(cornerRadius: 20) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) {
-                    Label(model.isRetrying ? "正在重试失败书源" : "正在搜索「\(model.submittedQuery)」", systemImage: "magnifyingglass")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(theme.textPrimary)
-                        .lineLimit(1)
-                    Spacer(minLength: 0)
-                    Button("取消") { model.cancelSearch() }
-                        .font(.footnote)
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                }
-                if let progress = model.progress {
-                    ProgressView(value: Double(progress.completed), total: Double(max(progress.total, 1)))
-                        .tint(theme.accent)
-                    Text("已完成 \(progress.completed)/\(progress.total) 个书源 · 已找到 \(progress.found) 本"
-                         + (progress.lastSourceName.isEmpty ? "" : " · 最近：\(progress.lastSourceName)"))
-                        .font(.caption)
-                        .foregroundStyle(theme.textSecondary)
-                        .lineLimit(2)
-                } else {
-                    ProgressView().tint(theme.accent)
-                }
-            }
-        }
     }
 
     private var searchSummary: some View {
@@ -282,8 +259,28 @@ struct ExploreView: View {
                 .padding(.top, 24)
             }
         } else {
-            ForEach(model.resultBooks) { book in
+            let allBooks = model.resultBooks
+            let shownBooks = Array(allBooks.prefix(resultDisplayLimit))
+            ForEach(shownBooks) { book in
                 searchBookCard(book)
+            }
+            if allBooks.count > shownBooks.count {
+                Button {
+                    resultDisplayLimit = min(resultDisplayLimit + 80, allBooks.count)
+                } label: {
+                    VStack(spacing: 2) {
+                        Text("显示更多")
+                            .font(.subheadline.weight(.semibold))
+                        Text("已显示 \(shownBooks.count) / \(allBooks.count) 本")
+                            .font(.caption2)
+                            .foregroundStyle(theme.textSecondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                }
+                .buttonStyle(.bordered)
+                .tint(theme.accent)
+                .accessibilityIdentifier("search.showMore")
             }
         }
     }
@@ -317,7 +314,19 @@ struct ExploreView: View {
                                 .foregroundStyle(theme.textSecondary)
                                 .lineLimit(1)
                         }
-                        LegadoTag(originTag(for: book), systemImage: "square.stack.3d.up")
+                        HStack(spacing: 6) {
+                            LegadoTag(originTag(for: book), systemImage: "square.stack.3d.up")
+                            // 对齐 Android SearchAdapter 的 BadgeView：来源数量始终显示，
+                            // 多源合并后的搜索结果能直接看出这条记录汇集了多少个书源。
+                            Text("\(book.originCount)")
+                                .font(.caption2.weight(.bold).monospacedDigit())
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Capsule().fill(theme.accent))
+                                .accessibilityLabel("\(book.originCount) 个来源")
+                                .accessibilityIdentifier("search.originCount")
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -680,8 +689,8 @@ struct ExploreView: View {
     }
 
     private func originTag(for book: SearchBook) -> String {
-        let base = book.originName.isEmpty ? "未知来源" : book.originName
-        return book.originCount > 1 ? "\(base) 等 \(book.originCount) 个来源" : base
+        // 来源数量由旁边的数字徽标单独展示（对齐 Android SearchAdapter），这里只放源名称。
+        book.originName.isEmpty ? "未知来源" : book.originName
     }
 
     private func toggleSelection(_ book: SearchBook) {
@@ -737,4 +746,40 @@ struct ExploreView: View {
 
 #Preview {
     ExploreView().environment(AppEnvironment()).legadoTheme(.light)
+}
+
+/// 独立子视图：只有它读取 `model.progress`，因此每秒 4 次的进度更新只重算这张卡片，
+/// 不会把搜索摘要 / 16627 条结果列表所在的 ExploreView body 一起标脏。
+private struct SearchProgressCard: View {
+    let model: ExploreModel
+    @Environment(\.legadoTheme) private var theme
+
+    var body: some View {
+        LegadoGlassCard(cornerRadius: 20) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    Label(model.isRetrying ? "正在重试失败书源" : "正在搜索「\(model.submittedQuery)」", systemImage: "magnifyingglass")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(theme.textPrimary)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    Button("取消") { model.cancelSearch() }
+                        .font(.footnote)
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                }
+                if let progress = model.progress {
+                    ProgressView(value: Double(progress.completed), total: Double(max(progress.total, 1)))
+                        .tint(theme.accent)
+                    Text("已完成 \(progress.completed)/\(progress.total) 个书源 · 已找到 \(progress.found) 本"
+                         + (progress.lastSourceName.isEmpty ? "" : " · 最近：\(progress.lastSourceName)"))
+                        .font(.caption)
+                        .foregroundStyle(theme.textSecondary)
+                        .lineLimit(2)
+                } else {
+                    ProgressView().tint(theme.accent)
+                }
+            }
+        }
+    }
 }

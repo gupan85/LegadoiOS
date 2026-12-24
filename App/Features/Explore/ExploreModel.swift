@@ -32,9 +32,11 @@ final class ExploreModel {
 
     @ObservationIgnored private var searchTask: Task<Void, Never>?
     @ObservationIgnored private var outcomeFlushTask: Task<Void, Never>?
+    @ObservationIgnored private var progressTickTask: Task<Void, Never>?
     @ObservationIgnored private let searchBackgroundKeeper: SearchBackgroundTaskKeeper
     @ObservationIgnored private var searchGeneration = 0
-    @ObservationIgnored private var pendingOutcomes: [SourceSearchOutcome] = []
+    @ObservationIgnored private var outcomeInbox: SearchOutcomeInbox?
+    @ObservationIgnored private var progressMailbox: SearchProgressMailbox?
     @ObservationIgnored private var currentSearchMode: SearchMode = .replace
     @ObservationIgnored private var currentSourceOrder: [String: Int] = [:]
 
@@ -83,7 +85,9 @@ final class ExploreModel {
         let all = Self.mergedResults(from: books, query: query, includeOther: true)
         let filtered: [SearchBook]
         if filtersUnmatchedResults, !query.isEmpty {
-            filtered = Self.mergedResults(from: books, query: query, includeOther: false)
+            // mergedResults(includeOther:true) 的前三档与 includeOther:false 完全一致且顺序相同，
+            // 直接去掉「其它」档即可，省掉第二次全量分桶/折叠计算。
+            filtered = all.filter { Self.matchBucket(for: $0, query: query) != .other }
         } else {
             filtered = all
         }
@@ -219,8 +223,12 @@ final class ExploreModel {
         searchTask = nil
         outcomeFlushTask?.cancel()
         outcomeFlushTask = nil
+        progressTickTask?.cancel()
+        progressTickTask = nil
         searchBackgroundKeeper.stop()
         flushPendingOutcomes()
+        outcomeInbox = nil
+        progressMailbox = nil
         searchGeneration += 1
         isSearching = false
         isRetrying = false
@@ -235,8 +243,12 @@ final class ExploreModel {
         searchTask = nil
         outcomeFlushTask?.cancel()
         outcomeFlushTask = nil
+        progressTickTask?.cancel()
+        progressTickTask = nil
         searchBackgroundKeeper.stop()
-        pendingOutcomes.removeAll()
+        outcomeInbox?.clear()
+        outcomeInbox = nil
+        progressMailbox = nil
         searchGeneration += 1
         submittedQuery = ""
         outcomes = []
@@ -253,10 +265,15 @@ final class ExploreModel {
         searchTask?.cancel()
         outcomeFlushTask?.cancel()
         outcomeFlushTask = nil
+        progressTickTask?.cancel()
+        progressTickTask = nil
         searchBackgroundKeeper.stop()
-        pendingOutcomes.removeAll()
         searchGeneration += 1
         let generation = searchGeneration
+        let inbox = SearchOutcomeInbox()
+        let mailbox = SearchProgressMailbox()
+        outcomeInbox = inbox
+        progressMailbox = mailbox
         isSearching = true
         isRetrying = mode == .mergeFailed
         searchNotice = nil
@@ -277,23 +294,22 @@ final class ExploreModel {
                 keyword: keyword,
                 sources: sources,
                 webBook: webBook,
-                onOutcome: { [self] outcome in
-                    Task { @MainActor in
-                        guard self.searchGeneration == generation, self.isSearching else { return }
-                        self.pendingOutcomes.append(outcome)
-                    }
+                // 回调可能来自后台执行器：只写入线程安全信箱，不在这里创建 Task 或改 @Observable 状态。
+                onOutcome: { outcome in
+                    inbox.append(outcome)
                 },
-                onProgress: { [self] update in
-                    Task { @MainActor in
-                        guard self.searchGeneration == generation else { return }
-                        self.progress = update
-                    }
+                onProgress: { update in
+                    mailbox.set(update)
                 }
             )
             guard self.searchGeneration == generation, !Task.isCancelled else { return }
             self.outcomeFlushTask?.cancel()
             self.outcomeFlushTask = nil
-            self.pendingOutcomes.removeAll()
+            self.progressTickTask?.cancel()
+            self.progressTickTask = nil
+            self.outcomeInbox?.clear()
+            self.outcomeInbox = nil
+            self.progressMailbox = nil
             switch mode {
             case .replace:
                 self.outcomes = results
@@ -304,6 +320,18 @@ final class ExploreModel {
             self.isRetrying = false
             self.progress = nil
             self.searchBackgroundKeeper.stop()
+        }
+
+        // 进度每 250ms 最多发布一次：1879 个书源不会再产生 1879 次 @Observable 通知（每秒上百次 -> 每秒 4 次）。
+        progressTickTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(250))
+                guard let self, !Task.isCancelled else { return }
+                guard self.searchGeneration == generation, self.isSearching else { return }
+                if let latest = mailbox.take(), latest != self.progress {
+                    self.progress = latest
+                }
+            }
         }
 
         // 每 5 秒把这段时间攒下的结果批量并入界面，避免每一个书源返回都触发整个结果列表重算。
@@ -319,9 +347,9 @@ final class ExploreModel {
 
     /// 把缓冲中的搜索结果并入展示；搜索结束/取消时会立即调用，保证不丢最后一批。
     private func flushPendingOutcomes() {
-        guard !pendingOutcomes.isEmpty else { return }
-        let batch = pendingOutcomes
-        pendingOutcomes.removeAll()
+        guard let outcomeInbox else { return }
+        let batch = outcomeInbox.drain()
+        guard !batch.isEmpty else { return }
         switch currentSearchMode {
         case .replace:
             outcomes.append(contentsOf: batch)
@@ -494,5 +522,52 @@ final class ExploreModel {
     private static func dedupe(_ books: [SearchBook]) -> [SearchBook] {
         var seen = Set<String>()
         return books.filter { seen.insert($0.bookUrl).inserted }
+    }
+}
+
+/// 线程安全的搜索结果信箱：SearchService 的 onOutcome 可能来自后台执行器。
+/// 主线程只在每 5 秒 flush 时 drain，避免每个书源完成都创建 @MainActor Task。
+final class SearchOutcomeInbox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var items: [SourceSearchOutcome] = []
+
+    func append(_ outcome: SourceSearchOutcome) {
+        lock.lock()
+        items.append(outcome)
+        lock.unlock()
+    }
+
+    func drain() -> [SourceSearchOutcome] {
+        lock.lock()
+        defer { lock.unlock() }
+        let result = items
+        items.removeAll(keepingCapacity: false)
+        return result
+    }
+
+    func clear() {
+        lock.lock()
+        items.removeAll(keepingCapacity: false)
+        lock.unlock()
+    }
+}
+
+/// 线程安全的进度信箱：只保留最新一份进度，由主线程每 250ms 取一次。
+final class SearchProgressMailbox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var latest: SearchProgress?
+
+    func set(_ progress: SearchProgress) {
+        lock.lock()
+        latest = progress
+        lock.unlock()
+    }
+
+    func take() -> SearchProgress? {
+        lock.lock()
+        defer { lock.unlock() }
+        let result = latest
+        latest = nil
+        return result
     }
 }
