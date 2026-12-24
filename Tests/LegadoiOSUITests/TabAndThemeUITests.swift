@@ -16,7 +16,7 @@ final class TabAndThemeUITests: XCTestCase {
         // 1. 四个 Tab 均存在
         let tabBar = app.tabBars.firstMatch
         XCTAssertTrue(tabBar.waitForExistence(timeout: 10), "底部 Tab 栏未出现")
-        for title in ["书架", "发现", "订阅", "我的"] {
+        for title in ["书架", "发现", "书源", "我的"] {
             XCTAssertTrue(tabButton(title, in: app).waitForExistence(timeout: 5), "缺少 Tab：\(title)")
         }
         attachScreenshot(named: "01-bookshelf")
@@ -36,11 +36,10 @@ final class TabAndThemeUITests: XCTestCase {
         XCTAssertTrue(exploreEmpty.exists || exploreBatch.exists || exploreHistory.exists, "发现页内容未出现")
         attachScreenshot(named: "02-explore")
 
-        // 3. 订阅
-        tabButton("订阅", in: app).tap()
-        // Phase 7 起订阅页有文章/空态多种展示，用导航标题作为稳定的到达断言。
-        XCTAssertTrue(app.navigationBars["订阅"].waitForExistence(timeout: 5), "订阅页未出现")
-        attachScreenshot(named: "03-rss")
+        // 3. 书源（原「订阅」tab 改为常驻的书源 tab；订阅文章入口移到「我的」）
+        tabButton("书源", in: app).tap()
+        XCTAssertTrue(app.navigationBars["书源管理"].waitForExistence(timeout: 5), "书源页未出现")
+        attachScreenshot(named: "03-sources")
 
         // 4. 我的 + 外观模式切换
         tabButton("我的", in: app).tap()

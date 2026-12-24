@@ -39,7 +39,7 @@ struct RssCacheView: View {
         } message: {
             Text(alertMessage ?? "")
         }
-        .confirmationDialog("清空全部文章缓存", isPresented: $showClearArticlesConfirm, titleVisibility: .visible) {
+        .alert("清空全部文章缓存", isPresented: $showClearArticlesConfirm) {
             Button("清空 \(stats.articleCount) 篇缓存文章", role: .destructive) {
                 Task { await clearArticles() }
             }
@@ -47,7 +47,7 @@ struct RssCacheView: View {
         } message: {
             Text("只清空文章缓存，收藏与阅读记录保留；下次刷新会重新抓取最新文章。")
         }
-        .confirmationDialog("清空阅读记录", isPresented: $showClearRecordsConfirm, titleVisibility: .visible) {
+        .alert("清空阅读记录", isPresented: $showClearRecordsConfirm) {
             Button("清空 \(stats.readRecordCount) 条阅读记录", role: .destructive) {
                 Task { await clearRecords() }
             }

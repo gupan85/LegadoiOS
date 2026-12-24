@@ -21,19 +21,9 @@ struct RssSourceListView: View {
     @State private var statusMessage: String?
     @State private var alertMessage: String?
     @State private var isWorking = false
-    @State private var deleteAnchorPoint: CGPoint?
-    @State private var rowAnchorCache = AnchoredPopoverRowCache()
 
     var body: some View {
-        GeometryReader { geometry in
-            rssSourceList(geometry: geometry)
-        }
-        .coordinateSpace(name: "rssSources")
-    }
-
-    private func rssSourceList(geometry: GeometryProxy) -> some View {
-        let placement = AnchoredPopoverPlacement(midPoint: deleteAnchorPoint, in: geometry.size)
-        return List {
+        List {
             if !groups.isEmpty {
                 groupChips
                     .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
@@ -58,10 +48,8 @@ struct RssSourceListView: View {
                         NavigationLink(value: source) {
                             RssSourceRow(source: source, isOn: enabledBinding(for: source))
                         }
-                        .anchoredPopoverRow(source.sourceUrl, in: "rssSources", cache: rowAnchorCache)
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                             Button(role: .destructive) {
-                                deleteAnchorPoint = rowAnchorCache[source.sourceUrl]
                                 pendingDelete = source
                             } label: {
                                 Label("删除", systemImage: "trash")
@@ -104,7 +92,6 @@ struct RssSourceListView: View {
                             }
                             Divider()
                             Button(role: .destructive) {
-                                deleteAnchorPoint = rowAnchorCache[source.sourceUrl]
                                 pendingDelete = source
                             } label: {
                                 Label("删除", systemImage: "trash")
@@ -152,44 +139,20 @@ struct RssSourceListView: View {
         } message: {
             Text(alertMessage ?? "")
         }
-        .popover(
-            isPresented: deletePresented,
-            attachmentAnchor: placement.anchor,
-            arrowEdge: placement.arrowEdge
-        ) {
-            if let source = pendingDelete {
-                AnchoredConfirmPopover(
-                    title: "删除订阅源",
-                    subject: source.sourceName,
-                    message: "将同时删除该订阅源的 \(articleCount(for: source)) 篇缓存文章、收藏与阅读记录。",
-                    confirmTitle: "删除「\(source.sourceName)」",
-                    onCancel: { dismissDelete() },
-                    onConfirm: {
-                        let deleting = source
-                        dismissDelete()
-                        Task { await deleteSource(deleting) }
-                    }
-                )
-                .presentationCompactAdaptation(.popover)
+        .alert(
+            "删除订阅源", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
+            presenting: pendingDelete
+        ) { source in
+            Button("删除「\(source.sourceName)」", role: .destructive) {
+                Task { await deleteSource(source) }
             }
+            Button("取消", role: .cancel) { pendingDelete = nil }
+        } message: { source in
+            Text("将同时删除该订阅源的 \(articleCount(for: source)) 篇缓存文章、收藏与阅读记录。")
         }
         .task {
             await app.refreshRss()
         }
-    }
-
-    private var deletePresented: Binding<Bool> {
-        Binding(
-            get: { pendingDelete != nil },
-            set: { isPresented in
-                if !isPresented { dismissDelete() }
-            }
-        )
-    }
-
-    private func dismissDelete() {
-        pendingDelete = nil
-        deleteAnchorPoint = nil
     }
 
     // MARK: - Data

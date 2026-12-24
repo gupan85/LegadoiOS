@@ -14,19 +14,9 @@ struct DictRulesView: View {
     @State private var statusMessage: String?
     @State private var alertMessage: String?
     @State private var isWorking = false
-    @State private var deleteAnchorPoint: CGPoint?
-    @State private var rowAnchorCache = AnchoredPopoverRowCache()
 
     var body: some View {
-        GeometryReader { geometry in
-            dictRuleList(geometry: geometry)
-        }
-        .coordinateSpace(name: "dictRules")
-    }
-
-    private func dictRuleList(geometry: GeometryProxy) -> some View {
-        let placement = AnchoredPopoverPlacement(midPoint: deleteAnchorPoint, in: geometry.size)
-        return List {
+        List {
             if let statusMessage {
                 Section {
                     Text(statusMessage)
@@ -55,7 +45,6 @@ struct DictRulesView: View {
                 Section {
                     ForEach(app.dictRules) { rule in
                         ruleRow(rule)
-                            .anchoredPopoverRow("\(rule.id)", in: "dictRules", cache: rowAnchorCache)
                     }
                 } header: {
                     Text("共 \(app.dictRules.count) 本词典")
@@ -115,42 +104,20 @@ struct DictRulesView: View {
         } message: {
             Text(alertMessage ?? "")
         }
-        .popover(
-            isPresented: deletePresented,
-            attachmentAnchor: placement.anchor,
-            arrowEdge: placement.arrowEdge
-        ) {
-            if let rule = pendingDelete {
-                AnchoredConfirmPopover(
-                    title: "删除词典规则",
-                    subject: rule.name,
-                    message: "删除后该词典不再出现在选词查词中。",
-                    confirmTitle: "删除「\(rule.name)」",
-                    onCancel: { dismissDelete() },
-                    onConfirm: {
-                        let deleting = rule
-                        dismissDelete()
-                        Task { await delete(deleting) }
-                    }
-                )
-                .presentationCompactAdaptation(.popover)
+        .alert(
+            "删除词典规则", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
+            presenting: pendingDelete
+        ) { rule in
+            Button("删除「\(rule.name)」", role: .destructive) {
+                Task { await delete(rule) }
             }
+            Button("取消", role: .cancel) { pendingDelete = nil }
+        } message: { _ in
+            Text("删除后该词典不再出现在选词查词中。")
         }
         .task {
             await app.refreshDictRules()
         }
-    }
-
-    private var deletePresented: Binding<Bool> {
-        Binding(
-            get: { pendingDelete != nil },
-            set: { isPresented in if !isPresented { dismissDelete() } }
-        )
-    }
-
-    private func dismissDelete() {
-        pendingDelete = nil
-        deleteAnchorPoint = nil
     }
 
     private func ruleRow(_ rule: DictRule) -> some View {
@@ -193,7 +160,6 @@ struct DictRulesView: View {
         .padding(.vertical, 2)
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button(role: .destructive) {
-                deleteAnchorPoint = rowAnchorCache["\(rule.id)"]
                 pendingDelete = rule
             } label: {
                 Label("删除", systemImage: "trash")
@@ -218,7 +184,6 @@ struct DictRulesView: View {
             }
             Divider()
             Button(role: .destructive) {
-                deleteAnchorPoint = rowAnchorCache["\(rule.id)"]
                 pendingDelete = rule
             } label: {
                 Label("删除", systemImage: "trash")

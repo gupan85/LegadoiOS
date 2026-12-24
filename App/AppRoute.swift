@@ -18,6 +18,7 @@ enum AppRoute: Hashable {
     case cacheExport(Book)
     case rssSourceList
     case rssCache
+    case rssArticles
     case ruleSubs
     case dictRules
     case txtTocRules
@@ -67,6 +68,8 @@ struct AppRouteView: View {
             RssSourceListView()
         case .rssCache:
             RssCacheView()
+        case .rssArticles:
+            RSSView(embedded: true)
         case .ruleSubs:
             RuleSubListView()
         case .dictRules:

@@ -13,7 +13,11 @@ final class Phase7UITests: XCTestCase {
     @MainActor
     func testPhase7RSSRefreshReadStarAndModes() throws {
         let app = launchFreshRSS()
-        tabButton("订阅", in: app).tap()
+        tabButton("我的", in: app).tap()
+        let articlesEntry = anyElement(in: app, id: "profile.rssArticles")
+        scrollTo(articlesEntry, in: app, maxSwipes: 10)
+        XCTAssertTrue(articlesEntry.waitForExistence(timeout: 5), "我的页缺少订阅文章入口")
+        articlesEntry.tap()
         XCTAssertTrue(app.navigationBars["订阅"].waitForExistence(timeout: 8), "订阅页未出现")
 
         let chip = anyElement(in: app, id: "rss.sourceChip.\(feedURL)")

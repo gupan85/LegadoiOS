@@ -13,19 +13,9 @@ struct BackupView: View {
     @State private var backups: [LocalBackupFile] = []
     @State private var busy = false
     @State private var confirmingRestore: LocalBackupFile?
-    @State private var restoreAnchorPoint: CGPoint?
-    @State private var rowAnchorCache = AnchoredPopoverRowCache()
 
     var body: some View {
-        GeometryReader { geometry in
-            backupList(geometry: geometry)
-        }
-        .coordinateSpace(name: "backupList")
-    }
-
-    private func backupList(geometry: GeometryProxy) -> some View {
-        let placement = AnchoredPopoverPlacement(midPoint: restoreAnchorPoint, in: geometry.size)
-        return List {
+        List {
             Section {
                 SecureField("加密密码（留空表示不加密）", text: $password)
                     .textContentType(.newPassword)
@@ -69,7 +59,6 @@ struct BackupView: View {
                                 .foregroundStyle(theme.textSecondary)
                             HStack(spacing: 10) {
                                 Button("恢复") {
-                                    restoreAnchorPoint = rowAnchorCache[file.name]
                                     confirmingRestore = file
                                 }
                                 .buttonStyle(.bordered)
@@ -84,7 +73,6 @@ struct BackupView: View {
                             }
                         }
                         .padding(.vertical, 2)
-                        .anchoredPopoverRow(file.name, in: "backupList", cache: rowAnchorCache)
                     }
                 }
                 if !backups.contains(where: { _ in true }) || backups.isEmpty == false {
@@ -136,44 +124,26 @@ struct BackupView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task { backups = app.localBackupFiles() }
         .onAppear { backups = app.localBackupFiles() }
-        .popover(
-            isPresented: restorePresented,
-            attachmentAnchor: placement.anchor,
-            arrowEdge: placement.arrowEdge
-        ) {
-            if let file = confirmingRestore {
-                AnchoredConfirmPopover(
-                    title: "恢复到这份备份？",
-                    subject: file.name,
-                    message: "恢复会用备份内容覆盖对应数据表，建议先创建一份当前备份。",
-                    confirmTitle: "恢复 \(file.name)",
-                    onCancel: { dismissRestore() },
-                    onConfirm: {
-                        let file = file
-                        dismissRestore()
-                        Task {
-                            busy = true
-                            let value = restorePassword.isEmpty ? nil : restorePassword
-                            _ = await app.restoreLocalBackup(file, password: value)
-                            busy = false
-                        }
-                    }
-                )
-                .presentationCompactAdaptation(.popover)
+        .alert(
+            "恢复到这份备份？",
+            isPresented: Binding(
+                get: { confirmingRestore != nil },
+                set: { if !$0 { confirmingRestore = nil } }
+            ),
+            presenting: confirmingRestore
+        ) { file in
+            Button("恢复 \(file.name)") {
+                Task {
+                    busy = true
+                    let value = restorePassword.isEmpty ? nil : restorePassword
+                    _ = await app.restoreLocalBackup(file, password: value)
+                    busy = false
+                }
             }
+            Button("取消", role: .cancel) {}
+        } message: { _ in
+            Text("恢复会用备份内容覆盖对应数据表，建议先创建一份当前备份。")
         }
-    }
-
-    private var restorePresented: Binding<Bool> {
-        Binding(
-            get: { confirmingRestore != nil },
-            set: { isPresented in if !isPresented { dismissRestore() } }
-        )
-    }
-
-    private func dismissRestore() {
-        confirmingRestore = nil
-        restoreAnchorPoint = nil
     }
 
     private func boolBinding(_ keyPath: WritableKeyPath<AppSettings, Bool>) -> Binding<Bool> {

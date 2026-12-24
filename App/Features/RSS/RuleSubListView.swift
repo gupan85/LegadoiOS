@@ -24,22 +24,10 @@ struct RuleSubListView: View {
     @State private var statusMessage: String?
     @State private var isCheckingAll = false
     @State private var pendingDelete: RuleSub?
-    @State private var deleteAnchorPoint: CGPoint?
-    @State private var confirmAnchorPoint: CGPoint?
-    @State private var rowAnchorCache = AnchoredPopoverRowCache()
     @State private var didAutoRun = false
 
     var body: some View {
-        GeometryReader { geometry in
-            ruleSubList(geometry: geometry)
-        }
-        .coordinateSpace(name: "ruleSubs")
-    }
-
-    private func ruleSubList(geometry: GeometryProxy) -> some View {
-        let deletePlacement = AnchoredPopoverPlacement(midPoint: deleteAnchorPoint, in: geometry.size)
-        let confirmPlacement = AnchoredPopoverPlacement(midPoint: confirmAnchorPoint, in: geometry.size)
-        return List {
+        List {
             if let statusMessage {
                 Section {
                     Text(statusMessage)
@@ -66,7 +54,6 @@ struct RuleSubListView: View {
                 Section {
                     ForEach(app.ruleSubs) { sub in
                         ruleSubRow(sub)
-                            .anchoredPopoverRow("\(sub.id)", in: "ruleSubs", cache: rowAnchorCache)
                     }
                 } header: {
                     Text("共 \(app.ruleSubs.count) 条规则订阅")
@@ -120,52 +107,30 @@ struct RuleSubListView: View {
         } message: {
             Text(alertMessage ?? "")
         }
-        .popover(
-            isPresented: deletePresented,
-            attachmentAnchor: deletePlacement.anchor,
-            arrowEdge: deletePlacement.arrowEdge
-        ) {
-            if let sub = pendingDelete {
-                AnchoredConfirmPopover(
-                    title: "删除规则订阅",
-                    subject: sub.name,
-                    message: "只删除规则订阅本身，已更新到本地的书源/订阅源/替换规则不受影响。",
-                    confirmTitle: "删除「\(sub.name)」",
-                    onCancel: { dismissDelete() },
-                    onConfirm: {
-                        let deleting = sub
-                        dismissDelete()
-                        Task { await delete(deleting) }
-                    }
-                )
-                .presentationCompactAdaptation(.popover)
+        .alert(
+            "应用规则订阅更新", isPresented: Binding(get: { pendingConfirm != nil }, set: { if !$0 { pendingConfirm = nil } }),
+            presenting: pendingConfirm
+        ) { item in
+            Button("应用更新（\(item.plan.changeSummary)）") {
+                Task { await applyPending(item) }
             }
+            Button("暂不更新", role: .cancel) {
+                pendingConfirm = nil
+                advancePendingQueue()
+            }
+        } message: { item in
+            Text("「\(item.sub.name)」\(item.plan.message)，类型：\(item.plan.typeLabel)。应用后写入本地并刷新更新时间。")
         }
-        .popover(
-            isPresented: confirmPresented,
-            attachmentAnchor: confirmPlacement.anchor,
-            arrowEdge: confirmPlacement.arrowEdge
-        ) {
-            if let item = pendingConfirm {
-                AnchoredConfirmPopover(
-                    title: "应用规则订阅更新",
-                    subject: item.sub.name,
-                    message: "「\(item.sub.name)」\(item.plan.message)，类型：\(item.plan.typeLabel)。应用后写入本地并刷新更新时间。",
-                    confirmTitle: "应用更新（\(item.plan.changeSummary)）",
-                    cancelTitle: "暂不更新",
-                    destructive: false,
-                    onCancel: {
-                        pendingConfirm = nil
-                        advancePendingQueue()
-                    },
-                    onConfirm: {
-                        let item = item
-                        pendingConfirm = nil
-                        Task { await applyPending(item) }
-                    }
-                )
-                .presentationCompactAdaptation(.popover)
+        .alert(
+            "删除规则订阅", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
+            presenting: pendingDelete
+        ) { sub in
+            Button("删除「\(sub.name)」", role: .destructive) {
+                Task { await delete(sub) }
             }
+            Button("取消", role: .cancel) { pendingDelete = nil }
+        } message: { _ in
+            Text("只删除规则订阅本身，已更新到本地的书源/订阅源/替换规则不受影响。")
         }
         .task {
             await app.refreshRuleSubs()
@@ -174,25 +139,6 @@ struct RuleSubListView: View {
                 await runAuto()
             }
         }
-    }
-
-    private var deletePresented: Binding<Bool> {
-        Binding(
-            get: { pendingDelete != nil },
-            set: { isPresented in if !isPresented { dismissDelete() } }
-        )
-    }
-
-    private var confirmPresented: Binding<Bool> {
-        Binding(
-            get: { pendingConfirm != nil },
-            set: { isPresented in if !isPresented { pendingConfirm = nil } }
-        )
-    }
-
-    private func dismissDelete() {
-        pendingDelete = nil
-        deleteAnchorPoint = nil
     }
 
     // MARK: - Row
@@ -268,7 +214,6 @@ struct RuleSubListView: View {
         .accessibilityIdentifier("ruleSubs.row.\(sub.id)")
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button(role: .destructive) {
-                deleteAnchorPoint = rowAnchorCache["\(sub.id)"]
                 pendingDelete = sub
             } label: {
                 Label("删除", systemImage: "trash")
@@ -298,7 +243,6 @@ struct RuleSubListView: View {
             }
             Divider()
             Button(role: .destructive) {
-                deleteAnchorPoint = rowAnchorCache["\(sub.id)"]
                 pendingDelete = sub
             } label: {
                 Label("删除", systemImage: "trash")
@@ -345,7 +289,6 @@ struct RuleSubListView: View {
         guard !pendingQueue.isEmpty else { return }
         let next = pendingQueue.removeFirst()
         if let plan = next.plan, next.hasPendingChanges, let sub = app.ruleSubs.first(where: { $0.id == next.subID }) {
-            confirmAnchorPoint = rowAnchorCache["\(sub.id)"]
             pendingConfirm = RuleSubPendingConfirm(sub: sub, plan: plan)
         } else {
             advancePendingQueue()
@@ -382,7 +325,6 @@ struct RuleSubListView: View {
         do {
             let plan = try await app.checkRuleSubUpdate(sub)
             if plan.hasChanges && !sub.silentUpdate {
-                confirmAnchorPoint = rowAnchorCache["\(sub.id)"]
                 pendingConfirm = RuleSubPendingConfirm(sub: sub, plan: plan)
                 outcomes[sub.id] = RuleSubUpdateOutcome(
                     subID: sub.id, subName: sub.name, plan: plan, applied: false, silent: false,
@@ -436,7 +378,6 @@ struct RuleSubListView: View {
             outcomes[result.subID] = result
             if result.hasPendingChanges, let plan = result.plan, let sub = app.ruleSubs.first(where: { $0.id == result.subID }) {
                 if pendingConfirm == nil {
-                    confirmAnchorPoint = rowAnchorCache["\(sub.id)"]
                     pendingConfirm = RuleSubPendingConfirm(sub: sub, plan: plan)
                 } else {
                     pendingQueue.append(result)

@@ -73,6 +73,16 @@ struct ProfileView: View {
                 }
 
                 Section("订阅与规则") {
+                    NavigationLink(value: AppRoute.rssArticles) {
+                        HStack {
+                            Label("订阅文章", systemImage: "newspaper")
+                            Spacer()
+                            Text("\(app.rssArticles.count) 篇")
+                                .font(.footnote)
+                                .foregroundStyle(theme.textSecondary)
+                        }
+                    }
+                    .accessibilityIdentifier("profile.rssArticles")
                     NavigationLink(value: AppRoute.rssSourceList) {
                         HStack {
                             Label("订阅源管理", systemImage: "dot.radiowaves.up.forward")

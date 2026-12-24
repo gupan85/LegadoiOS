@@ -8,6 +8,7 @@ import LegadoUI
 struct RSSView: View {
     @Environment(AppEnvironment.self) private var app
     @Environment(\.legadoTheme) private var theme
+    let embedded: Bool
 
     @State private var path = NavigationPath()
     @State private var section: RssSection = .articles
@@ -23,6 +24,10 @@ struct RSSView: View {
     @State private var showClearRecordsConfirm = false
     @State private var refreshTask: Task<Void, Never>?
 
+    init(embedded: Bool = false) {
+        self.embedded = embedded
+    }
+
     enum RssSection: String, CaseIterable, Identifiable {
         case articles, stars, records
         var id: String { rawValue }
@@ -36,56 +41,62 @@ struct RSSView: View {
     }
 
     var body: some View {
-        NavigationStack(path: $path) {
-            List {
-                sectionPicker
-                switch section {
-                case .articles: articlesContent
-                case .stars: starsContent
-                case .records: recordsContent
-                }
+        if embedded {
+            content
+        } else {
+            NavigationStack(path: $path) { content }
+        }
+    }
+
+    private var content: some View {
+        List {
+            sectionPicker
+            switch section {
+            case .articles: articlesContent
+            case .stars: starsContent
+            case .records: recordsContent
             }
-            .listStyle(.insetGrouped)
-            .scrollContentBackground(.hidden)
-            .background(theme.background)
-            .navigationTitle("订阅")
-            .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索文章标题 / 摘要 / 来源")
-            .onSubmit(of: .search) {
-                Task { await performOnlineSearch() }
+        }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(theme.background)
+        .navigationTitle("订阅")
+        .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索文章标题 / 摘要 / 来源")
+        .onSubmit(of: .search) {
+            Task { await performOnlineSearch() }
+        }
+        .toolbar { toolbarContent }
+        .refreshable {
+            await refreshAll()
+        }
+        .appRoutes()
+        .navigationDestination(for: RssArticle.self) { article in
+            RssReaderView(article: article)
+        }
+        .safeAreaInset(edge: .bottom) {
+            if let statusMessage {
+                statusBanner(statusMessage)
             }
-            .toolbar { toolbarContent }
-            .refreshable {
-                await refreshAll()
+        }
+        .alert("提示", isPresented: Binding(get: { alertMessage != nil }, set: { if !$0 { alertMessage = nil } })) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text(alertMessage ?? "")
+        }
+        .alert("清空阅读记录", isPresented: $showClearRecordsConfirm) {
+            Button("清空 \(app.rssReadRecords.count) 条阅读记录", role: .destructive) {
+                Task { await clearRecords() }
             }
-            .appRoutes()
-            .navigationDestination(for: RssArticle.self) { article in
-                RssReaderView(article: article)
-            }
-            .safeAreaInset(edge: .bottom) {
-                if let statusMessage {
-                    statusBanner(statusMessage)
-                }
-            }
-            .alert("提示", isPresented: Binding(get: { alertMessage != nil }, set: { if !$0 { alertMessage = nil } })) {
-                Button("好", role: .cancel) {}
-            } message: {
-                Text(alertMessage ?? "")
-            }
-            .confirmationDialog("清空阅读记录", isPresented: $showClearRecordsConfirm, titleVisibility: .visible) {
-                Button("清空 \(app.rssReadRecords.count) 条阅读记录", role: .destructive) {
-                    Task { await clearRecords() }
-                }
-                Button("取消", role: .cancel) {}
-            } message: {
-                Text("只清空阅读记录，不影响已收藏的文章与文章缓存。")
-            }
-            .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.json, .plainText, .text]) { result in
-                handleRssFileImport(result)
-            }
-            .onDisappear { refreshTask?.cancel() }
-            .task {
-                await app.refreshRss()
-            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("只清空阅读记录，不影响已收藏的文章与文章缓存。")
+        }
+        .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.json, .plainText, .text]) { result in
+            handleRssFileImport(result)
+        }
+        .onDisappear { refreshTask?.cancel() }
+        .task {
+            await app.refreshRss()
         }
     }
 

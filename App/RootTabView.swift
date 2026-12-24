@@ -27,9 +27,9 @@ struct RootTabView: View {
                     ExploreView()
                 }
             }
-            if app.settings.showRssTab {
-                Tab(AppTab.rss.title, systemImage: AppTab.rss.systemImage, value: AppTab.rss) {
-                    RSSView()
+            Tab(AppTab.source.title, systemImage: AppTab.source.systemImage, value: AppTab.source) {
+                NavigationStack {
+                    SourceListView()
                 }
             }
             Tab(AppTab.profile.title, systemImage: AppTab.profile.systemImage, value: AppTab.profile) {
@@ -97,13 +97,13 @@ struct RootTabView: View {
 }
 
 enum AppTab: Hashable {
-    case bookshelf, explore, rss, profile
+    case bookshelf, explore, source, profile
 
     var title: String {
         switch self {
         case .bookshelf: "书架"
         case .explore: "发现"
-        case .rss: "订阅"
+        case .source: "书源"
         case .profile: "我的"
         }
     }
@@ -112,7 +112,7 @@ enum AppTab: Hashable {
         switch self {
         case .bookshelf: "books.vertical"
         case .explore: "safari"
-        case .rss: "dot.radiowaves.up.forward"
+        case .source: "list.bullet.rectangle"
         case .profile: "person.crop.circle"
         }
     }

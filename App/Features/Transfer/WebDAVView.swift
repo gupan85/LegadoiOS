@@ -11,19 +11,9 @@ struct WebDAVView: View {
     @State private var editingServer: Server?
     @State private var busy = false
     @State private var confirmRemoteRestore: WebDAVResource?
-    @State private var restoreAnchorPoint: CGPoint?
-    @State private var rowAnchorCache = AnchoredPopoverRowCache()
 
     var body: some View {
-        GeometryReader { geometry in
-            webDAVList(geometry: geometry)
-        }
-        .coordinateSpace(name: "webDAVList")
-    }
-
-    private func webDAVList(geometry: GeometryProxy) -> some View {
-        let placement = AnchoredPopoverPlacement(midPoint: restoreAnchorPoint, in: geometry.size)
-        return List {
+        List {
             Section {
                 if app.webDavServers.isEmpty {
                     Text("还没有 WebDAV 服务器。点击右上角「添加」填写地址与账号。")
@@ -118,14 +108,10 @@ struct WebDAVView: View {
                                 .foregroundStyle(theme.textSecondary)
                         }
                         Spacer()
-                        Button("恢复") {
-                            restoreAnchorPoint = rowAnchorCache[resource.name]
-                            confirmRemoteRestore = resource
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
+                        Button("恢复") { confirmRemoteRestore = resource }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
                     }
-                    .anchoredPopoverRow(resource.name, in: "webDAVList", cache: rowAnchorCache)
                 }
             } header: {
                 Text("WebDAV 备份")
@@ -173,39 +159,21 @@ struct WebDAVView: View {
             WebDAVServerEditor(server: server)
                 .environment(app)
         }
-        .popover(
-            isPresented: restorePresented,
-            attachmentAnchor: placement.anchor,
-            arrowEdge: placement.arrowEdge
-        ) {
-            if let resource = confirmRemoteRestore {
-                AnchoredConfirmPopover(
-                    title: "从远端恢复这份备份？",
-                    subject: resource.name,
-                    message: "将下载备份并覆盖本机对应数据表。",
-                    confirmTitle: "恢复 \(resource.name)",
-                    onCancel: { dismissRestore() },
-                    onConfirm: {
-                        let name = resource.name
-                        dismissRestore()
-                        Task { _ = await app.restoreWebDavBackup(named: name) }
-                    }
-                )
-                .presentationCompactAdaptation(.popover)
+        .alert(
+            "从远端恢复这份备份？",
+            isPresented: Binding(
+                get: { confirmRemoteRestore != nil },
+                set: { if !$0 { confirmRemoteRestore = nil } }
+            ),
+            presenting: confirmRemoteRestore
+        ) { resource in
+            Button("恢复 \(resource.name)") {
+                Task { _ = await app.restoreWebDavBackup(named: resource.name) }
             }
+            Button("取消", role: .cancel) {}
+        } message: { _ in
+            Text("将下载备份并覆盖本机对应数据表。")
         }
-    }
-
-    private var restorePresented: Binding<Bool> {
-        Binding(
-            get: { confirmRemoteRestore != nil },
-            set: { isPresented in if !isPresented { dismissRestore() } }
-        )
-    }
-
-    private func dismissRestore() {
-        confirmRemoteRestore = nil
-        restoreAnchorPoint = nil
     }
 
     private var directoryBinding: Binding<String> {

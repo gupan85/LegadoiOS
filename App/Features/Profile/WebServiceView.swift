@@ -186,7 +186,7 @@ struct WebServiceView: View {
         .navigationTitle("Web 与 MCP 服务")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: syncPortTexts)
-        .confirmationDialog("重新生成访问令牌？", isPresented: $showRegenerateConfirm, titleVisibility: .visible) {
+        .alert("重新生成访问令牌？", isPresented: $showRegenerateConfirm) {
             Button("重新生成", role: .destructive) {
                 app.webHub.regenerateToken()
                 copiedMessage = "已生成新的访问令牌"

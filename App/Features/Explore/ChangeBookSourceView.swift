@@ -173,6 +173,7 @@ struct ChangeBookSourceView: View {
     @State private var pending: SearchBook?
     @State private var confirmPresented = false
     @State private var searchTask: Task<Void, Never>?
+    @State private var searchGeneration = 0
 
     var body: some View {
         NavigationStack {
@@ -227,7 +228,10 @@ struct ChangeBookSourceView: View {
                 hasStarted = true
                 startSearch()
             }
-            .onDisappear { searchTask?.cancel() }
+            .onDisappear {
+                searchGeneration += 1
+                searchTask?.cancel()
+            }
             .alert("确认更换书源？", isPresented: $confirmPresented, presenting: pending) { candidate in
                 Button("换源到\(candidate.originName.isEmpty ? "所选来源" : candidate.originName)") {
                     apply(candidate)
@@ -290,16 +294,23 @@ struct ChangeBookSourceView: View {
         candidates = []
         errorMessage = nil
         isSearching = true
+        searchGeneration += 1
+        let generation = searchGeneration
+        let matches: @Sendable (String, String, String?) -> Bool = { candidateName, candidateAuthor, _ in
+            candidateName.trimmingCharacters(in: .whitespacesAndNewlines) == name
+                && (author.isEmpty || candidateAuthor.contains(author))
+        }
 
         searchTask = Task { @MainActor in
             _ = await SearchService.search(keyword: name, sources: sources, webBook: app.webBook,
+                filter: matches,
                 onOutcome: { outcome in
                     Task { @MainActor in
+                        guard generation == searchGeneration else { return }
                         completed += 1
                         if outcome.isSuccess {
                             for match in outcome.books
-                            where match.name.trimmingCharacters(in: .whitespacesAndNewlines) == name
-                                && (author.isEmpty || match.author.contains(author)) {
+                            where matches(match.name, match.author, nil) {
                                 if !candidates.contains(where: { $0.id == match.id }) { candidates.append(match) }
                             }
                         } else {
@@ -307,6 +318,7 @@ struct ChangeBookSourceView: View {
                         }
                     }
                 })
+            guard generation == searchGeneration else { return }
             isSearching = false
             if candidates.isEmpty && errorMessage == nil {
                 errorMessage = failedSources > 0

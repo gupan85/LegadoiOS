@@ -20,21 +20,13 @@ struct SourceListView: View {
     @State private var alertMessage: String?
     @State private var pendingDelete: [String] = []
     @State private var showDeleteConfirm = false
-    /// 单个书源删除确认：popover 挂在整张 List 上，横向锚定屏幕中线、纵向跟随被操作行。
-    /// 不能用被 swipe offset 影响的行 bounds 作为锚点，否则弹窗会跟着左滑行一起偏左。
-    @State private var deletePopoverSourceURL: String?
-    @State private var deleteAnchorMidY: CGFloat?
-    @State private var rowMidYCache = SourceRowMidYCache()
     @State private var isWorking = false
 
     var body: some View {
-        GeometryReader { geometry in
-            sourceList(geometry: geometry)
-        }
-        .coordinateSpace(name: "sourceList")
+        sourceList
     }
 
-    private func sourceList(geometry: GeometryProxy) -> some View {
+    private var sourceList: some View {
         List(selection: $selection) {
             if !groups.isEmpty {
                 // groupChips 必须放在独立 Section：否则它会占用 insetGrouped 分组的第一行，
@@ -62,8 +54,7 @@ struct SourceListView: View {
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                             Button(role: .destructive) {
                                 pendingDelete = [source.bookSourceUrl]
-                                deleteAnchorMidY = rowMidYCache.midY[source.bookSourceUrl]
-                                deletePopoverSourceURL = source.bookSourceUrl
+                                showDeleteConfirm = true
                             } label: {
                                 Label("删除", systemImage: "trash")
                             }
@@ -93,16 +84,10 @@ struct SourceListView: View {
                             Divider()
                             Button(role: .destructive) {
                                 pendingDelete = [source.bookSourceUrl]
-                                deleteAnchorMidY = rowMidYCache.midY[source.bookSourceUrl]
-                                deletePopoverSourceURL = source.bookSourceUrl
+                                showDeleteConfirm = true
                             } label: {
                                 Label("删除", systemImage: "trash")
                             }
-                        }
-                        .onGeometryChange(for: CGFloat.self) { proxy in
-                            proxy.frame(in: .named("sourceList")).midY
-                        } action: { midY in
-                            rowMidYCache.midY[source.bookSourceUrl] = midY
                         }
                     }
                     .onMove(perform: moveSources)
@@ -142,7 +127,7 @@ struct SourceListView: View {
         } message: {
             Text(alertMessage ?? "")
         }
-        .confirmationDialog("删除书源", isPresented: $showDeleteConfirm, titleVisibility: .visible) {
+        .alert("删除书源", isPresented: $showDeleteConfirm) {
             Button("删除 \(pendingDelete.count) 个书源", role: .destructive) {
                 Task { await deleteSources(pendingDelete) }
             }
@@ -150,59 +135,9 @@ struct SourceListView: View {
         } message: {
             Text("删除后该源的书源规则与变量将一并移除，书架中已加入的书籍不受影响。")
         }
-        .popover(
-            isPresented: deletePopoverPresented,
-            attachmentAnchor: deletePopoverAnchor(geometry),
-            arrowEdge: deletePopoverArrowEdge(geometry)
-        ) {
-            if let source = app.bookSources.first(where: { $0.bookSourceUrl == deletePopoverSourceURL }) {
-                DeleteSourcePopover(
-                    sourceName: source.bookSourceName,
-                    count: 1,
-                    onCancel: dismissDeletePopover,
-                    onConfirm: {
-                        let urls = pendingDelete
-                        dismissDeletePopover()
-                        Task { await deleteSources(urls) }
-                    }
-                )
-                .presentationCompactAdaptation(.popover)
-            }
-        }
     }
 
     // MARK: - Data
-
-    /// popover 挂在整张 List 上，横向永远是屏幕中线（x = 0.5），
-    /// 纵向用被操作行的 midY 换算 UnitPoint；不再使用会被 swipe offset 带偏的行 bounds 做锚点。
-    private func deletePopoverAnchor(_ geometry: GeometryProxy) -> PopoverAttachmentAnchor {
-        let height = max(geometry.size.height, 1)
-        let midY = deleteAnchorMidY ?? height / 2
-        let unitY = min(max(midY / height, 0.02), 0.98)
-        return .point(UnitPoint(x: 0.5, y: unitY))
-    }
-
-    /// 行靠下（下方空间不够）时箭头朝下、弹窗向上弹出；否则箭头朝上、弹窗向下弹出。
-    private func deletePopoverArrowEdge(_ geometry: GeometryProxy) -> Edge {
-        let height = max(geometry.size.height, 1)
-        let midY = deleteAnchorMidY ?? height / 2
-        return midY > height * 0.55 ? .bottom : .top
-    }
-
-    private var deletePopoverPresented: Binding<Bool> {
-        Binding(
-            get: { deletePopoverSourceURL != nil },
-            set: { isPresented in
-                if !isPresented { dismissDeletePopover() }
-            }
-        )
-    }
-
-    private func dismissDeletePopover() {
-        deletePopoverSourceURL = nil
-        deleteAnchorMidY = nil
-        pendingDelete = []
-    }
 
     private var groups: [String] {
         var seen = Set<String>()
@@ -457,50 +392,6 @@ struct SourceListView: View {
 }
 
 // MARK: - Row
-
-/// 单个书源的删除确认。作为 popover 挂在对应行上，箭头指向被操作的书源，
-/// 而不是像 confirmationDialog 那样总从屏幕底部弹出 action sheet。
-private struct DeleteSourcePopover: View {
-    let sourceName: String
-    let count: Int
-    let onCancel: () -> Void
-    let onConfirm: () -> Void
-    @Environment(\.legadoTheme) private var theme
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("删除书源").font(.headline)
-            if !sourceName.isEmpty {
-                Text(sourceName)
-                    .font(.subheadline.weight(.medium))
-                    .lineLimit(1)
-            }
-            Text("删除后该源的书源规则与变量将一并移除，书架中已加入的书籍不受影响。")
-                .font(.footnote)
-                .foregroundStyle(theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 10) {
-                Spacer(minLength: 0)
-                Button("取消", role: .cancel) { onCancel() }
-                    .buttonStyle(.bordered)
-                Button("删除 \(count) 个书源", role: .destructive) { onConfirm() }
-                    .buttonStyle(.borderedProminent)
-            }
-            .padding(.top, 4)
-        }
-        .padding(18)
-        .frame(width: 300)
-        // 内容高度取自然高度，宽度固定 300；防止高度受限时 SwiftUI 压缩说明文字。
-        .fixedSize(horizontal: false, vertical: true)
-    }
-}
-
-/// 记录每行在 List 坐标系中的 midY，供 popover 的 UnitPoint 锚点使用。
-/// 用普通引用类型缓存，避免滚动时几何刷新引发整套 SwiftUI 视图重绘。
-@MainActor
-private final class SourceRowMidYCache {
-    var midY: [String: CGFloat] = [:]
-}
 
 private struct SourceRow: View {
     let source: BookSource

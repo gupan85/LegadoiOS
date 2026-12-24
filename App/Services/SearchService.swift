@@ -38,8 +38,9 @@ enum SearchService {
         keyword: String,
         sources: [BookSource],
         webBook: WebBook,
-        maxConcurrency: Int = 6,
-        perSourceTimeout: TimeInterval = 15,
+        maxConcurrency: Int = 32,
+        perSourceTimeout: TimeInterval = 60,
+        filter: (@Sendable (String, String, String?) -> Bool)? = nil,
         onOutcome: (@Sendable (SourceSearchOutcome) -> Void)? = nil,
         onProgress: (@Sendable (SearchProgress) -> Void)? = nil
     ) async -> [SourceSearchOutcome] {
@@ -66,7 +67,7 @@ enum SearchService {
                     } else {
                         do {
                             let books = try await withTimeout(perSourceTimeout) {
-                                try await webBook.search(source: source, key: key, page: 1)
+                                try await webBook.search(source: source, key: key, page: 1, filter: filter)
                             }
                             outcome = SourceSearchOutcome(sourceUrl: source.bookSourceUrl, sourceName: source.bookSourceName, books: books, errorMessage: nil, durationMilliseconds: Int(Date().timeIntervalSince(started) * 1000))
                         } catch is CancellationError {
