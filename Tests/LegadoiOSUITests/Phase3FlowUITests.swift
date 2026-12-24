@@ -111,6 +111,69 @@ final class Phase3FlowUITests: XCTestCase {
         attachScreenshot(named: "15-bookshelf-continue")
     }
 
+    // MARK: - 章末翻页
+
+    @MainActor
+    func testPageTurnAtChapterEndAdvancesToNextChapter() throws {
+        let app = launchFresh()
+        importSampleBook(in: app)
+        let card = app.buttons["bookshelf.book.测试样书"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        card.tap()
+        XCTAssertTrue(waitForStatus(in: app, prefix: "ch1.p1/", timeout: 30), "阅读器未就绪")
+
+        // 一路点击右侧翻到当前章最后一页，再多点一次应进入下一章第 1 页。
+        for turn in 0..<20 {
+            let before = readerStatus(in: app).label
+            if !before.hasPrefix("ch1.") { break }
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.5)).tap()
+            if turn == 0 {
+                XCTAssertTrue(waitForStatusChange(in: app, from: before, timeout: 8), "右侧点击未翻页")
+            } else if !waitForStatusChange(in: app, from: before, timeout: 8) {
+                break
+            }
+            if !readerStatus(in: app).label.hasPrefix("ch1.") { break }
+        }
+        let finalLabel = readerStatus(in: app).label
+        XCTAssertTrue(finalLabel.hasPrefix("ch2.p1/"), "章末点击翻页未进入下一章第1页，当前：\(finalLabel)")
+        attachScreenshot(named: "15b-reader-next-chapter-by-tap")
+    }
+
+    @MainActor
+    func testChapterBoundarySwipeAdvancesToNextChapter() throws {
+        let app = launchFresh()
+        importSampleBook(in: app)
+        let card = app.buttons["bookshelf.book.测试样书"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 11))
+        card.tap()
+        XCTAssertTrue(waitForStatus(in: app, prefix: "ch1.p1/", timeout: 30), "阅读器未就绪")
+
+        // 点击翻到本章最后一页。
+        var label = readerStatus(in: app).label
+        for _ in 0..<20 {
+            let pagePart = label.split(separator: ".").first(where: { $0.hasPrefix("p") })?.dropFirst()
+            let counts = pagePart?.split(separator: "/")
+            guard counts?.count == 2, let page = Int(counts![0]), let total = Int(counts![1]), page < total else { break }
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.5)).tap()
+            XCTAssertTrue(waitForStatusChange(in: app, from: label, timeout: 8), "未翻到下一页")
+            label = readerStatus(in: app).label
+        }
+        XCTAssertTrue(label.hasPrefix("ch1.p"), "未停留在第一章末页：\(label)")
+
+        // 章末左滑：应与普通翻页一致进入下一章第 1 页。
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.86, dy: 0.5))
+        let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.16, dy: 0.5))
+        from.press(forDuration: 0.15, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.2)
+        XCTAssertTrue(waitForStatus(in: app, prefix: "ch2.p1/", timeout: 20), "章末卷曲左滑没有进入下一章")
+        attachScreenshot(named: "15c-reader-next-chapter-by-swipe")
+
+        // 反向：章首右滑回到上一章末页。
+        let reverseFrom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.16, dy: 0.5))
+        let reverseTo = app.coordinate(withNormalizedOffset: CGVector(dx: 0.86, dy: 0.5))
+        reverseFrom.press(forDuration: 0.15, thenDragTo: reverseTo, withVelocity: .slow, thenHoldForDuration: 0.2)
+        XCTAssertTrue(waitForStatus(in: app, prefix: "ch1.p3/", timeout: 20), "章首卷曲右滑没有回到上一章末页")
+    }
+
     // MARK: - Test 2: 书签 / 进度 / 退出重进保持 / 进度面板
 
     @MainActor

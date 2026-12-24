@@ -49,6 +49,7 @@ final class ReaderPagesController: UIViewController, UIPageViewControllerDataSou
     private var isTransitioning = false
     private var pendingLocked: Bool?
     private var didTriggerPullBookmark = false
+    private weak var pullDownRecognizer: UIPanGestureRecognizer?
 
     // MARK: - Lifecycle
 
@@ -65,7 +66,15 @@ final class ReaderPagesController: UIViewController, UIPageViewControllerDataSou
         pullDown.maximumNumberOfTouches = 1
         pullDown.cancelsTouchesInView = false
         pullDown.delegate = self
+        pullDownRecognizer = pullDown
         view.addGestureRecognizer(pullDown)
+        // 章末/章首边界翻页：UIPageViewController 的 dataSource 在边界返回 nil，
+        // 系统卷曲手势不会发起翻页；用并行 pan 识别边界滑动并复用 model 的翻页逻辑。
+        let boundarySwipe = UIPanGestureRecognizer(target: self, action: #selector(handleBoundarySwipe(_:)))
+        boundarySwipe.maximumNumberOfTouches = 1
+        boundarySwipe.cancelsTouchesInView = false
+        boundarySwipe.delegate = self
+        view.addGestureRecognizer(boundarySwipe)
         // 长按选段：用于手动标注（段落级选区），弹出高亮/笔记/复制操作条。
         let longPress = UILongPressGestureRecognizer(target: self, action: #selector(handleLongPress(_:)))
         longPress.minimumPressDuration = 0.45
@@ -281,10 +290,28 @@ final class ReaderPagesController: UIViewController, UIPageViewControllerDataSou
         }
     }
 
+    @objc private func handleBoundarySwipe(_ recognizer: UIPanGestureRecognizer) {
+        guard recognizer.state == .ended, let model, !isTransitioning, !isLocked,
+              model.state == .ready, !model.isPaginating else { return }
+        let translation = recognizer.translation(in: view)
+        let velocity = recognizer.velocity(in: view)
+        guard abs(translation.x) > max(48, view.bounds.width * 0.12),
+              abs(translation.x) > abs(translation.y) * 1.4 else { return }
+        if translation.x < 0 || velocity.x < -300 {
+            // 右侧已无下一页时才切到下一章；章内翻页仍由系统卷曲手势完成。
+            if model.pageIndex + model.unitStride >= model.pages.count {
+                model.goNextPage()
+            }
+        } else {
+            if model.pageIndex == 0 { model.goPrevPage() }
+        }
+    }
+
     // MARK: - UIGestureRecognizerDelegate
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return true }
+        guard gestureRecognizer === pullDownRecognizer,
+              let pan = gestureRecognizer as? UIPanGestureRecognizer else { return true }
         let velocity = pan.velocity(in: view)
         return velocity.y > 0 && abs(velocity.y) > abs(velocity.x) * 1.2
     }
