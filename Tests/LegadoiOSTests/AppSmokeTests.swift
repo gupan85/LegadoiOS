@@ -33,6 +33,33 @@ struct AppSmokeTests {
         #expect(String(describing: LegadoiOSApp.self) == "LegadoiOSApp")
     }
 
+    @Test("旧阅读配置升级时一次性关闭旧默认的底部对齐，之后仍可手动开启")
+    @MainActor
+    func bottomJustifyMigration() throws {
+        let defaults = UserDefaults.standard
+        let configKey = "legado.reader.config.v1"
+        let migrationKey = "legado.reader.config.bottomJustifyDefaultOff.v1"
+        let previousConfig = defaults.data(forKey: configKey)
+        let previousMigration = defaults.object(forKey: migrationKey)
+        defer {
+            if let previousConfig { defaults.set(previousConfig, forKey: configKey) }
+            else { defaults.removeObject(forKey: configKey) }
+            if let previousMigration { defaults.set(previousMigration, forKey: migrationKey) }
+            else { defaults.removeObject(forKey: migrationKey) }
+        }
+
+        var legacy = ReadConfig()
+        legacy.textBottomJustify = true
+        defaults.set(try JSONEncoder().encode(legacy), forKey: configKey)
+        defaults.removeObject(forKey: migrationKey)
+
+        let migrated = AppEnvironment()
+        #expect(migrated.readerConfig.textBottomJustify == false)
+
+        migrated.updateReaderConfig { $0.textBottomJustify = true }
+        #expect(AppEnvironment().readerConfig.textBottomJustify == true)
+    }
+
     @Test("系统控件本地化为简体中文（输入框长按粘贴菜单跟随系统）")
     func simplifiedChineseLocalization() throws {
         let localizations = try #require(Bundle.main.infoDictionary?["CFBundleLocalizations"] as? [String])

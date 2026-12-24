@@ -90,6 +90,8 @@ final class AppEnvironment {
 
     private static let settingsKey = "legado.app.settings.v1"
     private static let readerConfigKey = "legado.reader.config.v1"
+    /// 旧版本默认开启底部对齐并把整个配置写进 UserDefaults；升级后一次性关闭这一旧默认值，之后仍尊重用户手动开关。
+    private static let bottomJustifyDefaultOffMigrationKey = "legado.reader.config.bottomJustifyDefaultOff.v1"
     /// UI 测试用启动参数：清空本地数据库与设置，保证用例从干净状态开始。
     static let uiTestResetArgument = "--uitest-reset"
     private var didHandleLaunchArguments = false
@@ -199,6 +201,7 @@ final class AppEnvironment {
         }
         UserDefaults.standard.removeObject(forKey: Self.settingsKey)
         UserDefaults.standard.removeObject(forKey: Self.readerConfigKey)
+        UserDefaults.standard.removeObject(forKey: Self.bottomJustifyDefaultOffMigrationKey)
         UserDefaults.standard.removeObject(forKey: WebServicePreferences.storageKey)
         crashReporter.clear()
         settings = Self.loadSettings()
@@ -483,9 +486,19 @@ final class AppEnvironment {
     }
 
     private static func loadReaderConfig() -> ReadConfig {
-        guard let data = UserDefaults.standard.data(forKey: readerConfigKey),
-              let decoded = try? JSONDecoder().decode(ReadConfig.self, from: data) else {
+        let defaults = UserDefaults.standard
+        let didMigrate = defaults.bool(forKey: bottomJustifyDefaultOffMigrationKey)
+        guard let data = defaults.data(forKey: readerConfigKey),
+              var decoded = try? JSONDecoder().decode(ReadConfig.self, from: data) else {
+            defaults.set(true, forKey: bottomJustifyDefaultOffMigrationKey)
             return ReadConfig()
+        }
+        if !didMigrate {
+            decoded.textBottomJustify = false
+            if let migrated = try? JSONEncoder().encode(decoded) {
+                defaults.set(migrated, forKey: readerConfigKey)
+            }
+            defaults.set(true, forKey: bottomJustifyDefaultOffMigrationKey)
         }
         return decoded
     }
