@@ -489,7 +489,7 @@ private struct ReaderChrome: View {
 
             HStack(spacing: 4) {
                 barButton("目录", icon: "list.bullet", id: "reader.toc") { model.openSheet(.toc) }
-                barButton("书签", icon: "bookmark.text", id: "reader.bookmarks") { model.openSheet(.bookmarks) }
+                barButton("书签", icon: "bookmark", id: "reader.bookmarks") { model.openSheet(.bookmarks) }
                 barButton("搜索", icon: "magnifyingglass", id: "reader.search") { model.openSheet(.search) }
                 barButton("进度", icon: "slider.horizontal.3", id: "reader.progress") { model.openSheet(.progress) }
                 barButton("排版", icon: "textformat.size", id: "reader.settings") { model.openSheet(.settings) }

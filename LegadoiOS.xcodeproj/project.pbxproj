@@ -815,10 +815,11 @@
 				};
 			};
 			buildConfigurationList = 57127BD6F91A407AD689B1CF /* Build configuration list for PBXProject "LegadoiOS" */;
-			developmentRegion = en;
+			developmentRegion = zh-Hans;
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				Base,
+				zh-Hans,
 				en,
 			);
 			mainGroup = 7D43EA270F29226AD335C7B9;

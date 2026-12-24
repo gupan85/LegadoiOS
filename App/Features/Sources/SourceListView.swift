@@ -20,6 +20,8 @@ struct SourceListView: View {
     @State private var alertMessage: String?
     @State private var pendingDelete: [String] = []
     @State private var showDeleteConfirm = false
+    /// 单个书源删除确认：锚定在对应行上的 popover（批量删除仍用底部确认框）。
+    @State private var deletePopoverSourceURL: String?
     @State private var isWorking = false
 
     var body: some View {
@@ -43,7 +45,7 @@ struct SourceListView: View {
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                         Button(role: .destructive) {
                             pendingDelete = [source.bookSourceUrl]
-                            showDeleteConfirm = true
+                            deletePopoverSourceURL = source.bookSourceUrl
                         } label: {
                             Label("删除", systemImage: "trash")
                         }
@@ -73,10 +75,30 @@ struct SourceListView: View {
                         Divider()
                         Button(role: .destructive) {
                             pendingDelete = [source.bookSourceUrl]
-                            showDeleteConfirm = true
+                            deletePopoverSourceURL = source.bookSourceUrl
                         } label: {
                             Label("删除", systemImage: "trash")
                         }
+                    }
+                    .popover(
+                        isPresented: deletePopoverBinding(for: source),
+                        attachmentAnchor: .rect(.bounds),
+                        arrowEdge: .top
+                    ) {
+                        DeleteSourcePopover(
+                            sourceName: source.bookSourceName,
+                            count: 1,
+                            onCancel: {
+                                deletePopoverSourceURL = nil
+                                pendingDelete = []
+                            },
+                            onConfirm: {
+                                let urls = pendingDelete
+                                deletePopoverSourceURL = nil
+                                Task { await deleteSources(urls) }
+                            }
+                        )
+                        .presentationCompactAdaptation(.popover)
                     }
                 }
                 .onMove(perform: moveSources)
@@ -126,6 +148,18 @@ struct SourceListView: View {
     }
 
     // MARK: - Data
+
+    private func deletePopoverBinding(for source: BookSource) -> Binding<Bool> {
+        Binding(
+            get: { deletePopoverSourceURL == source.bookSourceUrl },
+            set: { isPresented in
+                if !isPresented && deletePopoverSourceURL == source.bookSourceUrl {
+                    deletePopoverSourceURL = nil
+                    pendingDelete = []
+                }
+            }
+        )
+    }
 
     private var groups: [String] {
         var seen = Set<String>()
@@ -375,48 +409,84 @@ struct SourceListView: View {
 
 // MARK: - Row
 
+/// 单个书源的删除确认。作为 popover 挂在对应行上，箭头指向被操作的书源，
+/// 而不是像 confirmationDialog 那样总从屏幕底部弹出 action sheet。
+private struct DeleteSourcePopover: View {
+    let sourceName: String
+    let count: Int
+    let onCancel: () -> Void
+    let onConfirm: () -> Void
+    @Environment(\.legadoTheme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("删除书源").font(.headline)
+            if !sourceName.isEmpty {
+                Text(sourceName)
+                    .font(.subheadline.weight(.medium))
+                    .lineLimit(1)
+            }
+            Text("删除后该源的书源规则与变量将一并移除，书架中已加入的书籍不受影响。")
+                .font(.footnote)
+                .foregroundStyle(theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                Spacer(minLength: 0)
+                Button("取消", role: .cancel) { onCancel() }
+                    .buttonStyle(.bordered)
+                Button("删除 \(count) 个书源", role: .destructive) { onConfirm() }
+                    .buttonStyle(.borderedProminent)
+            }
+            .padding(.top, 4)
+        }
+        .padding(18)
+        .frame(width: 300)
+    }
+}
+
 private struct SourceRow: View {
     let source: BookSource
     @Binding var isOn: Bool
     @Environment(\.legadoTheme) private var theme
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
-                    Text(source.bookSourceName.isEmpty ? "未命名书源" : source.bookSourceName)
-                        .font(.headline)
-                        .foregroundStyle(theme.textPrimary)
-                        .lineLimit(1)
-                    if source.isJsSource {
-                        LegadoTag("JS", systemImage: "curlybraces")
-                    }
-                }
-                Text(source.bookSourceUrl)
-                    .font(.caption)
-                    .foregroundStyle(theme.textSecondary)
+        VStack(alignment: .leading, spacing: 6) {
+            // 开关只占标题行；下面标签行独占整行宽度，避免被开关挤到「文本」逐字换行。
+            HStack(alignment: .center, spacing: 6) {
+                Text(source.bookSourceName.isEmpty ? "未命名书源" : source.bookSourceName)
+                    .font(.headline)
+                    .foregroundStyle(theme.textPrimary)
                     .lineLimit(1)
-                    .truncationMode(.middle)
-                HStack(spacing: 6) {
-                    LegadoTag(source.bookSourceType.label, systemImage: source.bookSourceType.systemImage)
-                    if source.hasExplore {
-                        LegadoTag("发现", systemImage: "square.grid.2x2")
-                    }
-                    ForEach(source.groups.prefix(2), id: \.self) { group in
-                        LegadoTag(group)
-                    }
-                    if source.groups.count > 2 {
-                        Text("+\(source.groups.count - 2)")
-                            .font(.caption2)
-                            .foregroundStyle(theme.textSecondary)
-                    }
+                if source.isJsSource {
+                    LegadoTag("JS", systemImage: "curlybraces")
+                }
+                Spacer(minLength: 8)
+                Toggle("启用", isOn: $isOn)
+                    .labelsHidden()
+                    .tint(theme.accent)
+                    .disabled(false)
+            }
+            Text(source.bookSourceUrl)
+                .font(.caption)
+                .foregroundStyle(theme.textSecondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            HStack(spacing: 6) {
+                LegadoTag(source.bookSourceType.label, systemImage: source.bookSourceType.systemImage)
+                if source.hasExplore {
+                    LegadoTag("发现", systemImage: "square.grid.2x2")
+                }
+                ForEach(source.groups.prefix(2), id: \.self) { group in
+                    LegadoTag(group)
+                }
+                if source.groups.count > 2 {
+                    Text("+\(source.groups.count - 2)")
+                        .font(.caption2)
+                        .foregroundStyle(theme.textSecondary)
+                        .lineLimit(1)
                 }
             }
-            Spacer(minLength: 0)
-            Toggle("启用", isOn: $isOn)
-                .labelsHidden()
-                .tint(theme.accent)
-                .disabled(false)
+            .lineLimit(1)
         }
         .padding(.vertical, 4)
     }

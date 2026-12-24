@@ -114,7 +114,9 @@ final class ReadAloudSystemBridge: NSObject, @unchecked Sendable {
         center.skipForwardCommand.preferredIntervals = [15]
         center.skipBackwardCommand.isEnabled = true
         center.skipBackwardCommand.preferredIntervals = [15]
-        center.stopCommand.isEnabled = true
+        // 锁屏中央按钮应该是播放/暂停切换。不要启用 stopCommand，也不要把
+        // Now Playing 标成直播流——iOS 对直播流会把暂停按钮强制画成停止。
+        center.stopCommand.isEnabled = false
         commandTokens = [
             (center.playCommand, center.playCommand.addTarget(self, action: #selector(handlePlayCommand(_:)))),
             (center.pauseCommand, center.pauseCommand.addTarget(self, action: #selector(handlePauseCommand(_:)))),
@@ -122,8 +124,7 @@ final class ReadAloudSystemBridge: NSObject, @unchecked Sendable {
             (center.nextTrackCommand, center.nextTrackCommand.addTarget(self, action: #selector(handleNextTrackCommand(_:)))),
             (center.previousTrackCommand, center.previousTrackCommand.addTarget(self, action: #selector(handlePreviousTrackCommand(_:)))),
             (center.skipForwardCommand, center.skipForwardCommand.addTarget(self, action: #selector(handleSkipForwardCommand(_:)))),
-            (center.skipBackwardCommand, center.skipBackwardCommand.addTarget(self, action: #selector(handleSkipBackwardCommand(_:)))),
-            (center.stopCommand, center.stopCommand.addTarget(self, action: #selector(handleStopCommand(_:))))
+            (center.skipBackwardCommand, center.skipBackwardCommand.addTarget(self, action: #selector(handleSkipBackwardCommand(_:))))
         ]
     }
 
@@ -172,13 +173,6 @@ final class ReadAloudSystemBridge: NSObject, @unchecked Sendable {
         return controller.previousSentence() ? .success : .noSuchContent
     }
 
-    @objc private func handleStopCommand(_ event: MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus {
-        lastRemoteCommand = "stop"
-        guard controller.isActive else { return .noActionableNowPlayingItem }
-        controller.stop()
-        return .success
-    }
-
     // MARK: - Audio session & Now Playing
 
     /// 控制器状态变化时同步：播放时激活 `.playback` 会话并刷新锁屏信息；空闲时清理并释放会话。
@@ -203,8 +197,7 @@ final class ReadAloudSystemBridge: NSObject, @unchecked Sendable {
                 MPMediaItemPropertyAlbumTitle: controller.chapterTitle,
                 MPNowPlayingInfoPropertyDefaultPlaybackRate: rate,
                 MPNowPlayingInfoPropertyPlaybackRate: playbackRate,
-                MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
-                MPNowPlayingInfoPropertyIsLiveStream: true
+                MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue
             ]
             info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = 0.0
             center.nowPlayingInfo = info

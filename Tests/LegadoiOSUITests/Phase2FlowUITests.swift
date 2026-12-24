@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 
 /// Phase 2 UI 冒烟：书源导入/管理/编辑/调试 + 发现页搜索 + 书架空态导航。
 /// 每个用例通过 `--uitest-reset` 从干净数据库启动，截图附在 xcresult 中。
@@ -86,6 +87,7 @@ final class Phase2FlowUITests: XCTestCase {
         deleteButton.tap()
         let confirm = app.buttons["删除 1 个书源"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 5), "删除确认未出现")
+        attachScreenshot(named: "08b-source-delete-popover")
         confirm.tap()
         XCTAssertTrue(app.staticTexts["还没有书源"].waitForExistence(timeout: 8), "删除后应回到空态")
         attachScreenshot(named: "09-source-empty-after-delete")
@@ -133,6 +135,25 @@ final class Phase2FlowUITests: XCTestCase {
             cancel.tap()
             attachScreenshot(named: "13-explore-search-cancelled")
         }
+    }
+
+    @MainActor
+    func testSystemEditMenuFollowsChineseLocalization() throws {
+        UIPasteboard.general.string = "粘贴测试"
+        let app = XCUIApplication()
+        app.launchArguments = ["--uitest-reset", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        app.launch()
+
+        tabButton("发现", in: app).tap()
+        let searchField = app.searchFields.firstMatch
+        XCTAssertTrue(searchField.waitForExistence(timeout: 5), "发现页搜索框未出现")
+        searchField.tap()
+        searchField.press(forDuration: 1.5)
+        attachScreenshot(named: "14-edit-menu-zh")
+
+        XCTAssertTrue(app.menuItems["粘贴"].firstMatch.waitForExistence(timeout: 4), "输入框系统编辑菜单未使用中文")
+        XCTAssertTrue(app.menuItems["自动填充"].firstMatch.exists, "系统编辑菜单缺少「自动填充」")
+        XCTAssertFalse(app.menuItems["Paste"].firstMatch.exists, "输入框系统编辑菜单仍显示英文")
     }
 
     // MARK: - Helpers

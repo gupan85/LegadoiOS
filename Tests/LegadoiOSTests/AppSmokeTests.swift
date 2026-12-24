@@ -32,4 +32,12 @@ struct AppSmokeTests {
     func appEntryExists() {
         #expect(String(describing: LegadoiOSApp.self) == "LegadoiOSApp")
     }
+
+    @Test("系统控件本地化为简体中文（输入框长按粘贴菜单跟随系统）")
+    func simplifiedChineseLocalization() throws {
+        let localizations = try #require(Bundle.main.infoDictionary?["CFBundleLocalizations"] as? [String])
+        #expect(localizations.contains("zh-Hans"))
+        #expect(Bundle.main.developmentLocalization == "zh-Hans")
+        #expect(Bundle.main.preferredLocalizations.contains("zh-Hans"))
+    }
 }

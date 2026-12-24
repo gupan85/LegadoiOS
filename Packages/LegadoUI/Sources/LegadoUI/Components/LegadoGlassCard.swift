@@ -51,7 +51,8 @@ public struct LegadoTag: View {
             if let systemImage {
                 Image(systemName: systemImage).font(.caption2)
             }
-            Text(text).font(.caption.weight(.medium))
+            // 标签文字始终单行；行宽不够时由外层决定换行/流动，不把「文本」拆成两字。
+            Text(text).font(.caption.weight(.medium)).lineLimit(1)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 4)

@@ -7,6 +7,12 @@ options:
   createIntermediateGroups: true
   defaultConfig: Debug
   groupSortPosition: top
+  # 应用只有简体中文界面：把开发语言和已知区域都声明为 zh-Hans，
+  # 系统输入框长按菜单（粘贴/全选/自动填充等）才会跟随系统中文。
+  developmentLanguage: zh-Hans
+  knownRegions:
+    - Base
+    - zh-Hans
 configs:
   Debug: debug
   Release: release

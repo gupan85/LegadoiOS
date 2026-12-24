@@ -332,6 +332,9 @@ struct Phase5SpeechTests {
         #expect((info?[MPMediaItemPropertyArtist] as? String) == "测试书")
         #expect((info?[MPMediaItemPropertyAlbumTitle] as? String) == "第一章")
         #expect((info?[MPNowPlayingInfoPropertyPlaybackRate] as? Double) == 1.0)
+        // 朗读不是直播流：标成 live 后 iOS 会把暂停键换成停止键（且进度条显示“直播”）。
+        #expect((info?[MPNowPlayingInfoPropertyIsLiveStream] as? Bool) != true)
+        #expect(!MPRemoteCommandCenter.shared().stopCommand.isEnabled)
         // 暂停 → 播放速率 0
         controller.pause()
         #expect((MPNowPlayingInfoCenter.default().nowPlayingInfo?[MPNowPlayingInfoPropertyPlaybackRate] as? Double) == 0.0)
