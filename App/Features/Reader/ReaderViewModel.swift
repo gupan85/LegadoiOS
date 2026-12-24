@@ -569,6 +569,15 @@ final class ReaderViewModel {
         app.updateSettings { $0.appearanceMode = mode }
     }
 
+    /// 应用预设主题：若当前展示的已是该预设则不处理；否则写入对应方案配色并切换到白天/夜间。
+    func applyThemePreset(_ preset: ReaderThemePreset, currentScheme: ReaderColorScheme) {
+        if currentScheme == preset.scheme, preset.matches(config: config, scheme: currentScheme) {
+            return
+        }
+        updateConfig { $0.apply(preset) }
+        setAppearanceMode(preset.appearanceMode)
+    }
+
     // MARK: - Fonts
 
     /// 选择系统字体：内置（苹方）或已激活的字体立即生效；按需字体首次使用触发下载。

@@ -26,6 +26,25 @@ struct ModelDecodingTests {
         #expect(config.pageAnimEInk == 4)
     }
 
+    @Test("ReadConfig 夜间页眉页脚配色缺失时回退夜间默认值并可往返")
+    func readConfigNightTipDefaults() throws {
+        let legacy = try JSONDecoder().decode(
+            ReadConfig.self,
+            from: Data(##"{"tipColor":"#5C5C5C","tipDividerColor":"#BDBDBD"}"##.utf8)
+        )
+        #expect(legacy.tipColor == "#5C5C5C")
+        #expect(legacy.tipDividerColor == "#BDBDBD")
+        #expect(legacy.tipColorNight == "#8A8A8A")
+        #expect(legacy.tipDividerColorNight == "#3A3A3A")
+
+        var custom = ReadConfig()
+        custom.tipColorNight = "#8C97A4"
+        custom.tipDividerColorNight = "#3A4654"
+        let roundTrip = try JSONDecoder().decode(ReadConfig.self, from: JSONEncoder().encode(custom))
+        #expect(roundTrip.tipColorNight == "#8C97A4")
+        #expect(roundTrip.tipDividerColorNight == "#3A4654")
+    }
+
     @Test("BookSource 往返编码保持字段")
     func bookSourceRoundTrip() throws {
         var source = BookSource(bookSourceUrl: "https://example.com", bookSourceName: "示例")

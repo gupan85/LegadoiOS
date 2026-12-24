@@ -409,6 +409,7 @@ struct ReaderProgressSheet: View {
 struct ReaderSettingsSheet: View {
     let model: ReaderViewModel
     let colors: ReaderColors
+    let scheme: ReaderColorScheme
     @Environment(\.dismiss) private var dismiss
 
     private var config: ReadConfig { model.config }
@@ -507,8 +508,8 @@ struct ReaderSettingsSheet: View {
     }
 
     private var appearanceSection: some View {
-        Section("外观") {
-            Picker("主题", selection: Binding(
+        Section {
+            Picker("模式", selection: Binding(
                 get: { model.appearanceMode },
                 set: { mode in model.setAppearanceMode(mode) }
             )) {
@@ -518,7 +519,58 @@ struct ReaderSettingsSheet: View {
             }
             .pickerStyle(.segmented)
             .accessibilityIdentifier("settings.appearance")
+
+            HStack(spacing: 8) {
+                ForEach(ReaderThemePreset.allCases) { preset in
+                    themePresetChip(preset)
+                }
+            }
+            .listRowInsets(EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12))
+        } header: {
+            Text("外观")
+        } footer: {
+            Text("预设主题会同时调整背景、正文、页眉页脚与强调色，并切换到对应的白天或夜间模式。")
         }
+    }
+
+    private func themePresetChip(_ preset: ReaderThemePreset) -> some View {
+        let selected = ReaderThemePreset.matching(config: config, scheme: scheme) == preset
+        return Button {
+            model.applyThemePreset(preset, currentScheme: scheme)
+        } label: {
+            VStack(spacing: 6) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(Color(legadoHex: preset.background))
+                    Text("文")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(Color(legadoHex: preset.text))
+                }
+                .frame(height: 32)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .strokeBorder(colors.divider.opacity(0.8), lineWidth: 0.5)
+                )
+                Text(preset.name)
+                    .font(.caption.weight(selected ? .semibold : .regular))
+                    .lineLimit(1)
+            }
+            .padding(6)
+            .frame(maxWidth: .infinity)
+            .foregroundStyle(selected ? colors.accent : colors.text)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(selected ? colors.accent.opacity(0.16) : colors.background.opacity(0.55))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(selected ? colors.accent : colors.divider, lineWidth: selected ? 1.5 : 0.5)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("settings.themePreset.\(preset.id)")
+        .accessibilityLabel(preset.name)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private var textSection: some View {

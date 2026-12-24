@@ -176,26 +176,30 @@ struct ReaderView: View {
         }
         .sheet(item: $model.activeSheet) { sheet in
             let sheetColors = ReaderColors(palette: model.palette(for: scheme))
-            switch sheet {
-            case .toc:
-                ReaderTocSheet(model: model, colors: sheetColors)
-            case .bookmarks:
-                ReaderBookmarksSheet(model: model, colors: sheetColors)
-            case .progress:
-                ReaderProgressSheet(model: model, colors: sheetColors)
-            case .settings:
-                ReaderSettingsSheet(model: model, colors: sheetColors)
-            case .replace:
-                ReaderReplaceSheet(model: model, colors: sheetColors)
-            case .highlights:
-                ReaderHighlightsSheet(model: model, colors: sheetColors)
-            case .search:
-                ReaderSearchSheet(model: model, colors: sheetColors)
-            case .reviews:
-                ReaderReviewSheet(model: model, review: model.review, colors: sheetColors)
-            case .readAloud:
-                ReaderReadAloudSheet(model: model, colors: sheetColors)
+            Group {
+                switch sheet {
+                case .toc:
+                    ReaderTocSheet(model: model, colors: sheetColors)
+                case .bookmarks:
+                    ReaderBookmarksSheet(model: model, colors: sheetColors)
+                case .progress:
+                    ReaderProgressSheet(model: model, colors: sheetColors)
+                case .settings:
+                    ReaderSettingsSheet(model: model, colors: sheetColors, scheme: scheme)
+                case .replace:
+                    ReaderReplaceSheet(model: model, colors: sheetColors)
+                case .highlights:
+                    ReaderHighlightsSheet(model: model, colors: sheetColors)
+                case .search:
+                    ReaderSearchSheet(model: model, colors: sheetColors)
+                case .reviews:
+                    ReaderReviewSheet(model: model, review: model.review, colors: sheetColors)
+                case .readAloud:
+                    ReaderReadAloudSheet(model: model, colors: sheetColors)
+                }
             }
+            // 面板随阅读配色切换系统外观，避免深色纸面配浅色表单/导航栏。
+            .preferredColorScheme(scheme == .dark ? .dark : .light)
         }
         .alert("标注笔记", isPresented: Binding(
             get: { model.noteEditingHighlight != nil },

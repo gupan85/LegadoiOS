@@ -136,9 +136,9 @@ public struct ReaderPalette: Sendable, Hashable {
         let titleSource = config.titleColor.trimmingCharacters(in: .whitespacesAndNewlines)
         let title = titleSource.isEmpty ? text : ReaderRGBA(titleSource, fallback: text)
         let tipFallback = scheme == .dark ? ReaderRGBA("#8A8A8A") : ReaderRGBA("#5C5C5C")
-        let tip = ReaderRGBA(config.tipColor, fallback: tipFallback)
+        let tip = ReaderRGBA(scheme == .dark ? config.tipColorNight : config.tipColor, fallback: tipFallback)
         let dividerFallback = scheme == .dark ? ReaderRGBA("#3A3A3A") : ReaderRGBA("#BDBDBD")
-        let divider = ReaderRGBA(config.tipDividerColor, fallback: dividerFallback)
+        let divider = ReaderRGBA(scheme == .dark ? config.tipDividerColorNight : config.tipDividerColor, fallback: dividerFallback)
         let accent = ReaderRGBA(accentHex, fallback: scheme == .eink ? ReaderRGBA("#000000") : ReaderRGBA("#E53935"))
         return ReaderPalette(
             background: background,

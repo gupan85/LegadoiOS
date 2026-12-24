@@ -75,6 +75,8 @@ public struct ReadConfig: Codable, Sendable, Hashable {
     public var tipTextSize: Int
     public var tipColor: String
     public var tipDividerColor: String
+    public var tipColorNight: String
+    public var tipDividerColorNight: String
     public var pageAnim: Int
     public var pageAnimEInk: Int
     /// 自动翻页间隔（秒）。
@@ -163,6 +165,8 @@ public struct ReadConfig: Codable, Sendable, Hashable {
         tipTextSize: Int = 12,
         tipColor: String = "#5C5C5C",
         tipDividerColor: String = "#BDBDBD",
+        tipColorNight: String = "#8A8A8A",
+        tipDividerColorNight: String = "#3A3A3A",
         pageAnim: Int = 0,
         pageAnimEInk: Int = 4,
         autoPageInterval: Int = 15,
@@ -244,6 +248,8 @@ public struct ReadConfig: Codable, Sendable, Hashable {
         self.tipTextSize = tipTextSize
         self.tipColor = tipColor
         self.tipDividerColor = tipDividerColor
+        self.tipColorNight = tipColorNight
+        self.tipDividerColorNight = tipDividerColorNight
         self.pageAnim = pageAnim
         self.pageAnimEInk = pageAnimEInk
         self.autoPageInterval = autoPageInterval
@@ -329,6 +335,8 @@ public struct ReadConfig: Codable, Sendable, Hashable {
         tipTextSize = try c.decodeIfPresent(Int.self, forKey: .tipTextSize) ?? d.tipTextSize
         tipColor = try c.decodeIfPresent(String.self, forKey: .tipColor) ?? d.tipColor
         tipDividerColor = try c.decodeIfPresent(String.self, forKey: .tipDividerColor) ?? d.tipDividerColor
+        tipColorNight = try c.decodeIfPresent(String.self, forKey: .tipColorNight) ?? d.tipColorNight
+        tipDividerColorNight = try c.decodeIfPresent(String.self, forKey: .tipDividerColorNight) ?? d.tipDividerColorNight
         pageAnim = try c.decodeIfPresent(Int.self, forKey: .pageAnim) ?? d.pageAnim
         pageAnimEInk = try c.decodeIfPresent(Int.self, forKey: .pageAnimEInk) ?? d.pageAnimEInk
         autoPageInterval = try c.decodeIfPresent(Int.self, forKey: .autoPageInterval) ?? d.autoPageInterval

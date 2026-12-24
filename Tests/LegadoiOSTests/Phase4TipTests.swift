@@ -144,4 +144,60 @@ struct Phase4TipTests {
         #expect(ReaderInfoTemplate.slots(for: model.config).footer == ["", "", ""])
         #expect(model.image(forUnit: 0, scheme: .light) != nil)
     }
+
+    @Test("预设主题：应用、模式切换、选中态与持久化")
+    func themePresetsApplyAndPersist() async throws {
+        let (app, _) = try await makeEnvironment()
+        let configSnapshot = app.readerConfig
+        let modeSnapshot = app.settings.appearanceMode
+        defer {
+            app.updateReaderConfig { $0 = configSnapshot }
+            app.updateSettings { $0.appearanceMode = modeSnapshot }
+        }
+        let book = try await sampleBook(in: app)
+        let model = ReaderViewModel(app: app, book: book)
+        await model.start()
+        #expect(model.state == .ready)
+        #expect(ReaderThemePreset.matching(config: model.config, scheme: .light) == .standard)
+
+        // 浅色预设：写入白天配色并切到白天模式
+        model.applyThemePreset(.eyeCare, currentScheme: .light)
+        #expect(model.appearanceMode == .light)
+        #expect(model.config.bgStr == "#E3ECE0")
+        #expect(model.config.textColor == "#2F3A2E")
+        #expect(model.colorScheme(systemIsDark: true) == .light)
+        #expect(ReaderThemePreset.matching(config: model.config, scheme: .light) == .eyeCare)
+        try await waitUntil { model.state == .ready && !model.isPaginating && !model.pages.isEmpty }
+
+        // 已选中预设重复点击不触发重排
+        let revision = model.pagesRevision
+        model.applyThemePreset(.eyeCare, currentScheme: .light)
+        #expect(model.pagesRevision == revision)
+
+        // 深色预设：写入夜间配色并切到夜间模式，白天配色保留
+        model.applyThemePreset(.inkBlue, currentScheme: .light)
+        #expect(model.appearanceMode == .dark)
+        #expect(model.colorScheme(systemIsDark: false) == .dark)
+        #expect(model.config.bgStr == "#E3ECE0")
+        #expect(model.config.bgStrNight == "#1E2836")
+        #expect(model.config.tipColorNight == "#8C97A4")
+        #expect(model.config.tipDividerColorNight == "#3A4654")
+        #expect(ReaderThemePreset.matching(config: model.config, scheme: .dark) == .inkBlue)
+        #expect(ReaderThemePreset.matching(config: model.config, scheme: .light) == .eyeCare)
+
+        // 持久化：新环境读回配色与外观模式
+        let reopened = AppEnvironment()
+        #expect(reopened.readerConfig.bgStr == "#E3ECE0")
+        #expect(reopened.readerConfig.bgStrNight == "#1E2836")
+        #expect(reopened.readerConfig.tipDividerColorNight == "#3A4654")
+        #expect(reopened.settings.appearanceMode == .dark)
+
+        // 墨水屏下点选浅色预设：退出墨水屏并切回白天
+        model.setAppearanceMode(.eink)
+        #expect(model.colorScheme(systemIsDark: true) == .eink)
+        model.applyThemePreset(.paper, currentScheme: .eink)
+        #expect(model.appearanceMode == .light)
+        #expect(model.config.bgStr == "#F5ECD9")
+        #expect(model.colorScheme(systemIsDark: true) == .light)
+    }
 }

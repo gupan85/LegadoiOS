@@ -180,7 +180,104 @@ final class Phase4TipUITests: XCTestCase {
         attachScreenshot(named: "69-reader-statusbar-restored")
     }
 
+    @MainActor
+    func testReaderThemePresetsApplyAndPersistSelection() throws {
+        let app = launchFresh()
+        importSampleBook(in: app)
+        let card = app.buttons["bookshelf.book.测试样书"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "导入后书架未显示《测试样书》")
+        card.tap()
+        XCTAssertTrue(waitForStatus(in: app, prefix: "ch1.p1/", timeout: 30), "阅读器未就绪")
+
+        // 打开排版设置：外观下默认选中「默认」预设
+        openMenu(in: app)
+        let settingsButton = app.buttons["reader.settings"].firstMatch
+        XCTAssertTrue(settingsButton.waitForExistence(timeout: 5), "阅读菜单缺少排版入口")
+        settingsButton.tap()
+        XCTAssertTrue(app.navigationBars["排版设置"].waitForExistence(timeout: 8), "排版设置未出现")
+        let standard = anyElement(in: app, id: "settings.themePreset.standard")
+        let paper = anyElement(in: app, id: "settings.themePreset.paper")
+        let eyeCare = anyElement(in: app, id: "settings.themePreset.eyeCare")
+        let inkBlue = anyElement(in: app, id: "settings.themePreset.inkBlue")
+        XCTAssertTrue(standard.waitForExistence(timeout: 5), "缺少默认预设")
+        XCTAssertTrue(paper.exists && eyeCare.exists && inkBlue.exists, "预设主题不完整")
+        XCTAssertTrue(waitForSelected(standard, timeout: 3), "默认配置应选中「默认」预设")
+        XCTAssertFalse(inkBlue.isSelected, "默认配置不应选中墨蓝")
+        attachScreenshot(named: "72-reader-theme-presets-default")
+
+        // 纸张黄
+        paper.tap()
+        XCTAssertTrue(waitForSelected(paper, timeout: 3), "点击后未选中「纸张」预设")
+        XCTAssertFalse(standard.isSelected, "切换纸张后默认预设应取消选中")
+        attachScreenshot(named: "73-reader-theme-paper-sheet")
+        dismissSettings(in: app)
+        XCTAssertTrue(waitForStatus(in: app, prefix: "ch1.p1/", timeout: 20), "应用纸张后阅读器未就绪")
+        attachScreenshot(named: "74-reader-theme-paper")
+
+        // 浅绿护眼
+        openSettings(in: app)
+        let eyeCare2 = anyElement(in: app, id: "settings.themePreset.eyeCare")
+        XCTAssertTrue(eyeCare2.waitForExistence(timeout: 5), "缺少护眼预设")
+        eyeCare2.tap()
+        XCTAssertTrue(waitForSelected(eyeCare2, timeout: 3), "点击后未选中「护眼」预设")
+        attachScreenshot(named: "75-reader-theme-eyecare-sheet")
+        dismissSettings(in: app)
+        XCTAssertTrue(waitForStatus(in: app, prefix: "ch1.p1/", timeout: 20), "应用护眼后阅读器未就绪")
+        attachScreenshot(named: "76-reader-theme-eyecare")
+
+        // 墨蓝（夜间）
+        openSettings(in: app)
+        let inkBlue2 = anyElement(in: app, id: "settings.themePreset.inkBlue")
+        XCTAssertTrue(inkBlue2.waitForExistence(timeout: 5), "缺少墨蓝预设")
+        inkBlue2.tap()
+        XCTAssertTrue(waitForSelected(inkBlue2, timeout: 3), "点击后未选中「墨蓝」预设")
+        XCTAssertFalse(anyElement(in: app, id: "settings.themePreset.eyeCare").isSelected, "切换墨蓝后护眼预设应取消选中")
+        attachScreenshot(named: "77-reader-theme-inkblue-sheet")
+        dismissSettings(in: app)
+        XCTAssertTrue(waitForStatus(in: app, prefix: "ch1.p1/", timeout: 20), "应用墨蓝后阅读器未就绪")
+        attachScreenshot(named: "78-reader-theme-inkblue")
+
+        // 重新打开设置：墨蓝选中态保持（配色与外观模式已持久化）
+        openSettings(in: app)
+        let inkBlue3 = anyElement(in: app, id: "settings.themePreset.inkBlue")
+        XCTAssertTrue(inkBlue3.waitForExistence(timeout: 5), "缺少墨蓝预设")
+        XCTAssertTrue(waitForSelected(inkBlue3, timeout: 3), "重开设置后未保持墨蓝选中态")
+        let standard3 = anyElement(in: app, id: "settings.themePreset.standard")
+        standard3.tap()
+        XCTAssertTrue(waitForSelected(standard3, timeout: 3), "未切回「默认」预设")
+        XCTAssertFalse(inkBlue3.isSelected, "切回默认后墨蓝应取消选中")
+        dismissSettings(in: app)
+        XCTAssertTrue(waitForStatus(in: app, prefix: "ch1.p1/", timeout: 20), "恢复默认后阅读器未就绪")
+    }
+
     // MARK: - Helpers
+
+    @MainActor
+    private func openSettings(in app: XCUIApplication) {
+        openMenu(in: app)
+        let settingsButton = app.buttons["reader.settings"].firstMatch
+        XCTAssertTrue(settingsButton.waitForExistence(timeout: 5), "阅读菜单缺少排版入口")
+        settingsButton.tap()
+        XCTAssertTrue(app.navigationBars["排版设置"].waitForExistence(timeout: 8), "排版设置未出现")
+    }
+
+    @MainActor
+    private func dismissSettings(in app: XCUIApplication) {
+        let done = app.buttons["完成"].firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 4), "缺少完成按钮")
+        done.tap()
+        XCTAssertTrue(app.navigationBars["排版设置"].waitForNonExistence(timeout: 6), "排版设置未关闭")
+    }
+
+    @MainActor
+    private func waitForSelected(_ element: XCUIElement, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if element.exists, element.isSelected { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        return element.exists && element.isSelected
+    }
 
     @MainActor
     private func launchFresh() -> XCUIApplication {
