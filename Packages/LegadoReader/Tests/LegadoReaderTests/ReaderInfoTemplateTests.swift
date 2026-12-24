@@ -115,7 +115,9 @@ struct ReaderInfoTemplateTests {
     func geometryLinkage() {
         let size = CGSize(width: 393, height: 852)
         let insets = ReaderInsets(top: 59, bottom: 34, left: 0, right: 0)
-        let base = ReaderLayoutPlan.resolve(config: ReadConfig(), pageSize: size, insets: insets).geometry
+        var headerConfig = ReadConfig()
+        headerConfig.headerMode = 0
+        let base = ReaderLayoutPlan.resolve(config: headerConfig, pageSize: size, insets: insets).geometry
         // 页眉 0+0+18+0=18；页脚 6+6+18+1=31；正文高 = 852-59-34-6-6-18-31 = 698
         #expect(base.headerHeight == CGFloat(18))
         #expect(base.footerHeight == CGFloat(31))
@@ -127,7 +129,7 @@ struct ReaderInfoTemplateTests {
         #expect(base.contentRect().maxY == base.footerRect().minY)
 
         // 隐藏页眉：正文上移 18 且可用高度增加 18
-        var noHeader = ReadConfig()
+        var noHeader = headerConfig
         noHeader.headerMode = 2
         let g1 = ReaderLayoutPlan.resolve(config: noHeader, pageSize: size, insets: insets).geometry
         #expect(g1.headerHeight == CGFloat(0))
@@ -135,7 +137,7 @@ struct ReaderInfoTemplateTests {
         #expect(g1.contentHeight == base.contentHeight + base.headerHeight)
 
         // 隐藏页脚：正文底部多出页脚高度
-        var noFooter = ReadConfig()
+        var noFooter = headerConfig
         noFooter.footerMode = 1
         let g2 = ReaderLayoutPlan.resolve(config: noFooter, pageSize: size, insets: insets).geometry
         #expect(g2.footerHeight == CGFloat(0))
@@ -143,7 +145,7 @@ struct ReaderInfoTemplateTests {
         #expect(g2.contentRect().maxY == size.height - insets.bottom - g2.paddingBottom)
 
         // 页眉内边距 / 分割线变化联动正文起点与高度
-        var padded = ReadConfig()
+        var padded = headerConfig
         padded.headerPaddingTop = 10
         padded.headerPaddingBottom = 4
         padded.showHeaderLine = true
@@ -153,7 +155,7 @@ struct ReaderInfoTemplateTests {
         #expect(g3.contentHeight == base.contentHeight - (g3.headerHeight - base.headerHeight))
 
         // 页眉页脚字号与内边距同时变化：高度增加、正文高度减少
-        var biggerTips = ReadConfig()
+        var biggerTips = headerConfig
         biggerTips.tipTextSize = 18
         biggerTips.headerPaddingTop = 5
         biggerTips.headerPaddingBottom = 5
@@ -165,7 +167,7 @@ struct ReaderInfoTemplateTests {
         #expect(g4.contentHeight < base.contentHeight)
 
         // 正文上下边距变化：起点下移、可用高度相应减少
-        var bodyPadding = ReadConfig()
+        var bodyPadding = headerConfig
         bodyPadding.paddingTop = 20
         bodyPadding.paddingBottom = 2
         let g5 = ReaderLayoutPlan.resolve(config: bodyPadding, pageSize: size, insets: insets).geometry

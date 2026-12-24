@@ -117,7 +117,12 @@ struct ReaderTipSettingsView: View {
     // MARK: - Sections
 
     private var displaySection: some View {
-        Section("显示") {
+        Section {
+            Toggle("系统状态栏", isOn: Binding(
+                get: { config.showSystemStatusBar },
+                set: { value in model.updateConfig { $0.showSystemStatusBar = value } }
+            ))
+            .accessibilityIdentifier("settings.tip.systemStatusBar")
             Toggle("显示页眉", isOn: Binding(
                 get: { config.headerMode != 2 },
                 set: { value in model.updateConfig { $0.headerMode = value ? 0 : 2 } }
@@ -144,6 +149,8 @@ struct ReaderTipSettingsView: View {
             ) { value in
                 model.updateConfig { $0.tipTextSize = Int(value.rounded()) }
             }
+        } footer: {
+            Text("时间、网络与电量由 iOS 原生状态栏显示，不占用正文页眉；关闭后恢复沉浸阅读。")
         }
     }
 

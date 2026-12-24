@@ -100,6 +100,9 @@ final class AppEnvironment {
     private static let readerConfigKey = "legado.reader.config.v1"
     /// 旧版本默认开启底部对齐并把整个配置写进 UserDefaults；升级后一次性关闭这一旧默认值，之后仍尊重用户手动开关。
     private static let bottomJustifyDefaultOffMigrationKey = "legado.reader.config.bottomJustifyDefaultOff.v1"
+    /// 旧版默认页眉只显示时间与电量；显示原生状态栏后一次性关闭这类默认页眉，自定义页眉不受影响。
+    private static let systemStatusBarHeaderMigrationKey = "legado.reader.config.systemStatusBarHeader.v1"
+    private static let bookSystemStatusBarHeaderMigrationKey = "legado.reader.config.systemStatusBarHeader.books.v1"
     /// UI 测试用启动参数：清空本地数据库与设置，保证用例从干净状态开始。
     static let uiTestResetArgument = "--uitest-reset"
     private var didHandleLaunchArguments = false
@@ -210,6 +213,8 @@ final class AppEnvironment {
         UserDefaults.standard.removeObject(forKey: Self.settingsKey)
         UserDefaults.standard.removeObject(forKey: Self.readerConfigKey)
         UserDefaults.standard.removeObject(forKey: Self.bottomJustifyDefaultOffMigrationKey)
+        UserDefaults.standard.removeObject(forKey: Self.systemStatusBarHeaderMigrationKey)
+        UserDefaults.standard.removeObject(forKey: Self.bookSystemStatusBarHeaderMigrationKey)
         UserDefaults.standard.removeObject(forKey: WebServicePreferences.storageKey)
         crashReporter.clear()
         settings = Self.loadSettings()
@@ -235,8 +240,29 @@ final class AppEnvironment {
         guard let store else { return }
         // 历史版本允许多个不同书源的同名同作者书同时进书架；每次刷新时收敛为 Android 的约定：同一本书只留一条。
         _ = try? await store.deduplicateBooks()
-        books = (try? await store.books()) ?? []
-        bookCount = books.count
+        var loaded = (try? await store.books()) ?? []
+        await migrateBookHeadersIfNeeded(&loaded)
+        books = loaded
+        bookCount = loaded.count
+    }
+
+    /// 一次性关闭本书独立配置里的旧版默认“时间 + 电量”页眉；自定义页眉保持不变。
+    private func migrateBookHeadersIfNeeded(_ loaded: inout [Book]) async {
+        let defaults = UserDefaults.standard
+        guard !defaults.bool(forKey: Self.bookSystemStatusBarHeaderMigrationKey), let store else { return }
+        var changed: [Book] = []
+        for index in loaded.indices {
+            guard var bookConfig = loaded[index].readConfig,
+                  var independent = bookConfig.independentReadConfig,
+                  independent.disableLegacySystemInfoHeader() else { continue }
+            bookConfig.independentReadConfig = independent
+            loaded[index].readConfig = bookConfig
+            changed.append(loaded[index])
+        }
+        if !changed.isEmpty {
+            do { try await store.saveBooks(changed) } catch { return }
+        }
+        defaults.set(true, forKey: Self.bookSystemStatusBarHeaderMigrationKey)
     }
 
     func refreshGroups() async {
@@ -520,18 +546,26 @@ final class AppEnvironment {
 
     private static func loadReaderConfig() -> ReadConfig {
         let defaults = UserDefaults.standard
-        let didMigrate = defaults.bool(forKey: bottomJustifyDefaultOffMigrationKey)
+        let didMigrateBottomJustify = defaults.bool(forKey: bottomJustifyDefaultOffMigrationKey)
+        let didMigrateStatusBarHeader = defaults.bool(forKey: systemStatusBarHeaderMigrationKey)
         guard let data = defaults.data(forKey: readerConfigKey),
               var decoded = try? JSONDecoder().decode(ReadConfig.self, from: data) else {
             defaults.set(true, forKey: bottomJustifyDefaultOffMigrationKey)
+            defaults.set(true, forKey: systemStatusBarHeaderMigrationKey)
             return ReadConfig()
         }
-        if !didMigrate {
+        var changed = false
+        if !didMigrateBottomJustify {
             decoded.textBottomJustify = false
-            if let migrated = try? JSONEncoder().encode(decoded) {
-                defaults.set(migrated, forKey: readerConfigKey)
-            }
             defaults.set(true, forKey: bottomJustifyDefaultOffMigrationKey)
+            changed = true
+        }
+        if !didMigrateStatusBarHeader {
+            if decoded.disableLegacySystemInfoHeader() { changed = true }
+            defaults.set(true, forKey: systemStatusBarHeaderMigrationKey)
+        }
+        if changed, let migrated = try? JSONEncoder().encode(decoded) {
+            defaults.set(migrated, forKey: readerConfigKey)
         }
         return decoded
     }

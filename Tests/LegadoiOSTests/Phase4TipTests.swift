@@ -46,14 +46,23 @@ struct Phase4TipTests {
         #expect(model.state == .ready)
         let base = model.plan.geometry
         let insets = base.insets
+        // 默认显示系统状态栏、关闭页眉（旧版默认时间/电量模板仍保留在模板系统中）
+        #expect(model.config.showSystemStatusBar)
+        #expect(model.config.headerMode == 2)
+        #expect(base.headerHeight == 0)
+        // 状态栏图标深浅跟随纸面：亮色/墨水屏深色图标，夜间浅色图标
+        #expect(model.prefersDarkStatusIcons(for: .light))
+        #expect(!model.prefersDarkStatusIcons(for: .dark))
+        #expect(model.prefersDarkStatusIcons(for: .eink))
 
         // 默认 6 槽位来自旧版枚举（页眉：时间 / 无 / 电量图标；页脚：章节 / 无 / 页码进度）
         var slots = ReaderInfoTemplate.slots(for: model.config)
         #expect(slots.header == ["{时间}", "", "{电量图标}"])
         #expect(slots.footer == ["{章节}", "", "{页码}/{总页数}  {阅读进度}"])
 
-        // 修改槽位模板 + 内边距 + 字号 + 取消上下边距联动 + 正文上下边距
+        // 开启页眉并修改槽位模板 + 内边距 + 字号 + 取消上下边距联动 + 正文上下边距
         model.updateConfig { config in
+            config.headerMode = 0
             config.tipHeaderLeftTemplate = "{书名} · {章节序号}/{章节总数}"
             config.tipHeaderMiddleTemplate = ""
             config.tipHeaderRightTemplate = "{电量图标数值}"
@@ -95,6 +104,8 @@ struct Phase4TipTests {
 
         // 配置持久化：新实例可读回模板与联动开关
         let reopened = AppEnvironment()
+        #expect(reopened.readerConfig.showSystemStatusBar)
+        #expect(reopened.readerConfig.headerMode == 0)
         #expect(reopened.readerConfig.tipHeaderLeftTemplate == "{书名} · {章节序号}/{章节总数}")
         #expect(reopened.readerConfig.tipHeaderRightTemplate == "{电量图标数值}")
         #expect(reopened.readerConfig.tipFooterMiddleTemplate == "{页码}/{总页数}")

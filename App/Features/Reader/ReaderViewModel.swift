@@ -413,6 +413,15 @@ final class ReaderViewModel {
         (plans[scheme] ?? plan).palette
     }
 
+    /// 状态栏内容是否使用深色（亮色/墨水屏纸面默认深色图标，夜间纸面默认浅色图标）。
+    func prefersDarkStatusIcons(for scheme: ReaderColorScheme) -> Bool {
+        switch scheme {
+        case .light: config.darkStatusIcon
+        case .dark: config.darkStatusIconNight
+        case .eink: config.darkStatusIconEInk
+        }
+    }
+
     /// 以当前窗口安全区同步视口（旋转/分屏后尺寸变化时也会重新读取安全区）。
     func updateViewport(size: CGSize) {
         updateViewport(size: size, insets: Self.currentSafeAreaInsets())
@@ -2420,12 +2429,18 @@ final class ReaderViewModel {
         chapterIndex: Int, chapterTitle: String, pageIndex: Int, totalPages: Int, chapterCount: Int
     ) -> ReaderRenderInfo {
         let config = self.config
-        let battery = Self.batteryPercent()
         let total = max(1, totalPages)
         let pageForProgress = totalPages == 0 ? 0 : min(max(0, pageIndex), totalPages - 1)
         let chapterProg = totalPages == 0 ? 0 : Double(pageForProgress + 1) / Double(total)
         let overall = (Double(chapterIndex) + chapterProg) / Double(max(1, chapterCount))
         let slots = ReaderInfoTemplate.slots(for: config)
+        let templates = (config.headerMode != 2 ? slots.header : []) + (config.footerMode == 0 ? slots.footer : [])
+        let usesTime = templates.contains { $0.contains(ReaderInfoTemplate.time) }
+        let usesBattery = templates.contains { template in
+            template.contains(ReaderInfoTemplate.battery)
+                || template.contains(ReaderInfoTemplate.batteryIcon)
+                || template.contains(ReaderInfoTemplate.batteryNumberIcon)
+        }
         return ReaderRenderInfo(
             bookName: book.name,
             chapterTitle: chapterTitle,
@@ -2435,8 +2450,8 @@ final class ReaderViewModel {
             totalPages: totalPages,
             chapterProgress: chapterProg,
             bookProgress: overall,
-            timeText: Self.timeFormatter.string(from: Date()),
-            batteryPercent: battery,
+            timeText: usesTime ? Self.timeFormatter.string(from: Date()) : "",
+            batteryPercent: usesBattery ? Self.batteryPercent() : 0,
             headerTemplates: slots.header,
             footerTemplates: slots.footer,
             isBlank: isBlank

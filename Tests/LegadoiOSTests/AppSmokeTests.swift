@@ -2,8 +2,9 @@ import Testing
 import Foundation
 @testable import LegadoiOS
 import LegadoCore
+import LegadoStorage
 
-@Suite("App 资源与设置冒烟")
+@Suite("App 资源与设置冒烟", .serialized)
 struct AppSmokeTests {
     @Test("内置 defaultData 随 App 打包且可解码")
     func bundledDefaultData() throws {
@@ -59,6 +60,133 @@ struct AppSmokeTests {
 
         migrated.updateReaderConfig { $0.textBottomJustify = true }
         #expect(AppEnvironment().readerConfig.textBottomJustify == true)
+    }
+
+    @Test("ReadConfig 默认显示系统状态栏并关闭页眉；仅旧默认时间/电量页眉会被关闭")
+    func nativeStatusBarConfigDefaults() throws {
+        let defaults = ReadConfig()
+        #expect(defaults.showSystemStatusBar)
+        #expect(defaults.headerMode == 2)
+        #expect(defaults.footerMode == 0)
+
+        var legacy = ReadConfig()
+        legacy.headerMode = 0
+        #expect(legacy.usesLegacySystemInfoHeader)
+        let disabled = legacy.disableLegacySystemInfoHeader()
+        #expect(disabled)
+        #expect(legacy.headerMode == 2)
+        let disabledAgain = legacy.disableLegacySystemInfoHeader()
+        #expect(!disabledAgain)
+
+        // 自定义模板 / 自定义旧枚举值均不迁移
+        var customTemplate = ReadConfig()
+        customTemplate.headerMode = 0
+        customTemplate.tipHeaderLeftTemplate = "{书名}"
+        let customTemplateChanged = customTemplate.disableLegacySystemInfoHeader()
+        #expect(!customTemplateChanged)
+
+        var customLegacy = ReadConfig()
+        customLegacy.headerMode = 0
+        customLegacy.tipHeaderLeft = ReadTip.bookName.rawValue
+        let customLegacyChanged = customLegacy.disableLegacySystemInfoHeader()
+        #expect(!customLegacyChanged)
+
+        // 宽容解码：旧配置缺失新字段时默认显示系统状态栏、页眉关闭
+        let decoded = try JSONDecoder().decode(ReadConfig.self, from: Data("{}".utf8))
+        #expect(decoded.showSystemStatusBar)
+        #expect(decoded.headerMode == 2)
+    }
+
+    @Test("旧阅读配置升级：默认时间/电量页眉一次性关闭，之后手动开启与自定义页眉均保留")
+    @MainActor
+    func legacySystemInfoHeaderMigration() throws {
+        let defaults = UserDefaults.standard
+        let configKey = "legado.reader.config.v1"
+        let bottomKey = "legado.reader.config.bottomJustifyDefaultOff.v1"
+        let headerKey = "legado.reader.config.systemStatusBarHeader.v1"
+        let keys = [configKey, bottomKey, headerKey]
+        let previous: [String: Any?] = Dictionary(uniqueKeysWithValues: keys.map { ($0, defaults.object(forKey: $0)) })
+        defer {
+            for (key, value) in previous {
+                if let value { defaults.set(value, forKey: key) } else { defaults.removeObject(forKey: key) }
+            }
+        }
+
+        // 模拟旧版默认配置：headerMode=0、模板 nil、旧枚举 2/0/3，且没有 showSystemStatusBar 字段
+        var legacy = ReadConfig()
+        legacy.headerMode = 0
+        var object = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(legacy)) as? [String: Any])
+        object.removeValue(forKey: "showSystemStatusBar")
+        defaults.set(try JSONSerialization.data(withJSONObject: object), forKey: configKey)
+        defaults.set(true, forKey: bottomKey)
+        defaults.removeObject(forKey: headerKey)
+
+        let migrated = AppEnvironment()
+        #expect(migrated.readerConfig.showSystemStatusBar)
+        #expect(migrated.readerConfig.headerMode == 2)
+
+        // 迁移只执行一次：之后用户手动开启默认页眉会保留
+        migrated.updateReaderConfig { $0.headerMode = 0 }
+        #expect(AppEnvironment().readerConfig.headerMode == 0)
+
+        // 自定义页眉不迁移
+        var custom = ReadConfig()
+        custom.headerMode = 0
+        custom.tipHeaderLeftTemplate = "{书名}"
+        defaults.set(try JSONEncoder().encode(custom), forKey: configKey)
+        defaults.removeObject(forKey: headerKey)
+        let kept = AppEnvironment()
+        #expect(kept.readerConfig.headerMode == 0)
+        #expect(kept.readerConfig.tipHeaderLeftTemplate == "{书名}")
+    }
+
+    @Test("旧版本书独立配置的默认时间/电量页眉一次性关闭，自定义页眉保留")
+    @MainActor
+    func legacyBookIndependentHeaderMigration() async throws {
+        let defaults = UserDefaults.standard
+        let keys = [
+            "legado.reader.config.v1",
+            "legado.reader.config.bottomJustifyDefaultOff.v1",
+            "legado.reader.config.systemStatusBarHeader.v1",
+            "legado.reader.config.systemStatusBarHeader.books.v1"
+        ]
+        let previous: [String: Any?] = Dictionary(uniqueKeysWithValues: keys.map { ($0, defaults.object(forKey: $0)) })
+        defer {
+            for (key, value) in previous {
+                if let value { defaults.set(value, forKey: key) } else { defaults.removeObject(forKey: key) }
+            }
+        }
+        defaults.removeObject(forKey: "legado.reader.config.systemStatusBarHeader.books.v1")
+
+        let store = try LegadoStore.inMemory()
+        var legacy = ReadConfig()
+        legacy.headerMode = 0
+        var custom = ReadConfig()
+        custom.headerMode = 0
+        custom.tipHeaderLeftTemplate = "{书名}"
+        let books = [
+            Book(
+                bookUrl: "legacy", origin: "x", name: "旧默认页眉",
+                readConfig: BookReadConfig(useIndependentConfig: true, independentReadConfig: legacy)
+            ),
+            Book(
+                bookUrl: "custom", origin: "x", name: "自定义页眉",
+                readConfig: BookReadConfig(useIndependentConfig: true, independentReadConfig: custom)
+            )
+        ]
+        try await store.saveBooks(books)
+
+        let app = AppEnvironment(store: store)
+        await app.refreshBooks()
+
+        let legacySaved = try #require(try await store.book(bookUrl: "legacy"))
+        #expect(legacySaved.readConfig?.independentReadConfig?.headerMode == 2)
+        #expect(legacySaved.readConfig?.independentReadConfig?.showSystemStatusBar == true)
+        #expect(app.books.first { $0.bookUrl == "legacy" }?.readConfig?.independentReadConfig?.headerMode == 2)
+
+        let customSaved = try #require(try await store.book(bookUrl: "custom"))
+        #expect(customSaved.readConfig?.independentReadConfig?.headerMode == 0)
+        #expect(customSaved.readConfig?.independentReadConfig?.tipHeaderLeftTemplate == "{书名}")
     }
 
     @Test("系统控件本地化为简体中文（输入框长按粘贴菜单跟随系统）")

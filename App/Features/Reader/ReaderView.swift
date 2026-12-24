@@ -46,6 +46,10 @@ struct ReaderView: View {
         @Bindable var model = model
         let scheme = model.colorScheme(systemIsDark: systemColorScheme == .dark)
         let colors = ReaderColors(palette: model.palette(for: scheme))
+        let showsSystemStatusBar = model.config.showSystemStatusBar
+        let statusBarScheme: ColorScheme? = showsSystemStatusBar
+            ? (model.prefersDarkStatusIcons(for: scheme) ? .light : .dark)
+            : nil
 
         GeometryReader { proxy in
             ZStack {
@@ -141,16 +145,19 @@ struct ReaderView: View {
             .animation(.easeInOut(duration: 0.18), value: model.menuVisible)
             .animation(.easeInOut(duration: 0.2), value: model.toast)
             .onAppear {
-                safeInsets = Self.edgeInsets(from: ReaderViewModel.currentSafeAreaInsets())
-                model.updateViewport(size: proxy.size)
+                syncSafeArea(size: proxy.size)
             }
             .onChange(of: proxy.size) { _, newValue in
-                safeInsets = Self.edgeInsets(from: ReaderViewModel.currentSafeAreaInsets())
-                model.updateViewport(size: newValue)
+                syncSafeArea(size: newValue)
+            }
+            .onChange(of: showsSystemStatusBar) { _, _ in
+                // 非灵动岛设备显隐状态栏会改变安全区顶部；等系统完成状态栏布局后再同步视口。
+                Task { @MainActor in syncSafeArea(size: proxy.size) }
             }
         }
         .ignoresSafeArea()
-        .statusBarHidden(true)
+        .statusBarHidden(!showsSystemStatusBar)
+        .preferredColorScheme(statusBarScheme)
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
         .task {
@@ -364,6 +371,11 @@ struct ReaderView: View {
     private func closeReader() {
         Task { await model.persistProgressNow() }
         dismiss()
+    }
+
+    private func syncSafeArea(size: CGSize) {
+        safeInsets = Self.edgeInsets(from: ReaderViewModel.currentSafeAreaInsets())
+        model.updateViewport(size: size)
     }
 
     private static func edgeInsets(from insets: UIEdgeInsets) -> EdgeInsets {

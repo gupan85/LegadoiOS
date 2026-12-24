@@ -14,6 +14,8 @@ public struct ReadConfig: Codable, Sendable, Hashable {
     public var darkStatusIcon: Bool
     public var darkStatusIconNight: Bool
     public var darkStatusIconEInk: Bool
+    /// 显示 iOS 原生状态栏（时间/网络/电量）；关闭后恢复全屏沉浸阅读。
+    public var showSystemStatusBar: Bool
     public var textColor: String
     public var textColorNight: String
     public var textColorEInk: String
@@ -104,6 +106,7 @@ public struct ReadConfig: Codable, Sendable, Hashable {
         darkStatusIcon: Bool = true,
         darkStatusIconNight: Bool = false,
         darkStatusIconEInk: Bool = true,
+        showSystemStatusBar: Bool = true,
         textColor: String = "#3E3D3B",
         textColorNight: String = "#ADADAD",
         textColorEInk: String = "#000000",
@@ -133,7 +136,7 @@ public struct ReadConfig: Codable, Sendable, Hashable {
         paddingLeft: Int = 16,
         paddingRight: Int = 16,
         paddingTopBottomLinked: Bool = true,
-        headerMode: Int = 0,
+        headerMode: Int = 2,
         footerMode: Int = 0,
         headerPaddingTop: Int = 0,
         headerPaddingBottom: Int = 0,
@@ -184,6 +187,7 @@ public struct ReadConfig: Codable, Sendable, Hashable {
         self.darkStatusIcon = darkStatusIcon
         self.darkStatusIconNight = darkStatusIconNight
         self.darkStatusIconEInk = darkStatusIconEInk
+        self.showSystemStatusBar = showSystemStatusBar
         self.textColor = textColor
         self.textColorNight = textColorNight
         self.textColorEInk = textColorEInk
@@ -268,6 +272,7 @@ public struct ReadConfig: Codable, Sendable, Hashable {
         darkStatusIcon = try c.decodeIfPresent(Bool.self, forKey: .darkStatusIcon) ?? d.darkStatusIcon
         darkStatusIconNight = try c.decodeIfPresent(Bool.self, forKey: .darkStatusIconNight) ?? d.darkStatusIconNight
         darkStatusIconEInk = try c.decodeIfPresent(Bool.self, forKey: .darkStatusIconEInk) ?? d.darkStatusIconEInk
+        showSystemStatusBar = try c.decodeIfPresent(Bool.self, forKey: .showSystemStatusBar) ?? d.showSystemStatusBar
         textColor = try c.decodeIfPresent(String.self, forKey: .textColor) ?? d.textColor
         textColorNight = try c.decodeIfPresent(String.self, forKey: .textColorNight) ?? d.textColorNight
         textColorEInk = try c.decodeIfPresent(String.self, forKey: .textColorEInk) ?? d.textColorEInk
@@ -342,6 +347,26 @@ public struct ReadConfig: Codable, Sendable, Hashable {
         var copy = self
         mutate(&copy)
         return copy
+    }
+
+    /// 旧版默认页眉只承载系统信息：左时间、中空、右电量图标，且未自定义任何页眉模板。
+    public var usesLegacySystemInfoHeader: Bool {
+        headerMode != 2
+            && tipHeaderLeftTemplate == nil
+            && tipHeaderMiddleTemplate == nil
+            && tipHeaderRightTemplate == nil
+            && tipHeaderLeft == ReadTip.time.rawValue
+            && tipHeaderMiddle == ReadTip.none.rawValue
+            && tipHeaderRight == ReadTip.battery.rawValue
+    }
+
+    /// 关闭旧版默认的“时间 + 电量”页眉，避免与原生状态栏重复；自定义页眉保持不变。
+    /// - Returns: 配置是否发生变化。
+    @discardableResult
+    public mutating func disableLegacySystemInfoHeader() -> Bool {
+        guard usesLegacySystemInfoHeader else { return false }
+        headerMode = 2
+        return true
     }
 }
 

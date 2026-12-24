@@ -15,6 +15,7 @@ final class Phase4TipUITests: XCTestCase {
         XCTAssertTrue(card.waitForExistence(timeout: 10), "导入后书架未显示《测试样书》")
         card.tap()
         XCTAssertTrue(waitForStatus(in: app, prefix: "ch1.p1/", timeout: 30), "阅读器未就绪")
+        attachScreenshot(named: "66-reader-native-statusbar")
 
         // 打开排版设置 → 页眉页脚与模板
         openMenu(in: app)
@@ -29,6 +30,15 @@ final class Phase4TipUITests: XCTestCase {
         tipsLink.tap()
         XCTAssertTrue(app.navigationBars["页眉页脚"].waitForExistence(timeout: 8), "页眉页脚设置页未出现")
         attachScreenshot(named: "62-reader-tip-settings")
+
+        // 默认：系统状态栏开、页眉关；开启页眉以验证自定义页眉绘制
+        let systemSwitch = app.switches["settings.tip.systemStatusBar"].firstMatch
+        XCTAssertTrue(systemSwitch.waitForExistence(timeout: 4), "缺少系统状态栏开关")
+        XCTAssertEqual(systemSwitch.value as? String, "1", "默认应显示系统状态栏")
+        let headerSwitch = app.switches["settings.tip.headerVisible"].firstMatch
+        XCTAssertTrue(headerSwitch.waitForExistence(timeout: 4), "缺少显示页眉开关")
+        XCTAssertEqual(headerSwitch.value as? String, "0", "默认应关闭页眉")
+        XCTAssertTrue(setSwitch(headerSwitch, on: true), "显示页眉开关未开启")
 
         // 编辑页眉左槽位：清空 → 插入 {书名} 与 {章节序号} → 预览 测试样书1 → 保存
         let headerLeft = anyElement(in: app, id: "settings.tip.headerLeft")
@@ -119,6 +129,55 @@ final class Phase4TipUITests: XCTestCase {
         app.buttons["完成"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["排版设置"].waitForNonExistence(timeout: 6), "排版设置未在恢复后关闭")
         XCTAssertTrue(waitForStatus(in: app, prefix: "ch1.p1/", timeout: 20), "恢复后阅读器未就绪")
+    }
+
+    @MainActor
+    func testSystemStatusBarToggleRestoresImmersiveReader() throws {
+        let app = launchFresh()
+        importSampleBook(in: app)
+        let card = app.buttons["bookshelf.book.测试样书"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "导入后书架未显示《测试样书》")
+        card.tap()
+        XCTAssertTrue(waitForStatus(in: app, prefix: "ch1.p1/", timeout: 30), "阅读器未就绪")
+        attachScreenshot(named: "67-reader-native-statusbar-default")
+
+        // 关闭系统状态栏：恢复沉浸阅读
+        openMenu(in: app)
+        app.buttons["reader.settings"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["排版设置"].waitForExistence(timeout: 8), "排版设置未出现")
+        let tipsLink = anyElement(in: app, id: "settings.tipsLink")
+        scrollTo(tipsLink, in: app, maxSwipes: 12)
+        XCTAssertTrue(tipsLink.waitForExistence(timeout: 5), "排版设置缺少页眉页脚入口")
+        tipsLink.tap()
+        XCTAssertTrue(app.navigationBars["页眉页脚"].waitForExistence(timeout: 8), "页眉页脚设置页未出现")
+        let systemSwitch = app.switches["settings.tip.systemStatusBar"].firstMatch
+        XCTAssertTrue(systemSwitch.waitForExistence(timeout: 4), "缺少系统状态栏开关")
+        XCTAssertEqual(systemSwitch.value as? String, "1", "默认应显示系统状态栏")
+        XCTAssertTrue(setSwitch(systemSwitch, on: false), "系统状态栏开关未关闭")
+        app.navigationBars["页眉页脚"].buttons.firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["排版设置"].waitForExistence(timeout: 6), "未返回排版设置")
+        app.buttons["完成"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["排版设置"].waitForNonExistence(timeout: 6), "排版设置未关闭")
+        XCTAssertTrue(waitForStatus(in: app, prefix: "ch1.p1/", timeout: 20), "关闭设置后阅读器未就绪")
+        attachScreenshot(named: "68-reader-statusbar-hidden")
+
+        // 重新开启：恢复原生状态栏
+        openMenu(in: app)
+        app.buttons["reader.settings"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["排版设置"].waitForExistence(timeout: 8), "排版设置未再次出现")
+        let tipsLink2 = anyElement(in: app, id: "settings.tipsLink")
+        scrollTo(tipsLink2, in: app, maxSwipes: 12)
+        tipsLink2.tap()
+        XCTAssertTrue(app.navigationBars["页眉页脚"].waitForExistence(timeout: 8), "页眉页脚页未再次出现")
+        let systemSwitch2 = app.switches["settings.tip.systemStatusBar"].firstMatch
+        XCTAssertTrue(systemSwitch2.waitForExistence(timeout: 4), "缺少系统状态栏开关")
+        XCTAssertTrue(setSwitch(systemSwitch2, on: true), "系统状态栏开关未恢复")
+        app.navigationBars["页眉页脚"].buttons.firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["排版设置"].waitForExistence(timeout: 6), "未返回排版设置（恢复）")
+        app.buttons["完成"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["排版设置"].waitForNonExistence(timeout: 6), "排版设置未在恢复后关闭")
+        XCTAssertTrue(waitForStatus(in: app, prefix: "ch1.p1/", timeout: 20), "恢复后阅读器未就绪")
+        attachScreenshot(named: "69-reader-statusbar-restored")
     }
 
     // MARK: - Helpers

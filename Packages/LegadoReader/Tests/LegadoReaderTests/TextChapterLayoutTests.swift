@@ -328,7 +328,7 @@ struct TextChapterLayoutTests {
             return "\(title)T\(body)B"
         }.joined(separator: ",")
         #expect(defaultPages.count == 7)
-        #expect(snapshot == "1T22B,0T23B,0T23B,0T23B,0T23B,0T24B,0T15B")
+        #expect(snapshot == "1T23B,0T24B,0T24B,0T24B,0T24B,0T24B,0T10B")
 
         var custom = ReadConfig()
         custom.textSize = 24
@@ -342,8 +342,8 @@ struct TextChapterLayoutTests {
             let body = page.lines.filter { !$0.isTitle }.count
             return "\(title)T\(body)B"
         }.joined(separator: ",")
-        #expect(customPages.count == 14)
-        #expect(customSnapshot == "2T12B,0T14B,0T14B,0T15B,0T14B,0T14B,0T14B,0T14B,0T14B,0T14B,0T14B,0T14B,0T14B,0T3B")
+        #expect(customPages.count == 13)
+        #expect(customSnapshot == "2T12B,0T15B,0T14B,0T15B,0T15B,0T14B,0T15B,0T15B,0T15B,0T15B,0T14B,0T15B,0T10B")
     }
 
     private static func bodyFont(_ style: ReaderTextStyle) -> CTFont {
