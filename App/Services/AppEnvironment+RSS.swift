@@ -452,7 +452,7 @@ extension AppEnvironment {
         #endif
     }
 
-    /// UI 自动化下写入演示数据（测试订阅源 / 字典规则 / TXT 目录规则 / 规则订阅），仅当库为空时执行。
+    /// UI 自动化下写入演示数据（测试订阅源 / 字典规则 / TXT 目录规则 / 规则订阅 / 高亮规则），仅当库为空时执行。
     func seedUITestRSSFixtureIfNeeded() async {
         #if DEBUG
         guard ProcessInfo.processInfo.arguments.contains("--uitest-rss-fixture"), let store else { return }
@@ -462,8 +462,10 @@ extension AppEnvironment {
         for rule in fixture.dictRules { try? await store.saveDictRule(rule) }
         for rule in fixture.txtRules { try? await store.saveTxtTocRule(rule) }
         for sub in fixture.ruleSubs { try? await store.saveRuleSub(sub) }
+        for rule in fixture.highlightRules { try? await store.saveHighlightRule(rule) }
         await refreshRss()
         await refreshRssRules()
+        await refreshHighlightRules()
         #endif
     }
 }

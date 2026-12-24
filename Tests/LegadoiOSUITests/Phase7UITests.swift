@@ -151,6 +151,17 @@ final class Phase7UITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["订阅缓存"].waitForExistence(timeout: 8), "订阅缓存页未出现")
         XCTAssertTrue(anyElement(in: app, id: "rssCache.maxPerSource").waitForExistence(timeout: 5), "缺少订阅缓存上限设置")
         attachScreenshot(named: "phase7-12-rss-cache")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        // 高亮规则（夹具提供多分组 / 启停状态规则）
+        for _ in 0..<8 { app.swipeDown(velocity: .fast) }
+        let highlightEntry = anyElement(in: app, id: "profile.highlightRules")
+        scrollTo(highlightEntry, in: app)
+        XCTAssertTrue(highlightEntry.waitForExistence(timeout: 5), "我的页缺少高亮规则入口")
+        highlightEntry.tap()
+        XCTAssertTrue(app.navigationBars["高亮规则"].waitForExistence(timeout: 8), "高亮规则页未出现")
+        XCTAssertTrue(anyElement(in: app, id: "highlightRules.groupChip.all").waitForExistence(timeout: 5), "缺少高亮规则分组筛选")
+        attachScreenshot(named: "phase7-13-highlight-rules")
     }
 
     // MARK: - Helpers

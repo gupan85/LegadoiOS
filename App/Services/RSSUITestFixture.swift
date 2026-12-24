@@ -1,6 +1,7 @@
 import Foundation
 import LegadoCore
 import LegadoNetwork
+import LegadoReader
 
 #if DEBUG
 /// UI 自动化离线夹具（仅 Debug 构建、且启动参数含 `--uitest-rss-fixture` 时启用）：
@@ -18,6 +19,7 @@ enum RSSUITestFixture {
         let dictRules: [DictRule]
         let txtRules: [TxtTocRule]
         let ruleSubs: [RuleSub]
+        let highlightRules: [HighlightRule]
     }
 
     static let feedURL = "https://rss.fixture.test/feed"
@@ -157,11 +159,33 @@ enum RSSUITestFixture {
             id: 3, name: "备用订阅", url: "https://rule-sub.fixture.test/backup.json", type: 1,
             autoUpdate: false, enabled: false, customOrder: 3, update: 0, updateInterval: 1, silentUpdate: false
         )
+        // 高亮规则：覆盖多分组 / 未分组、启停、字面量与正则、填充与下划线样式。
+        let hr1 = HighlightRule(
+            id: 1, name: "重点名词高亮", pattern: "主角|少年", isRegex: true,
+            isEnabled: true, style: HighlightStyle.rulePresets[0].style.jsonString(),
+            order: 0, group: "阅读", applyToTitle: true, applyToBody: true
+        )
+        let hr2 = HighlightRule(
+            id: 2, name: "对话标记", pattern: "「[^」]+」", isRegex: true,
+            isEnabled: true, style: HighlightStyle.rulePresets[5].style.jsonString(),
+            order: 1, group: "阅读", applyToBody: true
+        )
+        let hr3 = HighlightRule(
+            id: 3, name: "推广词下划线", pattern: "广告|推广", isRegex: false,
+            isEnabled: false, style: HighlightStyle.rulePresets[6].style.jsonString(),
+            order: 2, group: "过滤", applyToBody: true
+        )
+        let hr4 = HighlightRule(
+            id: 4, name: "章节标题标记", pattern: "第.+章", isRegex: true,
+            isEnabled: true, style: HighlightStyle.rulePresets[2].style.jsonString(),
+            order: 3, group: nil, applyToTitle: true
+        )
         return Seed(
             sources: [source, tech, night, design],
             dictRules: [dict, dict2, dict3],
             txtRules: [txt, txt2, txt3],
-            ruleSubs: [sub, sub2, sub3]
+            ruleSubs: [sub, sub2, sub3],
+            highlightRules: [hr1, hr2, hr3, hr4]
         )
     }
 }

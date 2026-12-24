@@ -12,6 +12,9 @@ struct HighlightRulesView: View {
     /// 分组筛选：nil = 全部；空串 = 未分组；其余为分组名。
     @State private var groupFilter: String?
 
+    @ScaledMetric(relativeTo: .footnote) private var chipsTopSpacing: CGFloat = 12
+    @ScaledMetric(relativeTo: .footnote) private var chipsBottomSpacing: CGFloat = 12
+
     private var rules: [HighlightRule] { app.globalHighlightRules }
 
     /// 规则中出现的分组（按规则顺序去重）。
@@ -52,6 +55,18 @@ struct HighlightRulesView: View {
     }
 
     var body: some View {
+        VStack(spacing: 0) {
+            if !groups.isEmpty {
+                groupChips
+                    .padding(.top, chipsTopSpacing)
+                    .padding(.bottom, chipsBottomSpacing)
+            }
+            ruleList
+        }
+        .background(theme.background)
+    }
+
+    private var ruleList: some View {
         List {
             if rules.isEmpty {
                 ContentUnavailableView {
@@ -62,10 +77,6 @@ struct HighlightRulesView: View {
                 .listRowBackground(Color.clear)
                 .accessibilityIdentifier("highlightRules.empty")
             } else {
-                groupChips
-                    .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
                 if filteredRules.isEmpty {
                     ContentUnavailableView {
                         Label("该分组没有规则", systemImage: "highlighter")
@@ -107,8 +118,9 @@ struct HighlightRulesView: View {
                 }
             }
         }
+        .listStyle(.insetGrouped)
+        .contentMargins(.top, 0, for: .scrollContent)
         .scrollContentBackground(.hidden)
-        .background(theme.background)
         .navigationTitle("高亮规则")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -149,7 +161,7 @@ struct HighlightRulesView: View {
                     }
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, LegadoManageMetrics.rowHorizontalInset)
         }
     }
 
@@ -168,41 +180,42 @@ struct HighlightRulesView: View {
     }
 
     private func ruleRow(_ rule: HighlightRule) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    styleSwatch(rule)
-                    Text(rule.name.isEmpty ? "未命名规则" : rule.name)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(theme.textPrimary)
-                    if let group = rule.group, !group.isEmpty {
-                        Text(group)
-                            .font(.caption2)
-                            .foregroundStyle(theme.textSecondary)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(theme.textSecondary.opacity(0.12), in: Capsule())
-                    }
-                    if !rule.isEnabled {
-                        Text("已停用")
-                            .font(.caption2)
-                            .foregroundStyle(.orange)
-                    }
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                styleSwatch(rule)
+                Text(rule.name.isEmpty ? "未命名规则" : rule.name)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(theme.textPrimary)
+                if let group = rule.group, !group.isEmpty {
+                    Text(group)
+                        .font(.caption2)
+                        .foregroundStyle(theme.textSecondary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(theme.textSecondary.opacity(0.12), in: Capsule())
                 }
-                Text("\(rule.isRegex ? "正则" : "字面量") · \(rule.pattern)")
-                    .font(.caption.monospaced())
-                    .foregroundStyle(theme.textSecondary)
-                    .lineLimit(2)
-                Text(scopeSummary(rule))
-                    .font(.caption2)
-                    .foregroundStyle(theme.textSecondary)
-                    .lineLimit(2)
+                if !rule.isEnabled {
+                    Text("已停用")
+                        .font(.caption2)
+                        .foregroundStyle(.orange)
+                }
             }
-            .contentShape(Rectangle())
-            .onTapGesture { editingRule = rule }
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("highlightRules.row.\(rule.id)")
-            Spacer(minLength: 4)
+            Text("\(rule.isRegex ? "正则" : "字面量") · \(rule.pattern)")
+                .font(.caption.monospaced())
+                .foregroundStyle(theme.textSecondary)
+                .lineLimit(2)
+            Text(scopeSummary(rule))
+                .font(.caption2)
+                .foregroundStyle(theme.textSecondary)
+                .lineLimit(2)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { editingRule = rule }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("highlightRules.row.\(rule.id)")
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.trailing, LegadoManageMetrics.trailingAccessoryWidth)
+        .overlay(alignment: .trailing) {
             Toggle("", isOn: Binding(
                 get: { rule.isEnabled },
                 set: { value in setEnabled(rule, value) }
