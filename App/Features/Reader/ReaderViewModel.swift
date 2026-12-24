@@ -932,11 +932,20 @@ final class ReaderViewModel {
 
     /// 预取相邻章节正文/分页，并预渲染边界页位图（下一章首单元 / 上一章末单元，后台绘制）。
     private func prefetchNeighbors(around index: Int, layoutPlan: ReaderLayoutPlan) {
+        // Android 在章节加载/切换时触发 preDownload：当前章 ±1 之外再按 preDownloadNum 预取。
+        app.scheduleAutoPreDownload(book: book, chapters: chapters, around: index)
         for target in [index + 1, index - 1] where target >= 0 && target < chapters.count {
             Task { [weak self] in
                 guard let self else { return }
                 do {
                     let processed = try await self.processedContent(for: target)
+                    // ±1 章的原始正文也写入持久化章节缓存（仅 preDownloadNum >= 2 时）。
+                    if let raw = self.rawContentCache[target] {
+                        await self.app.saveAutoPreDownloadedChapter(
+                            book: self.book, chapter: self.chapters[target],
+                            title: raw.title, content: raw.content
+                        )
+                    }
                     let neighborPages = await self.pages(for: processed, chapterIndex: target, layoutPlan: layoutPlan)
                     self.prefetchBoundaryImage(
                         target: target, processed: processed, chapterPages: neighborPages, layoutPlan: layoutPlan
@@ -1693,6 +1702,7 @@ final class ReaderViewModel {
         volumeKeyObserver?.stop()
         volumeKeyObserver = nil
         review.cancelAll()
+        app.cancelAutoPreDownload()
     }
 
     // MARK: - 段评（Phase 9）

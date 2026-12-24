@@ -58,6 +58,11 @@ final class AppEnvironment {
     var chapterCacheRunning = false
     var chapterCacheLastResult: ChapterCacheRunResult?
     @ObservationIgnored var activeChapterCacheService: ChapterCacheService?
+    /// 阅读时预下载：当前书/章的后台任务与状态。与手动章节缓存任务相互独立。
+    @ObservationIgnored var autoPreDownloadTask: Task<Void, Never>?
+    @ObservationIgnored var autoPreDownloadKey: String?
+    @ObservationIgnored var autoPreDownloadGeneration = 0
+    @ObservationIgnored var activeAutoPreDownloadService: ChapterCacheService?
     /// Phase 6：导出任务进度与结果。
     var exportProgress: ExportProgress?
     var exportRunning = false

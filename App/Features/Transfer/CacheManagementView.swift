@@ -77,6 +77,10 @@ struct CacheManagementView: View {
                     Text("单本大小上限：\(app.settings.chapterCacheMaxBytesPerBook / 1_048_576) MB")
                 }
                 .accessibilityIdentifier("cache.chapter.maxBytes")
+                Stepper(value: preDownloadNumBinding, in: 0...20, step: 1) {
+                    Text("预下载：\(app.settings.preDownloadNum) 章（默认 2）")
+                }
+                .accessibilityIdentifier("cache.chapter.preDownloadNum")
                 Button("清空章节缓存", role: .destructive) {
                     Task { await app.clearChapterCache() }
                 }
@@ -84,7 +88,7 @@ struct CacheManagementView: View {
             } header: {
                 Text("章节缓存")
             } footer: {
-                Text("缓存正文供离线阅读。单本超限时按最久未使用章节淘汰；修改上限后可在各书详情页或下方列表按上限清理。")
+                Text("缓存正文供离线阅读。单本超限时按最久未使用章节淘汰；修改上限后可在各书详情页或下方列表按上限清理。阅读时自动预下载当前章前后章节：前 +2..+N、后 -2..-min(5,N)，±1 按需加载；N < 2 时关闭额外预下载。")
             }
 
             Section("按书缓存") {
@@ -166,6 +170,15 @@ struct CacheManagementView: View {
             get: { Int(app.settings.chapterCacheMaxBytesPerBook / 1_048_576) },
             set: { newValue in
                 app.updateSettings { $0.chapterCacheMaxBytesPerBook = Int64(newValue) * 1_048_576 }
+            }
+        )
+    }
+
+    private var preDownloadNumBinding: Binding<Int> {
+        Binding(
+            get: { app.settings.preDownloadNum },
+            set: { newValue in
+                app.updateSettings { $0.preDownloadNum = newValue }
             }
         )
     }

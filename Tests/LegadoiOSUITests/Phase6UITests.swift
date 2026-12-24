@@ -20,6 +20,9 @@ final class Phase6UITests: XCTestCase {
         cacheEntry.tap()
         XCTAssertTrue(app.navigationBars["缓存管理"].waitForExistence(timeout: 8), "缓存管理页未出现")
         XCTAssertTrue(anyElement(in: app, id: "cache.audio.maxBytes").waitForExistence(timeout: 5), "缺少音频缓存上限设置")
+        let preDownload = anyElement(in: app, id: "cache.chapter.preDownloadNum")
+        scrollTo(preDownload, in: app)
+        XCTAssertTrue(preDownload.waitForExistence(timeout: 5), "缺少阅读预下载章数设置")
         attachScreenshot(named: "phase6-01-cache-management")
         app.navigationBars.buttons.element(boundBy: 0).tap()
 

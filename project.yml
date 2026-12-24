@@ -82,6 +82,8 @@ targets:
         CFBundleDisplayName: 阅读
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        CFBundleLocalizations:
+          - zh-Hans
         CFBundleIcons:
           CFBundlePrimaryIcon:
             CFBundleIconFiles:

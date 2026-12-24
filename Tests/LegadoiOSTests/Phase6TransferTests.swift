@@ -147,4 +147,39 @@ struct Phase6TransferTests {
         #expect(await app.handleBackgroundTask(identifier: "unknown.identifier") == false)
         #expect(await app.handleBackgroundTask(identifier: ids[2]) == true)
     }
+
+    @Test("阅读自动预下载：相邻章正文持久化、不覆盖已有缓存，N<2 时不写")
+    func readingAutoPreDownloadPersistsNeighbors() async throws {
+        let app = try await makeEnvironment()
+        let book = try await sampleBook(in: app)
+        let chapters = try await app.readingChapters(for: book)
+        let store = try #require(app.store)
+        #expect(chapters.count == 12)
+        var networkBook = book
+        networkBook.bookUrl = "https://example.org/book/1"
+        networkBook.origin = "https://example.org/source"
+        networkBook.originName = "测试源"
+        #expect(networkBook.isLocal == false)
+
+        app.updateSettings { $0.preDownloadNum = 2 }
+        await app.saveAutoPreDownloadedChapter(
+            book: networkBook, chapter: chapters[1], title: "预取标题", content: "预取正文-1"
+        )
+        let cached = try #require(try await store.cachedChapter(bookUrl: networkBook.bookUrl, chapterIndex: chapters[1].index))
+        #expect(cached.title == "预取标题")
+        #expect(cached.content == "预取正文-1")
+
+        // 已有的缓存（无论是手动缓存还是上一轮预下载）不能被覆盖。
+        await app.saveAutoPreDownloadedChapter(
+            book: networkBook, chapter: chapters[1], title: "被覆盖", content: "被覆盖"
+        )
+        let after = try #require(try await store.cachedChapter(bookUrl: networkBook.bookUrl, chapterIndex: chapters[1].index))
+        #expect(after.content == "预取正文-1")
+
+        app.updateSettings { $0.preDownloadNum = 1 }
+        await app.saveAutoPreDownloadedChapter(
+            book: networkBook, chapter: chapters[2], title: "预取标题", content: "预取正文-2"
+        )
+        #expect(try await store.cachedChapter(bookUrl: networkBook.bookUrl, chapterIndex: chapters[2].index) == nil)
+    }
 }

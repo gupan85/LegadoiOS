@@ -23,6 +23,7 @@ struct AppSmokeTests {
         #expect(defaults.appearanceMode == .system)
         #expect(defaults.selectedThemeName == "默认")
         #expect(defaults.searchThreadCount == 6)
+        #expect(defaults.preDownloadNum == 2)
         let data = try JSONEncoder().encode(defaults)
         let decoded = try JSONDecoder().decode(AppSettings.self, from: data)
         #expect(decoded == defaults)
@@ -66,5 +67,17 @@ struct AppSmokeTests {
         #expect(localizations.contains("zh-Hans"))
         #expect(Bundle.main.developmentLocalization == "zh-Hans")
         #expect(Bundle.main.preferredLocalizations.contains("zh-Hans"))
+    }
+
+    @Test("自动预下载下标对齐 Android preDownload 的前后范围")
+    func preDownloadIndicesMatchAndroid() {
+        #expect(AppEnvironment.autoPreDownloadIndices(current: 5, chapterCount: 20, preDownloadNum: 2) == [7, 3])
+        #expect(AppEnvironment.autoPreDownloadIndices(current: 5, chapterCount: 20, preDownloadNum: 4) == [7, 8, 9, 3, 2, 1])
+        #expect(AppEnvironment.autoPreDownloadIndices(current: 0, chapterCount: 5, preDownloadNum: 2) == [2])
+        #expect(AppEnvironment.autoPreDownloadIndices(current: 19, chapterCount: 20, preDownloadNum: 5) == [17, 16, 15, 14])
+        #expect(AppEnvironment.autoPreDownloadIndices(current: 5, chapterCount: 20, preDownloadNum: 1).isEmpty)
+        #expect(AppEnvironment.autoPreDownloadIndices(current: 5, chapterCount: 20, preDownloadNum: 0).isEmpty)
+        #expect(AppEnvironment.autoPreDownloadIndices(current: 20, chapterCount: 20, preDownloadNum: 2).isEmpty)
+        #expect(AppEnvironment.autoPreDownloadIndices(current: 5, chapterCount: 6, preDownloadNum: 4) == [3, 2, 1])
     }
 }

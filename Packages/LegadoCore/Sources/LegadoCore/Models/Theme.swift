@@ -94,6 +94,8 @@ public struct AppSettings: Codable, Sendable, Hashable {
     public var chapterCacheMaxChaptersPerBook: Int
     /// 每本书章节缓存总字节上限（默认 20MB）。
     public var chapterCacheMaxBytesPerBook: Int64
+    /// 阅读时自动预下载章数（Android `AppConfig.preDownloadNum` 对齐；默认 2，小于 2 关闭额外范围）。
+    public var preDownloadNum: Int
     // 备份 / WebDAV / 同步 / 自动任务（Phase 6）
     public var autoBackupEnabled: Bool
     public var autoBackupIntervalDays: Int
@@ -150,6 +152,7 @@ public struct AppSettings: Codable, Sendable, Hashable {
         audioCacheMaxFiles: Int = 500,
         chapterCacheMaxChaptersPerBook: Int = 200,
         chapterCacheMaxBytesPerBook: Int64 = 20 * 1024 * 1024,
+        preDownloadNum: Int = 2,
         autoBackupEnabled: Bool = false,
         autoBackupIntervalDays: Int = 7,
         backupMaxKeepCount: Int = 5,
@@ -194,6 +197,7 @@ public struct AppSettings: Codable, Sendable, Hashable {
         self.audioCacheMaxFiles = audioCacheMaxFiles
         self.chapterCacheMaxChaptersPerBook = chapterCacheMaxChaptersPerBook
         self.chapterCacheMaxBytesPerBook = chapterCacheMaxBytesPerBook
+        self.preDownloadNum = preDownloadNum
         self.autoBackupEnabled = autoBackupEnabled
         self.autoBackupIntervalDays = autoBackupIntervalDays
         self.backupMaxKeepCount = backupMaxKeepCount
@@ -242,6 +246,7 @@ public struct AppSettings: Codable, Sendable, Hashable {
         audioCacheMaxFiles = try c.decodeIfPresent(Int.self, forKey: .audioCacheMaxFiles) ?? d.audioCacheMaxFiles
         chapterCacheMaxChaptersPerBook = try c.decodeIfPresent(Int.self, forKey: .chapterCacheMaxChaptersPerBook) ?? d.chapterCacheMaxChaptersPerBook
         chapterCacheMaxBytesPerBook = try c.decodeIfPresent(Int64.self, forKey: .chapterCacheMaxBytesPerBook) ?? d.chapterCacheMaxBytesPerBook
+        preDownloadNum = try c.decodeIfPresent(Int.self, forKey: .preDownloadNum) ?? d.preDownloadNum
         autoBackupEnabled = try c.decodeIfPresent(Bool.self, forKey: .autoBackupEnabled) ?? d.autoBackupEnabled
         autoBackupIntervalDays = try c.decodeIfPresent(Int.self, forKey: .autoBackupIntervalDays) ?? d.autoBackupIntervalDays
         backupMaxKeepCount = try c.decodeIfPresent(Int.self, forKey: .backupMaxKeepCount) ?? d.backupMaxKeepCount
