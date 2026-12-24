@@ -439,20 +439,8 @@ struct BookshelfView: View {
         }
     }
 
-    private func progressFraction(_ book: Book) -> Double? {
-        guard book.durChapterTime > 0 || book.durChapterIndex > 0 else { return nil }
-        guard book.totalChapterNum > 0 else { return nil }
-        let current = Double(min(max(0, book.durChapterIndex), book.totalChapterNum - 1))
-        return min(1, max(0.02, (current + 1) / Double(book.totalChapterNum)))
-    }
-
-    private func progressPercent(_ book: Book) -> String? {
-        guard let fraction = progressFraction(book) else { return nil }
-        return String(format: "%.0f%%", fraction * 100)
-    }
-
     private func progressText(_ book: Book) -> String? {
-        if let percent = progressPercent(book) {
+        if let percent = book.readingProgressPercent {
             return "已读 \(percent)"
         }
         if let latest = book.latestChapterTitle, !latest.isEmpty {
@@ -463,7 +451,7 @@ struct BookshelfView: View {
 
     @ViewBuilder
     private func progressStrip(_ book: Book) -> some View {
-        if let fraction = progressFraction(book) {
+        if let fraction = book.readingProgressFraction {
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
                     Color.black.opacity(0.28)
@@ -951,7 +939,7 @@ private struct BookRow: View {
                         .lineLimit(1)
                 }
                 HStack(spacing: 6) {
-                    if let percent = Self.progressPercent(book) {
+                    if let percent = book.readingProgressPercent {
                         LegadoTag("已读 \(percent)", systemImage: "chart.bar.fill")
                     }
                     if let format = LocalBookImporter.badge(for: book) {
@@ -967,13 +955,6 @@ private struct BookRow: View {
         }
         .padding(.vertical, 4)
         .contentShape(Rectangle())
-    }
-
-    private static func progressPercent(_ book: Book) -> String? {
-        guard book.totalChapterNum > 0, book.durChapterTime > 0 || book.durChapterIndex > 0 else { return nil }
-        let current = Double(min(max(0, book.durChapterIndex), book.totalChapterNum - 1))
-        let fraction = min(1, max(0.02, (current + 1) / Double(book.totalChapterNum)))
-        return String(format: "%.0f%%", fraction * 100)
     }
 }
 

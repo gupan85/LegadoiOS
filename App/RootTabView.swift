@@ -145,16 +145,25 @@ private struct ReadingAccessoryView: View {
 
     private var subtitle: String {
         guard let book = currentBook else { return "从「发现」搜索或导入书源开始" }
-        if let reading = book.durChapterTitle, !reading.isEmpty { return "读到：\(reading)" }
-        if let latest = book.latestChapterTitle, !latest.isEmpty { return "最新：\(latest)" }
-        return "共 \(app.bookCount) 本藏书"
+        let base: String
+        if let reading = book.durChapterTitle, !reading.isEmpty {
+            base = "读到：\(reading)"
+        } else if let latest = book.latestChapterTitle, !latest.isEmpty {
+            base = "最新：\(latest)"
+        } else {
+            base = "共 \(app.bookCount) 本藏书"
+        }
+        if let percent = book.readingProgressPercent {
+            return "\(base) · \(percent)"
+        }
+        return base
     }
 
     var body: some View {
         Button {
             if let book = currentBook { onOpen(book) }
         } label: {
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 Image(systemName: accessorySymbol)
                     .font(.body.weight(.medium))
                     .foregroundStyle(accessoryAccent)
@@ -175,7 +184,7 @@ private struct ReadingAccessoryView: View {
                         .foregroundStyle(theme.accent)
                 }
             }
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 16)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

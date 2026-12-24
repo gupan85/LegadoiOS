@@ -80,4 +80,21 @@ struct AppSmokeTests {
         #expect(AppEnvironment.autoPreDownloadIndices(current: 20, chapterCount: 20, preDownloadNum: 2).isEmpty)
         #expect(AppEnvironment.autoPreDownloadIndices(current: 5, chapterCount: 6, preDownloadNum: 4) == [3, 2, 1])
     }
+
+    @Test("阅读进度百分比在无进度/首章/末章/越界时的取值")
+    func bookReadingProgressPercent() throws {
+        func makeBook(totalChapterNum: Int, durChapterIndex: Int = 0, durChapterTime: Int64 = 0) -> Book {
+            Book(bookUrl: "test://progress", name: "测试书", totalChapterNum: totalChapterNum,
+                 durChapterIndex: durChapterIndex, durChapterTime: durChapterTime)
+        }
+
+        #expect(makeBook(totalChapterNum: 50).readingProgressPercent == nil)
+        #expect(makeBook(totalChapterNum: 0, durChapterIndex: 1).readingProgressPercent == nil)
+        #expect(makeBook(totalChapterNum: 50, durChapterTime: 1).readingProgressPercent == "2%")
+        #expect(makeBook(totalChapterNum: 400, durChapterIndex: 7, durChapterTime: 1).readingProgressPercent == "2%")
+        #expect(makeBook(totalChapterNum: 50, durChapterIndex: 49, durChapterTime: 1).readingProgressPercent == "100%")
+        #expect(makeBook(totalChapterNum: 50, durChapterIndex: 999, durChapterTime: 1).readingProgressPercent == "100%")
+        let fraction = try #require(makeBook(totalChapterNum: 50, durChapterIndex: 7, durChapterTime: 1).readingProgressFraction)
+        #expect(abs(fraction - 0.16) < 1e-9)
+    }
 }
