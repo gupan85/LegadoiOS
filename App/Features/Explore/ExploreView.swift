@@ -45,7 +45,10 @@ struct ExploreView: View {
                     batchBar
                 }
             }
-            .task { await model.loadHistory(app: app) }
+            .task {
+                await model.loadHistory(app: app)
+                model.loadFilterPreference(app: app)
+            }
             .task(id: sourceSignature) {
                 model.syncExploreSources(app: app)
             }
@@ -74,7 +77,7 @@ struct ExploreView: View {
     }
 
     private var titleFilterBinding: Binding<Bool> {
-        Binding(get: { model.filtersUnmatchedResults }, set: { model.filtersUnmatchedResults = $0 })
+        Binding(get: { model.filtersUnmatchedResults }, set: { model.setFiltersUnmatchedResults($0, app: app) })
     }
 
     // MARK: - Toolbar / batch bar
@@ -221,7 +224,7 @@ struct ExploreView: View {
             }
             if model.allResultBooks.count > 0 {
                 Toggle(isOn: titleFilterBinding) {
-                    Text("只看书名/作者含「\(model.submittedQuery)」")
+                    Text("只看书名/作者/分类含「\(model.submittedQuery)」")
                         .font(.caption)
                         .foregroundStyle(theme.textSecondary)
                 }
@@ -250,10 +253,10 @@ struct ExploreView: View {
                     ContentUnavailableView {
                         Label("已隐藏不匹配的结果", systemImage: "line.3.horizontal.decrease.circle")
                     } description: {
-                        Text("书源返回了 \(model.allResultBooks.count) 本结果，但书名和作者都不含「\(model.submittedQuery)」。")
+                        Text("书源返回了 \(model.allResultBooks.count) 本结果，但书名、作者和分类都不含「\(model.submittedQuery)」。")
                     }
                     Button("显示全部 \(model.allResultBooks.count) 本") {
-                        model.filtersUnmatchedResults = false
+                        model.setFiltersUnmatchedResults(false, app: app)
                     }
                     .buttonStyle(.bordered)
                 }
@@ -308,7 +311,7 @@ struct ExploreView: View {
                                 .foregroundStyle(theme.textSecondary)
                                 .lineLimit(1)
                         }
-                        LegadoTag(book.originName.isEmpty ? "未知来源" : book.originName, systemImage: "square.stack.3d.up")
+                        LegadoTag(originTag(for: book), systemImage: "square.stack.3d.up")
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -668,6 +671,11 @@ struct ExploreView: View {
 
     private func sourceType(for book: SearchBook) -> Int {
         app.source(for: book.origin)?.bookSourceType.rawValue ?? 0
+    }
+
+    private func originTag(for book: SearchBook) -> String {
+        let base = book.originName.isEmpty ? "未知来源" : book.originName
+        return book.originCount > 1 ? "\(base) 等 \(book.originCount) 个来源" : base
     }
 
     private func toggleSelection(_ book: SearchBook) {

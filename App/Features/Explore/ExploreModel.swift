@@ -74,17 +74,15 @@ final class ExploreModel {
         let key = "\(outcomeRevision)#\(filtersUnmatchedResults)#\(submittedQuery)"
         if let cache = resultCache, cache.key == key { return cache }
         let books = outcomes.flatMap(\.books)
+        let query = Self.normalizedSearchText(submittedQuery)
+        let all = Self.mergedResults(from: books, query: query, includeOther: true)
         let filtered: [SearchBook]
-        if filtersUnmatchedResults, !submittedQuery.isEmpty {
-            let query = Self.normalizedSearchText(submittedQuery)
-            filtered = query.isEmpty ? books : books.filter { book in
-                Self.normalizedSearchText(book.name).contains(query)
-                    || Self.normalizedSearchText(book.author).contains(query)
-            }
+        if filtersUnmatchedResults, !query.isEmpty {
+            filtered = Self.mergedResults(from: books, query: query, includeOther: false)
         } else {
-            filtered = books
+            filtered = all
         }
-        let cache = ResultCache(key: key, all: books, filtered: filtered)
+        let cache = ResultCache(key: key, all: all, filtered: filtered)
         resultCache = cache
         return cache
     }
@@ -99,6 +97,76 @@ final class ExploreModel {
     static func normalizedSearchText(_ text: String) -> String {
         text.folding(options: [.caseInsensitive, .widthInsensitive], locale: .current)
             .filter { !$0.isWhitespace }
+    }
+
+    private struct MergeKey: Hashable {
+        let name: String
+        let author: String
+    }
+
+    private enum MatchBucket: Int {
+        case equal, tag, contains, other
+    }
+
+    private static func matchBucket(for book: SearchBook, query: String) -> MatchBucket {
+        let name = normalizedSearchText(book.name)
+        let author = normalizedSearchText(book.author)
+        if name == query || author == query { return .equal }
+        if let kind = book.kind, normalizedSearchText(kind).contains(query) { return .tag }
+        if name.contains(query) || author.contains(query) { return .contains }
+        return .other
+    }
+
+    /// 对齐 Android `SearchModel.mergeItems`：同名同作者跨源合并 origins，
+    /// 精准匹配的四档按「完全相等 → 分类 → 书名/作者包含 → 其它」排序；
+    /// 前三档内按来源数稳定降序，其它档保持来源顺序。
+    /// `includeOther == false` 即精准搜索（把其它档在进入合并前就丢掉）。
+    static func mergedResults(from books: [SearchBook], query: String, includeOther: Bool) -> [SearchBook] {
+        var buckets = Array(repeating: [SearchBook](), count: 4)
+        var indexMaps = Array(repeating: [MergeKey: Int](), count: 4)
+        for sourceBook in books {
+            let bucket = matchBucket(for: sourceBook, query: query).rawValue
+            if bucket == 3, !includeOther { continue }
+            var book = sourceBook
+            if book.origins.isEmpty { book.origins = [book.origin] }
+            let key = MergeKey(name: book.name, author: book.author)
+            if let index = indexMaps[bucket][key] {
+                if !buckets[bucket][index].origins.contains(book.origin) {
+                    buckets[bucket][index].origins.append(book.origin)
+                }
+            } else {
+                indexMaps[bucket][key] = buckets[bucket].count
+                buckets[bucket].append(book)
+            }
+        }
+        var merged: [SearchBook] = []
+        for bucket in 0..<3 {
+            merged.append(contentsOf: sortedByOriginCount(buckets[bucket]))
+        }
+        if includeOther { merged.append(contentsOf: buckets[3]) }
+        return merged
+    }
+
+    private static func sortedByOriginCount(_ books: [SearchBook]) -> [SearchBook] {
+        books.enumerated().sorted { lhs, rhs in
+            if lhs.element.originCount != rhs.element.originCount {
+                return lhs.element.originCount > rhs.element.originCount
+            }
+            return lhs.offset < rhs.offset
+        }.map(\.element)
+    }
+
+    /// 把 AppSettings 中持久化的过滤开关读入当前搜索状态。
+    func loadFilterPreference(app: AppEnvironment) {
+        filtersUnmatchedResults = app.settings.searchFilterUnmatchedResults
+    }
+
+    /// 更新过滤开关并写回 AppSettings，跨启动保留选择。
+    func setFiltersUnmatchedResults(_ enabled: Bool, app: AppEnvironment) {
+        filtersUnmatchedResults = enabled
+        if app.settings.searchFilterUnmatchedResults != enabled {
+            app.updateSettings { $0.searchFilterUnmatchedResults = enabled }
+        }
     }
 
     // MARK: - 搜索历史

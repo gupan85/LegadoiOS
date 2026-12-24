@@ -326,13 +326,17 @@ public struct SearchBook: Codable, Sendable, Hashable, Identifiable {
     public var lastChapter: String?
     public var updateTime: String?
     public var wordCount: String?
+    /// 搜索跨源合并后的来源（Web 书源 URL）。空数组代表只有 `origin` 这一个来源。
+    public var origins: [String] = []
 
     public var id: String { "\(origin)|\(bookUrl)" }
+    public var originCount: Int { max(1, origins.count) }
 
     public init(
         bookUrl: String, origin: String, originName: String, name: String, author: String = "",
         kind: String? = nil, intro: String? = nil, coverUrl: String? = nil,
-        lastChapter: String? = nil, updateTime: String? = nil, wordCount: String? = nil
+        lastChapter: String? = nil, updateTime: String? = nil, wordCount: String? = nil,
+        origins: [String] = []
     ) {
         self.bookUrl = bookUrl
         self.origin = origin
@@ -345,6 +349,7 @@ public struct SearchBook: Codable, Sendable, Hashable, Identifiable {
         self.lastChapter = lastChapter
         self.updateTime = updateTime
         self.wordCount = wordCount
+        self.origins = origins
     }
 
     public init(from decoder: Decoder) throws {
@@ -360,6 +365,7 @@ public struct SearchBook: Codable, Sendable, Hashable, Identifiable {
         lastChapter = try c.decodeIfPresent(String.self, forKey: .lastChapter)
         updateTime = try c.decodeIfPresent(String.self, forKey: .updateTime)
         wordCount = try c.decodeIfPresent(String.self, forKey: .wordCount)
+        origins = try c.decodeIfPresent([String].self, forKey: .origins) ?? []
     }
 }
 

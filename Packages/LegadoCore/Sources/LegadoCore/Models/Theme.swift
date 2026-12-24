@@ -125,6 +125,8 @@ public struct AppSettings: Codable, Sendable, Hashable {
     public var appIconName: String
     /// 规则编辑辅助键盘开关（开启时在书源/JS 编辑页显示辅助按键条）。
     public var keyboardAssistEnabled: Bool
+    /// 搜索结果是否默认隐藏书名、作者和分类都不含关键词的条目（Android 精准搜索对齐；默认开）。
+    public var searchFilterUnmatchedResults: Bool
 
     public init(
         appearanceMode: AppearanceMode = .system,
@@ -168,7 +170,8 @@ public struct AppSettings: Codable, Sendable, Hashable {
         rssCacheRetentionDays: Int = 30,
         bottomBarSkin: String = BottomBarSkinCatalog.defaultID,
         appIconName: String = "",
-        keyboardAssistEnabled: Bool = true
+        keyboardAssistEnabled: Bool = true,
+        searchFilterUnmatchedResults: Bool = true
     ) {
         self.appearanceMode = appearanceMode
         self.selectedThemeName = selectedThemeName
@@ -212,6 +215,7 @@ public struct AppSettings: Codable, Sendable, Hashable {
         self.bottomBarSkin = bottomBarSkin
         self.appIconName = appIconName
         self.keyboardAssistEnabled = keyboardAssistEnabled
+        self.searchFilterUnmatchedResults = searchFilterUnmatchedResults
     }
 
     public init(from decoder: Decoder) throws {
@@ -259,6 +263,7 @@ public struct AppSettings: Codable, Sendable, Hashable {
         bottomBarSkin = try c.decodeIfPresent(String.self, forKey: .bottomBarSkin) ?? d.bottomBarSkin
         appIconName = try c.decodeIfPresent(String.self, forKey: .appIconName) ?? d.appIconName
         keyboardAssistEnabled = try c.decodeIfPresent(Bool.self, forKey: .keyboardAssistEnabled) ?? d.keyboardAssistEnabled
+        searchFilterUnmatchedResults = try c.decodeIfPresent(Bool.self, forKey: .searchFilterUnmatchedResults) ?? d.searchFilterUnmatchedResults
     }
 }
 

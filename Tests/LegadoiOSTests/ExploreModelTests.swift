@@ -78,8 +78,9 @@ struct ExploreModelTests {
         }
         #expect(model.isSearching == false)
         #expect(model.outcomes.map(\.sourceName) == ["快源", "慢源"])
-        #expect(model.allResultBooks.count == 4)
-        #expect(model.resultBooks.count == 2)
+        // 两个源返回同名同作者的书，按 Android 的 mergeItems 合并为 1 条。
+        #expect(model.allResultBooks.count == 2)
+        #expect(model.resultBooks.count == 1)
     }
 
     @Test("多源搜索结束时立即补上最后一批结果")
@@ -108,7 +109,7 @@ struct ExploreModelTests {
         }
         #expect(model.isSearching == false)
         #expect(model.outcomes.map(\.sourceName) == ["快源", "慢源"])
-        #expect(model.resultBooks.count == 2)
+        #expect(model.resultBooks.count == 1)
     }
 
     @Test("取消搜索时保留已缓冲的结果")
@@ -227,5 +228,71 @@ struct ExploreModelTests {
         #expect(model.searchNotice == nil)
         #expect(model.outcomes.isEmpty)
         #expect(model.searchFilter == .results)
+    }
+
+    @Test("与安卓对齐：精准搜分四档排序并跨源合并同名同作者")
+    func androidAlignedBucketsSortAndMerge() {
+        let a = "https://a.test"
+        let b = "https://b.test"
+        func book(_ name: String, _ author: String, _ kind: String?, _ origin: String) -> SearchBook {
+            SearchBook(
+                bookUrl: "\(origin)/\(name)", origin: origin,
+                originName: origin == a ? "A源" : "B源",
+                name: name, author: author, kind: kind
+            )
+        }
+        let model = ExploreModel()
+        model.submittedQuery = "斗破"
+        model.outcomes = [
+            SourceSearchOutcome(
+                sourceUrl: a, sourceName: "A源",
+                books: [
+                    book("斗破", "作者甲", nil, a),
+                    book("斗破苍穹", "天蚕土豆", "玄幻", a),
+                    book("天外飞仙", "某作者", "斗破同人", a),
+                    book("斗破残卷", "某乙", nil, a),
+                    book("凡人修仙传", "忘语", nil, a)
+                ],
+                errorMessage: nil, durationMilliseconds: 1
+            ),
+            SourceSearchOutcome(
+                sourceUrl: b, sourceName: "B源",
+                books: [
+                    book("斗破", "作者甲", nil, b),
+                    book("斗破苍穹", "天蚕土豆", "玄幻", b)
+                ],
+                errorMessage: nil, durationMilliseconds: 1
+            )
+        ]
+
+        // 完全相等 → 分类含关键词 → 书名/作者含关键词；同一档内来源数多的排前面。
+        #expect(model.resultBooks.map(\.name) == ["斗破", "天外飞仙", "斗破苍穹", "斗破残卷"])
+        #expect(model.resultBooks[0].originCount == 2)
+        #expect(model.resultBooks[0].origins == [a, b])
+        #expect(model.resultBooks[2].originCount == 2)
+        #expect(model.resultBooks[2].origins == [a, b])
+        #expect(model.resultBooks[3].originCount == 1)
+        // 「其它」档不参与精准过滤，但关闭过滤后按原顺序放在最后。
+        #expect(model.allResultBooks.count == 5)
+        #expect(model.allResultBooks.last?.name == "凡人修仙传")
+        #expect(model.unmatchedResultCount == 1)
+        model.filtersUnmatchedResults = false
+        #expect(model.resultBooks.count == 5)
+    }
+
+    @Test("搜索过滤开关写入 AppSettings 并可跨启动解码")
+    func filterPreferenceRoundTrip() throws {
+        #expect(AppSettings().searchFilterUnmatchedResults)
+        var settings = AppSettings()
+        settings.searchFilterUnmatchedResults = false
+        let data = try JSONEncoder().encode(settings)
+        let decoded = try JSONDecoder().decode(AppSettings.self, from: data)
+        #expect(decoded.searchFilterUnmatchedResults == false)
+
+        // 旧版本 settings JSON 里没有该字段时取默认值 true。
+        var object = try JSONSerialization.jsonObject(with: JSONEncoder().encode(AppSettings())) as! [String: Any]
+        object.removeValue(forKey: "searchFilterUnmatchedResults")
+        let legacyData = try JSONSerialization.data(withJSONObject: object)
+        #expect(try JSONDecoder().decode(AppSettings.self, from: legacyData).searchFilterUnmatchedResults)
     }
 }
