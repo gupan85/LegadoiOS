@@ -32,6 +32,7 @@ final class ExploreModel {
 
     @ObservationIgnored private var searchTask: Task<Void, Never>?
     @ObservationIgnored private var outcomeFlushTask: Task<Void, Never>?
+    @ObservationIgnored private let searchBackgroundKeeper: SearchBackgroundTaskKeeper
     @ObservationIgnored private var searchGeneration = 0
     @ObservationIgnored private var pendingOutcomes: [SourceSearchOutcome] = []
     @ObservationIgnored private var currentSearchMode: SearchMode = .replace
@@ -60,6 +61,10 @@ final class ExploreModel {
 
     @ObservationIgnored private var exploreTask: Task<Void, Never>?
     @ObservationIgnored private var exploreGeneration = 0
+
+    init(searchBackgroundKeeper: SearchBackgroundTaskKeeper = SearchBackgroundTaskKeeper()) {
+        self.searchBackgroundKeeper = searchBackgroundKeeper
+    }
 
     // MARK: - 派生数据
 
@@ -214,6 +219,7 @@ final class ExploreModel {
         searchTask = nil
         outcomeFlushTask?.cancel()
         outcomeFlushTask = nil
+        searchBackgroundKeeper.stop()
         flushPendingOutcomes()
         searchGeneration += 1
         isSearching = false
@@ -229,6 +235,7 @@ final class ExploreModel {
         searchTask = nil
         outcomeFlushTask?.cancel()
         outcomeFlushTask = nil
+        searchBackgroundKeeper.stop()
         pendingOutcomes.removeAll()
         searchGeneration += 1
         submittedQuery = ""
@@ -246,6 +253,7 @@ final class ExploreModel {
         searchTask?.cancel()
         outcomeFlushTask?.cancel()
         outcomeFlushTask = nil
+        searchBackgroundKeeper.stop()
         pendingOutcomes.removeAll()
         searchGeneration += 1
         let generation = searchGeneration
@@ -261,6 +269,8 @@ final class ExploreModel {
         currentSearchMode = mode
         currentSourceOrder = sourceOrder
         let webBook = app.webBook
+        // 让搜索在切到后台后还能利用系统给的临时后台时间继续跑一小段。
+        searchBackgroundKeeper.start()
 
         searchTask = Task {
             let results = await SearchService.search(
@@ -293,6 +303,7 @@ final class ExploreModel {
             self.isSearching = false
             self.isRetrying = false
             self.progress = nil
+            self.searchBackgroundKeeper.stop()
         }
 
         // 每 5 秒把这段时间攒下的结果批量并入界面，避免每一个书源返回都触发整个结果列表重算。
@@ -325,6 +336,12 @@ final class ExploreModel {
                 }
             }
         }
+    }
+
+    /// 从后台回到前台且搜索还在跑时，重新申请后台额度（上次的额度可能已耗尽）。
+    func renewSearchBackgroundTaskIfNeeded() {
+        guard isSearching else { return }
+        searchBackgroundKeeper.start()
     }
 
     private static func mergeRetried(base: [SourceSearchOutcome], retried: [SourceSearchOutcome]) -> [SourceSearchOutcome] {

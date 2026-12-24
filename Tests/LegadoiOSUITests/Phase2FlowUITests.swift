@@ -33,6 +33,9 @@ final class Phase2FlowUITests: XCTestCase {
         alert.buttons["好"].tap()
         XCTAssertTrue(app.staticTexts["消消乐听书"].waitForExistence(timeout: 8), "导入后的书源未显示")
         attachScreenshot(named: "04-source-list")
+        let editButton = app.buttons["sources.edit"].firstMatch
+        XCTAssertTrue(editButton.waitForExistence(timeout: 5), "书源管理顶部缺少编辑按钮")
+        XCTAssertEqual(editButton.label, "编辑", "书源管理顶部编辑按钮应显示中文「编辑」")
 
         // 3. 搜索过滤
         let searchField = app.searchFields.firstMatch

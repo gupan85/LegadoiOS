@@ -1,10 +1,18 @@
 import Testing
 import Foundation
+import UIKit
 @testable import LegadoiOS
 import LegadoCore
 import LegadoStorage
 import LegadoRuleEngine
 import LegadoNetwork
+
+@MainActor
+private final class BackgroundTaskProbe {
+    var begins = 0
+    var ends = 0
+    var expiration: (() -> Void)?
+}
 
 @MainActor
 struct ExploreModelTests {
@@ -294,5 +302,92 @@ struct ExploreModelTests {
         object.removeValue(forKey: "searchFilterUnmatchedResults")
         let legacyData = try JSONSerialization.data(withJSONObject: object)
         #expect(try JSONDecoder().decode(AppSettings.self, from: legacyData).searchFilterUnmatchedResults)
+    }
+
+    @Test("搜索期间申请后台执行时间，额度耗尽后可重新申请，结束后释放")
+    func searchBackgroundKeeperLifecycle() async throws {
+        let searchData = Data(Self.searchHTML.utf8)
+        let client = MockHTTPClient()
+        await client.add(handler: { request in
+            if request.url?.absoluteString.contains("slow.test") == true {
+                try await Task.sleep(for: .seconds(1))
+            }
+            return HTTPResponse(url: request.url!, statusCode: 200, data: searchData)
+        })
+        let store = try LegadoStore.inMemory()
+        try await store.saveBookSources([
+            Self.searchSource(url: "https://fast.test", name: "快源"),
+            Self.searchSource(url: "https://slow.test", name: "慢源")
+        ])
+        let app = AppEnvironment(store: store, http: client)
+        await app.refreshSources()
+
+        let probe = BackgroundTaskProbe()
+        let keeper = SearchBackgroundTaskKeeper(
+            begin: { _, handler in
+                probe.begins += 1
+                probe.expiration = handler
+                return UIBackgroundTaskIdentifier(rawValue: 5_000 + probe.begins)
+            },
+            end: { _ in probe.ends += 1 }
+        )
+        let model = ExploreModel(searchBackgroundKeeper: keeper)
+        model.submitSearch("斗破", app: app)
+
+        #expect(probe.begins == 1)
+        #expect(keeper.isActive)
+
+        // 模拟系统后台额度即将耗尽：必须调用 endBackgroundTask，否则 App 会被强杀。
+        probe.expiration?()
+        #expect(!keeper.isActive)
+        #expect(probe.ends == 1)
+        #expect(keeper.expirationCount == 1)
+
+        // 回前台且搜索仍在进行 → 重新申请后台额度。
+        model.renewSearchBackgroundTaskIfNeeded()
+        #expect(probe.begins == 2)
+        #expect(keeper.isActive)
+
+        let finishDeadline = Date().addingTimeInterval(4)
+        while model.isSearching && Date() < finishDeadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(!model.isSearching)
+        #expect(probe.ends == 2)
+        #expect(!keeper.isActive)
+    }
+
+    @Test("取消搜索会立即释放后台执行时间")
+    func cancelSearchStopsBackgroundKeeper() async throws {
+        let searchData = Data(Self.searchHTML.utf8)
+        let client = MockHTTPClient()
+        await client.add(handler: { request in
+            if request.url?.absoluteString.contains("slow.test") == true {
+                try await Task.sleep(for: .seconds(5))
+            }
+            return HTTPResponse(url: request.url!, statusCode: 200, data: searchData)
+        })
+        let store = try LegadoStore.inMemory()
+        try await store.saveBookSources([
+            Self.searchSource(url: "https://slow.test", name: "慢源")
+        ])
+        let app = AppEnvironment(store: store, http: client)
+        await app.refreshSources()
+
+        let probe = BackgroundTaskProbe()
+        let keeper = SearchBackgroundTaskKeeper(
+            begin: { _, handler in
+                probe.begins += 1
+                probe.expiration = handler
+                return UIBackgroundTaskIdentifier(rawValue: 6_000 + probe.begins)
+            },
+            end: { _ in probe.ends += 1 }
+        )
+        let model = ExploreModel(searchBackgroundKeeper: keeper)
+        model.submitSearch("斗破", app: app)
+        #expect(keeper.isActive)
+        model.cancelSearch()
+        #expect(!keeper.isActive)
+        #expect(probe.ends == 1)
     }
 }

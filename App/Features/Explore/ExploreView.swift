@@ -7,6 +7,7 @@ import LegadoUI
 struct ExploreView: View {
     @Environment(AppEnvironment.self) private var app
     @Environment(\.legadoTheme) private var theme
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var model = ExploreModel()
     @State private var path = NavigationPath()
@@ -51,6 +52,11 @@ struct ExploreView: View {
             }
             .task(id: sourceSignature) {
                 model.syncExploreSources(app: app)
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active {
+                    model.renewSearchBackgroundTaskIfNeeded()
+                }
             }
             .alert("提示", isPresented: Binding(get: { alertMessage != nil }, set: { if !$0 { alertMessage = nil } })) {
                 Button("好", role: .cancel) {}

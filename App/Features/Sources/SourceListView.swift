@@ -27,81 +27,89 @@ struct SourceListView: View {
     var body: some View {
         List(selection: $selection) {
             if !groups.isEmpty {
-                groupChips
-                    .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
+                // groupChips 必须放在独立 Section：否则它会占用 insetGrouped 分组的第一行，
+                // 真正的第一条书源变成「中间行」，顶部圆角就丢了（书源行上方出现直角）。
+                Section {
+                    groupChips
+                        .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                }
             }
             if filteredSources.isEmpty {
-                emptyState
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-            } else {
-                ForEach(filteredSources) { source in
-                    NavigationLink(value: source) {
-                        SourceRow(source: source, isOn: enabledBinding(for: source))
-                    }
-                    .tag(source.bookSourceUrl)
-                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                        Button(role: .destructive) {
-                            pendingDelete = [source.bookSourceUrl]
-                            deletePopoverSourceURL = source.bookSourceUrl
-                        } label: {
-                            Label("删除", systemImage: "trash")
-                        }
-                        Button {
-                            debugSource = source
-                        } label: {
-                            Label("调试", systemImage: "ladybug")
-                        }
-                        .tint(.indigo)
-                    }
-                    .contextMenu {
-                        Button {
-                            debugSource = source
-                        } label: {
-                            Label("调试", systemImage: "ladybug")
-                        }
-                        Button {
-                            UIPasteboard.general.string = source.bookSourceUrl
-                        } label: {
-                            Label("复制 URL", systemImage: "doc.on.doc")
-                        }
-                        Button {
-                            Task { await toggle(source) }
-                        } label: {
-                            Label(source.enabled ? "禁用" : "启用", systemImage: source.enabled ? "pause.circle" : "play.circle")
-                        }
-                        Divider()
-                        Button(role: .destructive) {
-                            pendingDelete = [source.bookSourceUrl]
-                            deletePopoverSourceURL = source.bookSourceUrl
-                        } label: {
-                            Label("删除", systemImage: "trash")
-                        }
-                    }
-                    .popover(
-                        isPresented: deletePopoverBinding(for: source),
-                        attachmentAnchor: .rect(.bounds),
-                        arrowEdge: .top
-                    ) {
-                        DeleteSourcePopover(
-                            sourceName: source.bookSourceName,
-                            count: 1,
-                            onCancel: {
-                                deletePopoverSourceURL = nil
-                                pendingDelete = []
-                            },
-                            onConfirm: {
-                                let urls = pendingDelete
-                                deletePopoverSourceURL = nil
-                                Task { await deleteSources(urls) }
-                            }
-                        )
-                        .presentationCompactAdaptation(.popover)
-                    }
+                Section {
+                    emptyState
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
                 }
-                .onMove(perform: moveSources)
+            } else {
+                Section {
+                    ForEach(filteredSources) { source in
+                        NavigationLink(value: source) {
+                            SourceRow(source: source, isOn: enabledBinding(for: source))
+                        }
+                        .tag(source.bookSourceUrl)
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            Button(role: .destructive) {
+                                pendingDelete = [source.bookSourceUrl]
+                                deletePopoverSourceURL = source.bookSourceUrl
+                            } label: {
+                                Label("删除", systemImage: "trash")
+                            }
+                            Button {
+                                debugSource = source
+                            } label: {
+                                Label("调试", systemImage: "ladybug")
+                            }
+                            .tint(.indigo)
+                        }
+                        .contextMenu {
+                            Button {
+                                debugSource = source
+                            } label: {
+                                Label("调试", systemImage: "ladybug")
+                            }
+                            Button {
+                                UIPasteboard.general.string = source.bookSourceUrl
+                            } label: {
+                                Label("复制 URL", systemImage: "doc.on.doc")
+                            }
+                            Button {
+                                Task { await toggle(source) }
+                            } label: {
+                                Label(source.enabled ? "禁用" : "启用", systemImage: source.enabled ? "pause.circle" : "play.circle")
+                            }
+                            Divider()
+                            Button(role: .destructive) {
+                                pendingDelete = [source.bookSourceUrl]
+                                deletePopoverSourceURL = source.bookSourceUrl
+                            } label: {
+                                Label("删除", systemImage: "trash")
+                            }
+                        }
+                        .popover(
+                            isPresented: deletePopoverBinding(for: source),
+                            attachmentAnchor: .rect(.bounds),
+                            arrowEdge: .top
+                        ) {
+                            DeleteSourcePopover(
+                                sourceName: source.bookSourceName,
+                                count: 1,
+                                onCancel: {
+                                    deletePopoverSourceURL = nil
+                                    pendingDelete = []
+                                },
+                                onConfirm: {
+                                    let urls = pendingDelete
+                                    deletePopoverSourceURL = nil
+                                    Task { await deleteSources(urls) }
+                                }
+                            )
+                            .presentationCompactAdaptation(.popover)
+                        }
+                    }
+                    .onMove(perform: moveSources)
+                }
             }
         }
         .environment(\.editMode, $editMode)
@@ -244,7 +252,13 @@ struct SourceListView: View {
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
-            EditButton()
+            // 不用系统 EditButton：它取的是系统 UI 本地化，和 App 内中文界面不一致时会出现「Edit」。
+            Button(editMode.isEditing ? "完成" : "编辑") {
+                withAnimation {
+                    editMode = editMode.isEditing ? .inactive : .active
+                }
+            }
+            .accessibilityIdentifier("sources.edit")
         }
         ToolbarItem(placement: .topBarTrailing) {
             Menu {

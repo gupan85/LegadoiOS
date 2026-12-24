@@ -304,6 +304,38 @@ final class Phase3FlowUITests: XCTestCase {
         attachScreenshot(named: "31-reader-font-pingfang")
     }
 
+    // MARK: - Test 5: 单本移出书架使用锚定 popover
+
+    @MainActor
+    func testBookshelfRemoveAnchoredPopover() throws {
+        let app = launchFresh()
+        importSampleBook(in: app)
+        let card = app.buttons["bookshelf.book.测试样书"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "导入后书架未显示《测试样书》")
+
+        card.press(forDuration: 1.2)
+        let remove = app.buttons["移出书架"].firstMatch
+        XCTAssertTrue(remove.waitForExistence(timeout: 5), "长按菜单未出现移出书架")
+        remove.tap()
+
+        let confirm = app.buttons["移出 1 本"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5), "移出书架确认 popover 未出现")
+        XCTAssertTrue(app.staticTexts["移出书架"].firstMatch.exists, "popover 缺少标题")
+        attachScreenshot(named: "32-bookshelf-remove-popover")
+
+        // 取消：书还在。
+        app.buttons["取消"].firstMatch.tap()
+        XCTAssertTrue(card.waitForExistence(timeout: 3), "取消后书籍不应消失")
+
+        // 再次长按并确认：书从书架移除。
+        card.press(forDuration: 1.2)
+        XCTAssertTrue(remove.waitForExistence(timeout: 5), "第二次长按未出现移出书架")
+        remove.tap()
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5), "第二次移出确认未出现")
+        confirm.tap()
+        XCTAssertTrue(app.staticTexts["书架还是空的"].waitForExistence(timeout: 8), "确认移出后未回到空态")
+    }
+
     // MARK: - Helpers
 
     @MainActor

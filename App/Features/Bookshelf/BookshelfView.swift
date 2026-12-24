@@ -73,6 +73,8 @@ struct BookshelfView: View {
     @State private var selection = Set<String>()
     @State private var pendingDelete: [String] = []
     @State private var showDeleteConfirm = false
+    /// 单本书移出书架时的确认 popover（锚定在对应书籍上；批量移出仍用底部确认框）。
+    @State private var deletePopoverBookURL: String?
     @State private var alertMessage: String?
 
     @State private var showCreateGroup = false
@@ -365,7 +367,7 @@ struct BookshelfView: View {
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                         Button(role: .destructive) {
                             pendingDelete = [book.bookUrl]
-                            showDeleteConfirm = true
+                            deletePopoverBookURL = book.bookUrl
                         } label: {
                             Label("移除", systemImage: "trash")
                         }
@@ -377,6 +379,26 @@ struct BookshelfView: View {
                         .tint(.indigo)
                     }
                     .contextMenu { bookMenu(book) }
+                    .popover(
+                        isPresented: deletePopoverBinding(for: book),
+                        attachmentAnchor: .rect(.bounds),
+                        arrowEdge: .top
+                    ) {
+                        DeleteBookPopover(
+                            bookName: book.name,
+                            count: 1,
+                            onCancel: {
+                                deletePopoverBookURL = nil
+                                pendingDelete = []
+                            },
+                            onConfirm: {
+                                let urls = pendingDelete
+                                deletePopoverBookURL = nil
+                                Task { await removeBooks(urls) }
+                            }
+                        )
+                        .presentationCompactAdaptation(.popover)
+                    }
                 }
             } header: {
                 Text("共 \(visibleBooks.count) 本藏书 · 书源 \(app.bookSourceCount) 个")
@@ -441,6 +463,26 @@ struct BookshelfView: View {
         .buttonStyle(.plain)
         .contextMenu { bookMenu(book) }
         .accessibilityIdentifier("bookshelf.book.\(book.name)")
+        .popover(
+            isPresented: deletePopoverBinding(for: book),
+            attachmentAnchor: .rect(.bounds),
+            arrowEdge: .top
+        ) {
+            DeleteBookPopover(
+                bookName: book.name,
+                count: 1,
+                onCancel: {
+                    deletePopoverBookURL = nil
+                    pendingDelete = []
+                },
+                onConfirm: {
+                    let urls = pendingDelete
+                    deletePopoverBookURL = nil
+                    Task { await removeBooks(urls) }
+                }
+            )
+            .presentationCompactAdaptation(.popover)
+        }
     }
 
     // MARK: - Continue card
@@ -819,7 +861,7 @@ struct BookshelfView: View {
         Divider()
         Button(role: .destructive) {
             pendingDelete = [book.bookUrl]
-            showDeleteConfirm = true
+            deletePopoverBookURL = book.bookUrl
         } label: {
             Label("移出书架", systemImage: "trash")
         }
@@ -858,9 +900,22 @@ struct BookshelfView: View {
             try await app.removeBooks(urls)
             selection.subtract(urls)
             pendingDelete = []
+            deletePopoverBookURL = nil
         } catch {
             alertMessage = (error as? LegadoError)?.userMessage ?? error.localizedDescription
         }
+    }
+
+    private func deletePopoverBinding(for book: Book) -> Binding<Bool> {
+        Binding(
+            get: { deletePopoverBookURL == book.bookUrl },
+            set: { isPresented in
+                if !isPresented && deletePopoverBookURL == book.bookUrl {
+                    deletePopoverBookURL = nil
+                    pendingDelete = []
+                }
+            }
+        )
     }
 
     private func moveSelection(to groupId: Int64) async {
@@ -1040,6 +1095,44 @@ private struct BookRow: View {
         let current = Double(min(max(0, book.durChapterIndex), book.totalChapterNum - 1))
         let fraction = min(1, max(0.02, (current + 1) / Double(book.totalChapterNum)))
         return String(format: "%.0f%%", fraction * 100)
+    }
+}
+
+/// 单本书「移出书架」确认：锚定到被操作的书，避免底部 action sheet 不知道是哪本书。
+/// 宽度固定、文案可折行但按钮单行，系统会把 popover 夹在屏幕安全区内。
+private struct DeleteBookPopover: View {
+    let bookName: String
+    let count: Int
+    let onCancel: () -> Void
+    let onConfirm: () -> Void
+    @Environment(\.legadoTheme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("移出书架").font(.headline)
+            if !bookName.isEmpty {
+                Text(bookName)
+                    .font(.subheadline.weight(.medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            Text("仅从书架移除并清理阅读记录，本地导入的书会同时删除本地文件，不会删除书源。")
+                .font(.footnote)
+                .foregroundStyle(theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                Spacer(minLength: 0)
+                Button("取消", role: .cancel) { onCancel() }
+                    .buttonStyle(.bordered)
+                    .lineLimit(1)
+                Button("移出 \(count) 本", role: .destructive) { onConfirm() }
+                    .buttonStyle(.borderedProminent)
+                    .lineLimit(1)
+            }
+            .padding(.top, 4)
+        }
+        .padding(18)
+        .frame(width: 300)
     }
 }
 
