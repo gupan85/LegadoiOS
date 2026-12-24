@@ -28,10 +28,17 @@ struct ReaderView: View {
     @State private var model: ReaderViewModel
     @State private var safeInsets = EdgeInsets(top: 59, leading: 0, bottom: 34, trailing: 0)
 
-    init(app: AppEnvironment, book: Book, startChapterIndex: Int? = nil, startChapterPos: Int? = nil) {
+    init(
+        app: AppEnvironment,
+        book: Book,
+        startChapterIndex: Int? = nil,
+        startChapterPos: Int? = nil,
+        autoReadAloudAction: ReaderAutoReadAloudAction = .none
+    ) {
         _model = State(initialValue: ReaderViewModel(
             app: app, book: book,
-            startChapterIndex: startChapterIndex, startChapterPos: startChapterPos
+            startChapterIndex: startChapterIndex, startChapterPos: startChapterPos,
+            autoReadAloudAction: autoReadAloudAction
         ))
     }
 
@@ -412,6 +419,18 @@ private struct ReaderChrome: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 8)
+            Button {
+                model.handleReadAloudPlayPause()
+            } label: {
+                Image(systemName: model.isReadAloudPlaying ? "pause.fill" : "play.fill")
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(colors.text)
+                    .frame(width: 38, height: 38)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(model.readAloudToggleLabel)
+            .accessibilityIdentifier("reader.readAloud.toggle")
             Button {
                 model.toggleBookmark()
             } label: {

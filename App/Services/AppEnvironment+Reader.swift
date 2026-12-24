@@ -2,20 +2,37 @@ import Foundation
 import LegadoCore
 import LegadoReader
 
+/// 进入阅读器后自动执行的朗读动作（来自底栏附属条的朗读控件）。
+enum ReaderAutoReadAloudAction: Hashable {
+    case none
+    case play
+    case previousSentence
+    case nextSentence
+}
+
 /// 全屏阅读器呈现请求：书籍 + 可选起始章节/字符偏移（nil 表示从上次进度继续）。
 struct ReaderPresentation: Identifiable, Hashable {
     let id = UUID()
     var book: Book
     var startChapterIndex: Int?
     var startChapterPos: Int?
+    var autoReadAloudAction: ReaderAutoReadAloudAction = .none
 }
 
 /// AppEnvironment 的阅读器相关扩展：目录加载、章节正文取数、本地书导入。
 extension AppEnvironment {
     /// 全屏打开阅读器（覆盖 Tab 底栏与底部附属条）。
-    func openReader(_ book: Book, startChapterIndex: Int? = nil, startChapterPos: Int? = nil) {
+    func openReader(
+        _ book: Book,
+        startChapterIndex: Int? = nil,
+        startChapterPos: Int? = nil,
+        autoReadAloudAction: ReaderAutoReadAloudAction = .none
+    ) {
         readerPresentation = ReaderPresentation(
-            book: book, startChapterIndex: startChapterIndex, startChapterPos: startChapterPos
+            book: book,
+            startChapterIndex: startChapterIndex,
+            startChapterPos: startChapterPos,
+            autoReadAloudAction: autoReadAloudAction
         )
     }
 

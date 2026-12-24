@@ -47,8 +47,8 @@ struct RootTabView: View {
                 .accessibilityHidden(true)
         )
         .tabViewBottomAccessory {
-            ReadingAccessoryView { book in
-                app.openReader(book)
+            ReadingAccessoryView { book, action in
+                app.openReader(book, autoReadAloudAction: action)
             }
         }
         .fullScreenCover(item: $app.readerPresentation) { item in
@@ -62,7 +62,8 @@ struct RootTabView: View {
                 } else {
                     ReaderView(
                         app: app, book: item.book,
-                        startChapterIndex: item.startChapterIndex, startChapterPos: item.startChapterPos
+                        startChapterIndex: item.startChapterIndex, startChapterPos: item.startChapterPos,
+                        autoReadAloudAction: item.autoReadAloudAction
                     )
                 }
             }
@@ -119,16 +120,34 @@ enum AppTab: Hashable {
     }
 }
 
-/// 底栏上方的小型 Liquid Glass 附属条：继续阅读入口（点击直接进入阅读器）。
+/// 底栏上方的小型 Liquid Glass 附属条：左侧继续阅读入口，右侧平级朗读控件（上一句 / 播放暂停 / 下一句）。
 private struct ReadingAccessoryView: View {
     @Environment(AppEnvironment.self) private var app
     @Environment(\.legadoTheme) private var theme
-    let onOpen: (Book) -> Void
+    let onOpen: (Book, ReaderAutoReadAloudAction) -> Void
 
     private var currentBook: Book? {
         let reading = app.books.filter { $0.durChapterTime > 0 }
         if let latest = reading.max(by: { $0.durChapterTime < $1.durChapterTime }) { return latest }
         return app.books.min { $0.order < $1.order }
+    }
+
+    private var isReadingCurrentBook: Bool {
+        guard let book = currentBook else { return false }
+        return app.readAloud.bookID == book.bookUrl
+    }
+
+    private var isCurrentBookReadAloudActive: Bool {
+        isReadingCurrentBook && app.readAloud.isActive
+    }
+
+    private var isCurrentBookPlaying: Bool {
+        isReadingCurrentBook && app.readAloud.isPlaying
+    }
+
+    private var playPauseLabel: String {
+        if isCurrentBookPlaying { return "暂停朗读" }
+        return isCurrentBookReadAloudActive ? "继续朗读" : "开始朗读"
     }
 
     /// 底栏图集皮肤：默认皮肤保持原有图标与主题强调色；自定义皮肤使用皮肤符号与强调色。
@@ -160,8 +179,51 @@ private struct ReadingAccessoryView: View {
     }
 
     var body: some View {
+        HStack(spacing: 12) {
+            continueReadingButton
+            if let book = currentBook {
+                HStack(spacing: 0) {
+                    AccessoryTransportButton(
+                        symbol: "backward.frame.fill",
+                        label: "上一句",
+                        identifier: "accessory.previousSentence",
+                        enabled: !isCurrentBookReadAloudActive || app.readAloud.canGoPrevItem,
+                        tint: theme.accent
+                    ) {
+                        onOpen(book, .previousSentence)
+                    }
+                    AccessoryTransportButton(
+                        symbol: isCurrentBookPlaying ? "pause.fill" : "play.fill",
+                        label: playPauseLabel,
+                        identifier: "accessory.playPause",
+                        enabled: true,
+                        tint: theme.accent
+                    ) {
+                        if isCurrentBookReadAloudActive {
+                            app.readAloud.togglePlayPause()
+                        } else {
+                            onOpen(book, .play)
+                        }
+                    }
+                    AccessoryTransportButton(
+                        symbol: "forward.frame.fill",
+                        label: "下一句",
+                        identifier: "accessory.nextSentence",
+                        enabled: !isCurrentBookReadAloudActive || app.readAloud.canGoNextItem,
+                        tint: theme.accent
+                    ) {
+                        onOpen(book, .nextSentence)
+                    }
+                }
+            }
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, 6)
+    }
+
+    private var continueReadingButton: some View {
         Button {
-            if let book = currentBook { onOpen(book) }
+            if let book = currentBook { onOpen(book, .none) }
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: accessorySymbol)
@@ -178,18 +240,37 @@ private struct ReadingAccessoryView: View {
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
-                if currentBook != nil {
-                    Image(systemName: "play.fill")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(theme.accent)
-                }
             }
-            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(currentBook == nil)
         .accessibilityIdentifier("accessory.continueReading")
+    }
+}
+
+/// 附属条右侧的平级朗读控件：独立 44pt 命中区，禁用态降低强调色透明度。
+private struct AccessoryTransportButton: View {
+    let symbol: String
+    let label: String
+    let identifier: String
+    let enabled: Bool
+    let tint: Color
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(tint.opacity(enabled ? 1 : 0.35))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(identifier)
     }
 }
 

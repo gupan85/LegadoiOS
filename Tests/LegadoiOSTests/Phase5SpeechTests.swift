@@ -302,6 +302,87 @@ struct Phase5SpeechTests {
         #expect(app.settings.ttsEngine == "")
     }
 
+    // MARK: - 附属条朗读入口（方案 C）
+
+    @Test("附属条进入动作：未激活先启动后跳句、已激活续播/直接跳句、退出即停")
+    func accessoryReadAloudActions() async throws {
+        let (app, _) = try await makeEnvironment()
+        defer { app.readAloud.stop() }
+        let book = try await sampleBook(in: app)
+
+        // 呈现请求携带动作；默认值不影响既有调用
+        app.openReader(book)
+        #expect(app.readerPresentation?.autoReadAloudAction == ReaderAutoReadAloudAction.none)
+        app.openReader(book, autoReadAloudAction: .nextSentence)
+        #expect(app.readerPresentation?.autoReadAloudAction == .nextSentence)
+        #expect(app.readerPresentation?.book.bookUrl == book.bookUrl)
+        app.readerPresentation = nil
+
+        // 未激活 + .play：进入阅读器后从当前页开始朗读
+        let playModel = ReaderViewModel(app: app, book: book, autoReadAloudAction: .play)
+        await playModel.start()
+        #expect(playModel.state == .ready)
+        try await waitUntil { playModel.isReadAloudActive && playModel.aloudHighlight != nil }
+        let controller = app.readAloud
+        #expect(controller.state == .playing)
+        #expect(controller.bookID == book.bookUrl)
+        #expect(controller.currentIndex == 0)
+        #expect(playModel.readAloudToggleLabel == "暂停朗读")
+
+        // 替换为桩引擎，避免系统 TTS 回调时序影响后续断言
+        let stub = StubTTSEngine()
+        controller.switchEngine(selection: .system, engine: stub)
+        #expect(stub.spoken.count == 1)
+
+        // 已激活 + .play：只恢复播放，不重启会话
+        controller.pause()
+        #expect(controller.state == .paused)
+        let resumeModel = ReaderViewModel(app: app, book: book, autoReadAloudAction: .play)
+        await resumeModel.start()
+        #expect(controller.state == .playing)
+        #expect(controller.currentIndex == 0)
+        #expect(stub.resumeCount == 1)
+        #expect(stub.spoken.count == 1)
+
+        // 已激活 + .nextSentence：直接跳下一句，不重启会话
+        let nextModel = ReaderViewModel(app: app, book: book, autoReadAloudAction: .nextSentence)
+        await nextModel.start()
+        #expect(controller.currentIndex == 1)
+        #expect(stub.spoken.count == 2)
+        #expect(stub.spoken.last?.text == controller.currentItem?.text)
+
+        // 已激活 + .previousSentence：回到上一句
+        let prevModel = ReaderViewModel(app: app, book: book, autoReadAloudAction: .previousSentence)
+        await prevModel.start()
+        #expect(controller.currentIndex == 0)
+        #expect(stub.spoken.count == 3)
+
+        // 退出阅读器：显式停止朗读，不留下「下一章加载失败」状态
+        nextModel.suspendForDismiss()
+        #expect(controller.state == .idle)
+        #expect(controller.lastStopReason == .user)
+        #expect(controller.lastError == nil)
+        #expect(nextModel.readAloudToggleLabel == "开始朗读")
+
+        // 未激活 + .nextSentence：启动会话后跳下一句
+        let coldNextModel = ReaderViewModel(app: app, book: book, autoReadAloudAction: .nextSentence)
+        await coldNextModel.start()
+        try await waitUntil { coldNextModel.isReadAloudActive }
+        let stub2 = StubTTSEngine()
+        controller.switchEngine(selection: .system, engine: stub2)
+        #expect(controller.currentIndex == 1)
+        #expect(stub2.spoken.last?.text == controller.currentItem?.text)
+        coldNextModel.suspendForDismiss()
+        #expect(controller.state == .idle)
+
+        // 退出后仍在加载中的启动任务不得开始播放
+        let dismissedModel = ReaderViewModel(app: app, book: book, autoReadAloudAction: .play)
+        dismissedModel.suspendForDismiss()
+        await dismissedModel.start()
+        try await Task.sleep(for: .milliseconds(120))
+        #expect(controller.state == .idle)
+    }
+
     // MARK: - 系统桥（中断 / 耳机 / Now Playing）
 
     @Test("系统桥：音频打断暂停与恢复、耳机拔出暂停、Now Playing 同步")
@@ -315,6 +396,12 @@ struct Phase5SpeechTests {
             bridge.deactivate()
         }
         #expect(MPNowPlayingInfoCenter.default().nowPlayingInfo == nil)
+        // 锁屏/控制中心：禁用 ±15s 跳过，上一首/下一首映射为句跳转
+        let remote = MPRemoteCommandCenter.shared()
+        #expect(!remote.skipForwardCommand.isEnabled)
+        #expect(!remote.skipBackwardCommand.isEnabled)
+        #expect(remote.nextTrackCommand.isEnabled)
+        #expect(remote.previousTrackCommand.isEnabled)
 
         let paragraphs = [
             SpeechParagraph(id: "p0", text: "第一段正文。", chapterPosition: 0),

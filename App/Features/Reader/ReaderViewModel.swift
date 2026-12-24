@@ -205,6 +205,10 @@ final class ReaderViewModel {
     /// 正在后台渲染的页位图缓存键，避免重复提交同一任务。
     @ObservationIgnored private var inFlightRenderKeys: Set<String> = []
     @ObservationIgnored private var didStart = false
+    /// 进入阅读器时携带的待执行朗读动作（执行一次后清空）。
+    @ObservationIgnored private var pendingReadAloudAction: ReaderAutoReadAloudAction
+    /// 阅读器已退出：阻止仍在加载中的朗读启动任务在退出后开始播放。
+    @ObservationIgnored private var isDismissed = false
     @ObservationIgnored private var batteryMonitoringConfigured = false
     @ObservationIgnored private var searchTask: Task<Void, Never>?
     @ObservationIgnored private var searchGeneration = 0
@@ -220,9 +224,16 @@ final class ReaderViewModel {
 
     // MARK: - Init
 
-    init(app: AppEnvironment, book: Book, startChapterIndex: Int? = nil, startChapterPos: Int? = nil) {
+    init(
+        app: AppEnvironment,
+        book: Book,
+        startChapterIndex: Int? = nil,
+        startChapterPos: Int? = nil,
+        autoReadAloudAction: ReaderAutoReadAloudAction = .none
+    ) {
         self.app = app
         self.book = book
+        self.pendingReadAloudAction = autoReadAloudAction
         let targetIndex = startChapterIndex ?? book.durChapterIndex
         let sameChapter = startChapterIndex == nil || startChapterIndex == book.durChapterIndex
         let position = startChapterPos ?? (sameChapter ? book.durChapterPos : 0)
@@ -450,6 +461,7 @@ final class ReaderViewModel {
         await prepareConfiguredFont()
         await loadChapter(chapterIndex, target: .position(pendingPosition), initial: true)
         syncReadAloudAfterInitialLoad()
+        performPendingReadAloudActionIfNeeded()
     }
 
     func retry() {
@@ -1696,13 +1708,16 @@ final class ReaderViewModel {
         }
     }
 
-    /// 退出阅读器时停止自动翻页并释放音量键监听。
+    /// 退出阅读器时停止自动翻页、释放音量键监听，并停止本书朗读。
     func suspendForDismiss() {
+        isDismissed = true
         stopAutoPage()
         volumeKeyObserver?.stop()
         volumeKeyObserver = nil
         review.cancelAll()
         app.cancelAutoPreDownload()
+        // 朗读的 provider/高亮回调依赖本 ViewModel：退出即停，避免播完当前章后误报「下一章加载失败」。
+        if isReadAloudActive { stopReadAloud() }
     }
 
     // MARK: - 段评（Phase 9）
@@ -1886,6 +1901,11 @@ final class ReaderViewModel {
     var isReadingAloudThisBook: Bool { app.readAloud.bookID == book.bookUrl }
     var isReadAloudActive: Bool { isReadingAloudThisBook && app.readAloud.isActive }
     var isReadAloudPlaying: Bool { isReadingAloudThisBook && app.readAloud.isPlaying }
+    /// 顶栏朗读切换按钮的无障碍标签。
+    var readAloudToggleLabel: String {
+        if isReadAloudPlaying { return "暂停朗读" }
+        return isReadAloudActive ? "继续朗读" : "开始朗读"
+    }
     var followReadAloud: Bool { isReadingAloudThisBook ? app.readAloud.followReadAloudPosition : true }
     /// 朗读中但已脱离跟随（手动翻页）时显示「回到朗读位置 / 从当前页朗读」快捷条。
     var showsReadAloudReturnBar: Bool {
@@ -2013,8 +2033,39 @@ final class ReaderViewModel {
         return makeSpeechChapter(from: processed, chapterIndex: index)
     }
 
+    /// 进入阅读器后执行附属条携带的朗读动作：已激活本书时续播/句跳转，否则从当前页启动后再跳转。
+    private func performPendingReadAloudActionIfNeeded() {
+        guard pendingReadAloudAction != .none, !isDismissed, state == .ready else { return }
+        let action = pendingReadAloudAction
+        pendingReadAloudAction = .none
+        switch action {
+        case .none:
+            break
+        case .play:
+            if isReadAloudActive {
+                if app.readAloud.isPaused { app.readAloud.resume() }
+            } else {
+                startReadAloudFromCurrentPosition()
+            }
+        case .previousSentence, .nextSentence:
+            let step: (ReadAloudController) -> Void = { controller in
+                if action == .previousSentence {
+                    _ = controller.previousSentence()
+                } else {
+                    _ = controller.nextSentence()
+                }
+            }
+            if isReadAloudActive {
+                step(app.readAloud)
+            } else {
+                startReadAloudFromCurrentPosition(then: step)
+            }
+        }
+    }
+
     /// 从当前页锚点开始（或重新开始）朗读。新会话会恢复跟随并清空定时器。
-    func startReadAloudFromCurrentPosition() {
+    /// - Parameter then: 会话启动后的同步收尾（如上一句/下一句跳转），避免调用方轮询或延时。
+    func startReadAloudFromCurrentPosition(then: ((ReadAloudController) -> Void)? = nil) {
         guard state == .ready, !pages.isEmpty, chapters.indices.contains(chapterIndex) else { return }
         let currentChapterIndex = chapterIndex
         let startPosition = pages[min(max(0, pageIndex), pages.count - 1)].chapterPosition
@@ -2022,12 +2073,12 @@ final class ReaderViewModel {
         let engine = app.makeSpeechEngine(for: selection)
         let bookUrl = book.bookUrl
         Task { [weak self] in
-            guard let self else { return }
+            guard let self, !self.isDismissed else { return }
             guard let processed = try? await self.processedContent(for: currentChapterIndex) else {
                 self.showToast("当前章节无法朗读")
                 return
             }
-            guard self.state == .ready, self.chapters.indices.contains(currentChapterIndex) else { return }
+            guard !self.isDismissed, self.state == .ready, self.chapters.indices.contains(currentChapterIndex) else { return }
             let speechChapter = self.makeSpeechChapter(from: processed, chapterIndex: currentChapterIndex)
             let controller = self.app.readAloud
             controller.onHighlightChange = { [weak self] highlight in
@@ -2051,6 +2102,7 @@ final class ReaderViewModel {
             if case .failed(let message) = controller.state {
                 self.showToast(message)
             }
+            then?(controller)
         }
     }
 

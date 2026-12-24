@@ -110,10 +110,9 @@ final class ReadAloudSystemBridge: NSObject, @unchecked Sendable {
         center.togglePlayPauseCommand.isEnabled = true
         center.nextTrackCommand.isEnabled = true
         center.previousTrackCommand.isEnabled = true
-        center.skipForwardCommand.isEnabled = true
-        center.skipForwardCommand.preferredIntervals = [15]
-        center.skipBackwardCommand.isEnabled = true
-        center.skipBackwardCommand.preferredIntervals = [15]
+        // TTS 是句子队列，没有秒级时间戳：禁用系统 ±15s 跳过，避免图标语义与实际行为不符。
+        center.skipForwardCommand.isEnabled = false
+        center.skipBackwardCommand.isEnabled = false
         // 锁屏中央按钮应该是播放/暂停切换。不要启用 stopCommand，也不要把
         // Now Playing 标成直播流——iOS 对直播流会把暂停按钮强制画成停止。
         center.stopCommand.isEnabled = false
@@ -122,9 +121,7 @@ final class ReadAloudSystemBridge: NSObject, @unchecked Sendable {
             (center.pauseCommand, center.pauseCommand.addTarget(self, action: #selector(handlePauseCommand(_:)))),
             (center.togglePlayPauseCommand, center.togglePlayPauseCommand.addTarget(self, action: #selector(handleToggleCommand(_:)))),
             (center.nextTrackCommand, center.nextTrackCommand.addTarget(self, action: #selector(handleNextTrackCommand(_:)))),
-            (center.previousTrackCommand, center.previousTrackCommand.addTarget(self, action: #selector(handlePreviousTrackCommand(_:)))),
-            (center.skipForwardCommand, center.skipForwardCommand.addTarget(self, action: #selector(handleSkipForwardCommand(_:)))),
-            (center.skipBackwardCommand, center.skipBackwardCommand.addTarget(self, action: #selector(handleSkipBackwardCommand(_:))))
+            (center.previousTrackCommand, center.previousTrackCommand.addTarget(self, action: #selector(handlePreviousTrackCommand(_:))))
         ]
     }
 
@@ -152,23 +149,11 @@ final class ReadAloudSystemBridge: NSObject, @unchecked Sendable {
     @objc private func handleNextTrackCommand(_ event: MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus {
         lastRemoteCommand = "nextTrack"
         guard controller.isActive else { return .noActionableNowPlayingItem }
-        return controller.nextParagraph() ? .success : .noSuchContent
+        return controller.nextSentence() ? .success : .noSuchContent
     }
 
     @objc private func handlePreviousTrackCommand(_ event: MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus {
         lastRemoteCommand = "previousTrack"
-        guard controller.isActive else { return .noActionableNowPlayingItem }
-        return controller.previousParagraph() ? .success : .noSuchContent
-    }
-
-    @objc private func handleSkipForwardCommand(_ event: MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus {
-        lastRemoteCommand = "skipForward"
-        guard controller.isActive else { return .noActionableNowPlayingItem }
-        return controller.nextSentence() ? .success : .noSuchContent
-    }
-
-    @objc private func handleSkipBackwardCommand(_ event: MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus {
-        lastRemoteCommand = "skipBackward"
         guard controller.isActive else { return .noActionableNowPlayingItem }
         return controller.previousSentence() ? .success : .noSuchContent
     }
