@@ -83,12 +83,19 @@ struct BookshelfView: View {
     @State private var isImportingFile = false
     @State private var showFileImporter = false
 
+    @ScaledMetric(relativeTo: .footnote) private var summaryTopSpacing: CGFloat = 4
+    @ScaledMetric(relativeTo: .footnote) private var summaryBottomSpacing: CGFloat = 4
+
     private var layout: BookshelfLayout { BookshelfLayout(rawValue: layoutRaw) ?? .grid3 }
     private var sort: BookshelfSort { BookshelfSort(rawValue: sortRaw) ?? .manual }
     private var isUITestRun: Bool {
         let args = ProcessInfo.processInfo.arguments
         return args.contains("--uitest-reset") || args.contains("--uitest")
     }
+
+    /// 书架封面统一宽高比（与列表行 48×66 一致）。
+    fileprivate static let listCoverSize = CGSize(width: 48, height: 66)
+    private static let coverAspectRatio = listCoverSize.width / listCoverSize.height
 
     private static let importTypes: [UTType] = {
         var types: [UTType] = [.plainText, .text, .pdf]
@@ -107,6 +114,9 @@ struct BookshelfView: View {
                 VStack(spacing: 0) {
                     if !app.books.isEmpty {
                         groupBar
+                    }
+                    if !visibleBooks.isEmpty {
+                        summaryBar
                     }
                     content
                 }
@@ -292,6 +302,18 @@ struct BookshelfView: View {
         .buttonStyle(.plain)
     }
 
+    // MARK: - Summary
+
+    private var summaryBar: some View {
+        Text("共 \(visibleBooks.count) 本藏书 · 书源 \(app.bookSourceCount) 个")
+            .font(.caption)
+            .foregroundStyle(theme.textSecondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.top, summaryTopSpacing)
+            .padding(.bottom, summaryBottomSpacing)
+    }
+
     // MARK: - Content
 
     @ViewBuilder
@@ -326,7 +348,6 @@ struct BookshelfView: View {
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.top, 4)
             .padding(.bottom, 28)
         }
         .refreshable { await app.refreshBooks() }
@@ -335,14 +356,22 @@ struct BookshelfView: View {
     private var listContent: some View {
         List {
             Section {
-                ForEach(visibleBooks) { book in
+                ForEach(visibleBooks.indices, id: \.self) { index in
+                    let book = visibleBooks[index]
                     Button {
                         handleBookTap(book)
                     } label: {
-                        BookRow(book: book, isEditing: editMode.isEditing, isSelected: selection.contains(book.bookUrl))
+                        BookRow(
+                            book: book,
+                            isEditing: editMode.isEditing,
+                            isSelected: selection.contains(book.bookUrl),
+                            showsSeparator: index < visibleBooks.count - 1
+                        )
                     }
                     .buttonStyle(.plain)
                     .listRowBackground(theme.background)
+                    .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                    .listRowSeparator(.hidden)
                     .accessibilityIdentifier("bookshelf.book.\(book.name)")
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                         Button(role: .destructive) {
@@ -360,10 +389,6 @@ struct BookshelfView: View {
                     }
                     .contextMenu { bookMenu(book) }
                 }
-            } header: {
-                Text("共 \(visibleBooks.count) 本藏书 · 书源 \(app.bookSourceCount) 个")
-                    .font(.caption)
-                    .foregroundStyle(theme.textSecondary)
             }
         }
         .listStyle(.plain)
@@ -375,6 +400,8 @@ struct BookshelfView: View {
 
     private func bookCard(_ book: Book) -> some View {
         let selected = selection.contains(book.bookUrl)
+        let coverHeight: CGFloat = layout == .grid2 ? 220 : 146
+        let coverWidth = coverHeight * Self.coverAspectRatio
         return Button {
             handleBookTap(book)
         } label: {
@@ -382,12 +409,10 @@ struct BookshelfView: View {
                 ZStack(alignment: .topTrailing) {
                     BookCoverView(
                         urlString: book.displayCover,
-                        height: layout == .grid2 ? 220 : 146,
+                        width: coverWidth,
+                        height: coverHeight,
                         cornerRadius: 10
                     )
-                    .overlay(alignment: .bottom) {
-                        progressStrip(book)
-                    }
                     if editMode.isEditing {
                         Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                             .font(.title3)
@@ -434,8 +459,8 @@ struct BookshelfView: View {
         switch (badge, author.isEmpty) {
         case let (badge?, false): return "\(badge) · \(author)"
         case let (badge?, true): return badge
-        case let (nil, false): return author
-        case let (nil, true): return book.originName.isEmpty ? "未知来源" : book.originName
+        case (nil, false): return author
+        case (nil, true): return book.originName.isEmpty ? "未知来源" : book.originName
         }
     }
 
@@ -447,20 +472,6 @@ struct BookshelfView: View {
             return latest
         }
         return nil
-    }
-
-    @ViewBuilder
-    private func progressStrip(_ book: Book) -> some View {
-        if let fraction = book.readingProgressFraction {
-            GeometryReader { proxy in
-                ZStack(alignment: .leading) {
-                    Color.black.opacity(0.28)
-                    theme.accent.frame(width: max(3, proxy.size.width * fraction))
-                }
-            }
-            .frame(height: 3)
-            .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 10, bottomTrailingRadius: 10))
-        }
     }
 
     // MARK: - Empty state
@@ -573,7 +584,7 @@ struct BookshelfView: View {
 
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) {
+        ToolbarItem(placement: .topBarTrailing) {
             if !app.books.isEmpty {
                 Button(editMode.isEditing ? "完成" : "编辑") {
                     withAnimation(.snappy) {
@@ -906,54 +917,68 @@ private struct BookRow: View {
     let book: Book
     var isEditing = false
     var isSelected = false
+    let showsSeparator: Bool
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            if isEditing {
-                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .font(.title3)
-                    .foregroundStyle(isSelected ? theme.accent : theme.textSecondary)
-                    .frame(width: 24, height: 66)
+        VStack(spacing: 0) {
+            HStack(alignment: .top, spacing: 12) {
+                if isEditing {
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        .font(.title3)
+                        .foregroundStyle(isSelected ? theme.accent : theme.textSecondary)
+                        .frame(width: 24, height: BookshelfView.listCoverSize.height)
+                }
+                BookCoverView(
+                    urlString: book.displayCover,
+                    width: BookshelfView.listCoverSize.width,
+                    height: BookshelfView.listCoverSize.height,
+                    cornerRadius: 6
+                )
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(book.name.isEmpty ? "未命名书籍" : book.name)
+                        .font(.headline)
+                        .foregroundStyle(theme.textPrimary)
+                        .lineLimit(1)
+                    if !book.author.isEmpty {
+                        Text(book.author)
+                            .font(.footnote)
+                            .foregroundStyle(theme.textSecondary)
+                            .lineLimit(1)
+                    }
+                    if let reading = book.durChapterTitle, !reading.isEmpty {
+                        Label("读到：\(reading)", systemImage: "bookmark.fill")
+                            .font(.caption)
+                            .foregroundStyle(theme.accent)
+                            .lineLimit(1)
+                    } else if let latest = book.latestChapterTitle, !latest.isEmpty {
+                        Label(latest, systemImage: "clock")
+                            .font(.caption)
+                            .foregroundStyle(theme.textSecondary)
+                            .lineLimit(1)
+                    }
+                    HStack(spacing: 6) {
+                        if let percent = book.readingProgressPercent {
+                            LegadoTag("已读 \(percent)", systemImage: "chart.bar.fill")
+                        }
+                        if let format = LocalBookImporter.badge(for: book) {
+                            LegadoTag(format, systemImage: "doc")
+                        }
+                        LegadoTag(book.originName.isEmpty ? "未知来源" : book.originName, systemImage: "square.stack.3d.up")
+                        if let words = book.wordCount, !words.isEmpty {
+                            LegadoTag(words, systemImage: "textformat.size")
+                        }
+                    }
+                }
+                Spacer(minLength: 0)
             }
-            BookCoverView(urlString: book.displayCover, width: 48, height: 66, cornerRadius: 6)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(book.name.isEmpty ? "未命名书籍" : book.name)
-                    .font(.headline)
-                    .foregroundStyle(theme.textPrimary)
-                    .lineLimit(1)
-                if !book.author.isEmpty {
-                    Text(book.author)
-                        .font(.footnote)
-                        .foregroundStyle(theme.textSecondary)
-                        .lineLimit(1)
-                }
-                if let reading = book.durChapterTitle, !reading.isEmpty {
-                    Label("读到：\(reading)", systemImage: "bookmark.fill")
-                        .font(.caption)
-                        .foregroundStyle(theme.accent)
-                        .lineLimit(1)
-                } else if let latest = book.latestChapterTitle, !latest.isEmpty {
-                    Label(latest, systemImage: "clock")
-                        .font(.caption)
-                        .foregroundStyle(theme.textSecondary)
-                        .lineLimit(1)
-                }
-                HStack(spacing: 6) {
-                    if let percent = book.readingProgressPercent {
-                        LegadoTag("已读 \(percent)", systemImage: "chart.bar.fill")
-                    }
-                    if let format = LocalBookImporter.badge(for: book) {
-                        LegadoTag(format, systemImage: "doc")
-                    }
-                    LegadoTag(book.originName.isEmpty ? "未知来源" : book.originName, systemImage: "square.stack.3d.up")
-                    if let words = book.wordCount, !words.isEmpty {
-                        LegadoTag(words, systemImage: "textformat.size")
-                    }
-                }
+            .padding(.vertical, 4)
+            if showsSeparator {
+                Rectangle()
+                    .fill(theme.separator.opacity(0.6))
+                    .frame(height: 0.5)
+                    .padding(.top, 4)
             }
-            Spacer(minLength: 0)
         }
-        .padding(.vertical, 4)
         .contentShape(Rectangle())
     }
 }

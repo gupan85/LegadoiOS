@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import LegadoUI
 
-/// 书籍封面：异步加载 + 占位图标；支持固定尺寸（列表行）或自适应比例（网格）。
+/// 书籍封面：异步加载 + 占位图标；支持固定尺寸或自适应填满容器。
 struct BookCoverView: View {
     @Environment(\.legadoTheme) private var theme
 
