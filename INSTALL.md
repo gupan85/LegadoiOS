@@ -8,10 +8,9 @@
 - 一台运行 **iOS 26.0 或更高版本**的 iPhone。
 - 一根数据线；第一次构建需要网络下载 Swift Package 依赖。
 - 一个 Apple ID。在 Xcode 菜单 **Xcode → Settings… → Accounts → +** 里登录即可创建 “Personal Team”。
-- 如果仓库里没有 `LegadoiOS/LegadoiOS.xcodeproj` 或改过 `project.yml`，先安装 [XcodeGen](https://github.com/yonaskolb/XcodeGen)（验证版本 2.46.0）并生成工程：
+- 如果仓库里没有 `LegadoiOS.xcodeproj` 或改过 `project.yml`，先安装 [XcodeGen](https://github.com/yonaskolb/XcodeGen)（验证版本 2.46.0）并生成工程：
 
   ```bash
-  cd LegadoiOS
   xcodegen generate
   ```
 
@@ -19,7 +18,7 @@
 
 ## 1. 打开工程并配置签名
 
-1. 双击打开 `LegadoiOS/LegadoiOS.xcodeproj`。
+1. 双击打开 `LegadoiOS.xcodeproj`。
 2. 左侧 Project Navigator 最上方选中 **LegadoiOS** 项目，再在 `TARGETS` 中选择 **LegadoiOS**。
 3. 打开 **Signing & Capabilities** 标签：
    - 勾选 **Automatically manage signing**。
@@ -67,7 +66,6 @@
 3. 或在终端运行：
 
    ```bash
-   cd LegadoiOS
    xcodebuild test \
      -project LegadoiOS.xcodeproj \
      -scheme LegadoiOS \
@@ -75,7 +73,7 @@
      CODE_SIGNING_ALLOWED=NO
    ```
 
-不要同时跑 `swift test` 和 `xcodebuild test`（测试会共享临时数据库路径）。各 Phase 的测试和验收记录在 [`docs/`](docs/) 下。
+不要同时跑 `swift test` 和 `xcodebuild test`（测试会共享临时数据库路径）。
 
 ## 我不想自己编译
 

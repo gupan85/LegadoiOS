@@ -16,3 +16,35 @@ project.xcworkspace/xcuserdata/
 # SwiftPM
 .swiftpm/
 Package.resolved.bak
+
+# Local signing material (never commit your team or provisioning profiles)
+*.mobileprovision
+*.provisionprofile
+*.p12
+*.cer
+*.pem
+*.key
+
+# Local environment / secrets
+.env
+.env.*
+
+# WorkBuddy local agent workspace
+.workbuddy-ai/
+
+# Archives and symbols
+*.ipa
+*.xcarchive
+*.dSYM/
+
+# Local logs, scratch files and editor state
+*.log
+*.tmp
+*.bak
+*.orig
+*~
+.vscode/
+.idea/
+__pycache__/
+*.py[cod]
+.venv/
