@@ -53,8 +53,7 @@ struct DictRulesView: View {
                 }
             }
         }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
+        .legadoManageList()
         .background(theme.background)
         .navigationTitle("字典规则")
         .navigationBarTitleDisplayMode(.inline)
@@ -146,18 +145,14 @@ struct DictRulesView: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("dictRules.row.\(rule.id)")
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.trailing, LegadoManageMetrics.trailingAccessoryWidth)
-        .overlay(alignment: .trailing) {
-            Toggle("启用", isOn: Binding(
+        .legadoManageToggle(
+            isOn: Binding(
                 get: { app.dictRules.first { $0.id == rule.id }?.enabled ?? rule.enabled },
                 set: { value in Task { await setEnabled(rule, value) } }
-            ))
-            .labelsHidden()
-            .tint(theme.accent)
-            .accessibilityLabel("启用 \(rule.name)")
-            .accessibilityIdentifier("dictRules.toggle.\(rule.id)")
-        }
+            ),
+            label: "启用 \(rule.name)",
+            identifier: "dictRules.toggle.\(rule.id)"
+        )
         .padding(.vertical, 2)
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button(role: .destructive) {

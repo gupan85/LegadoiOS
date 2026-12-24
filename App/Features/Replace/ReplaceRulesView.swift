@@ -42,7 +42,7 @@ struct ReplaceRulesView: View {
                 }
             }
         }
-        .scrollContentBackground(.hidden)
+        .legadoManageList()
         .background(theme.background)
         .navigationTitle("替换净化")
         .navigationBarTitleDisplayMode(.inline)
@@ -98,17 +98,14 @@ struct ReplaceRulesView: View {
         .onTapGesture { editingRule = rule }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("replaceRules.row.\(rule.id)")
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.trailing, LegadoManageMetrics.trailingAccessoryWidth)
-        .overlay(alignment: .trailing) {
-            Toggle("", isOn: Binding(
+        .legadoManageToggle(
+            isOn: Binding(
                 get: { rule.isEnabled },
                 set: { value in setEnabled(rule, value) }
-            ))
-            .labelsHidden()
-            .accessibilityLabel("启用 \(rule.name.isEmpty ? "未命名规则" : rule.name)")
-            .accessibilityIdentifier("replaceRules.toggle.\(rule.id)")
-        }
+            ),
+            label: "启用 \(rule.name.isEmpty ? "未命名规则" : rule.name)",
+            identifier: "replaceRules.toggle.\(rule.id)"
+        )
         .padding(.vertical, 2)
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button(role: .destructive) {

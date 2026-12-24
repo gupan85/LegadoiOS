@@ -23,15 +23,17 @@ struct SourceListView: View {
     @State private var showDeleteConfirm = false
     @State private var isWorking = false
 
-    @ScaledMetric(relativeTo: .footnote) private var chipsTopSpacing: CGFloat = 4
-    @ScaledMetric(relativeTo: .footnote) private var chipsBottomSpacing: CGFloat = 12
-
     var body: some View {
         VStack(spacing: 0) {
             if !groups.isEmpty {
-                groupChips
-                    .padding(.top, chipsTopSpacing)
-                    .padding(.bottom, chipsBottomSpacing)
+                LegadoManageChipBar(hasSearchBar: true) {
+                    LegadoManageChip("全部", selected: groupFilter == nil) { groupFilter = nil }
+                    ForEach(groups, id: \.self) { group in
+                        LegadoManageChip(group, selected: groupFilter == group) {
+                            groupFilter = (groupFilter == group) ? nil : group
+                        }
+                    }
+                }
             }
             sourceList
         }
@@ -98,9 +100,7 @@ struct SourceListView: View {
                 }
             }
         }
-        .listStyle(.insetGrouped)
-        .contentMargins(.top, 0, for: .scrollContent)
-        .scrollContentBackground(.hidden)
+        .legadoManageList(compactTop: true)
         .environment(\.editMode, $editMode)
         .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "名称 / 分组 / URL")
         .navigationTitle("书源管理")
@@ -179,33 +179,6 @@ struct SourceListView: View {
     }
 
     // MARK: - Subviews
-
-    private var groupChips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                chip(title: "全部", selected: groupFilter == nil) { groupFilter = nil }
-                ForEach(groups, id: \.self) { group in
-                    chip(title: group, selected: groupFilter == group) {
-                        groupFilter = (groupFilter == group) ? nil : group
-                    }
-                }
-            }
-            .padding(.horizontal, LegadoManageMetrics.rowHorizontalInset)
-        }
-    }
-
-    private func chip(title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.footnote.weight(selected ? .semibold : .regular))
-                .foregroundStyle(selected ? Color.white : theme.textPrimary)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(selected ? theme.accent : theme.surfaceElevated, in: .capsule)
-                .overlay(Capsule().strokeBorder(theme.separator, lineWidth: selected ? 0 : 0.5))
-        }
-        .buttonStyle(.plain)
-    }
 
     private var emptyState: some View {
         ContentUnavailableView {
@@ -457,12 +430,7 @@ private struct SourceRow: View {
             }
             .lineLimit(1)
         }
-        .padding(.trailing, LegadoManageMetrics.trailingAccessoryWidth)
-        .overlay(alignment: .trailing) {
-            Toggle("启用", isOn: $isOn)
-                .labelsHidden()
-                .tint(theme.accent)
-        }
+        .legadoManageToggle(isOn: $isOn)
     }
 }
 

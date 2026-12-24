@@ -64,8 +64,7 @@ struct TxtTocRulesView: View {
                 }
             }
         }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
+        .legadoManageList()
         .background(theme.background)
         .navigationTitle("TXT 目录规则")
         .navigationBarTitleDisplayMode(.inline)
@@ -153,18 +152,14 @@ struct TxtTocRulesView: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("txtRules.row.\(rule.id)")
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.trailing, LegadoManageMetrics.trailingAccessoryWidth)
-        .overlay(alignment: .trailing) {
-            Toggle("启用", isOn: Binding(
+        .legadoManageToggle(
+            isOn: Binding(
                 get: { app.txtTocRules.first { $0.id == rule.id }?.enable ?? rule.enable },
                 set: { value in Task { await setEnabled(rule, value) } }
-            ))
-            .labelsHidden()
-            .tint(theme.accent)
-            .accessibilityLabel("启用 \(rule.name)")
-            .accessibilityIdentifier("txtRules.toggle.\(rule.id)")
-        }
+            ),
+            label: "启用 \(rule.name)",
+            identifier: "txtRules.toggle.\(rule.id)"
+        )
         .padding(.vertical, 2)
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button(role: .destructive) {

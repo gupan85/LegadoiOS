@@ -62,8 +62,7 @@ struct RuleSubListView: View {
                 }
             }
         }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
+        .legadoManageList()
         .background(theme.background)
         .navigationTitle("规则订阅")
         .navigationBarTitleDisplayMode(.inline)
@@ -170,7 +169,6 @@ struct RuleSubListView: View {
                     .font(.caption2)
                     .foregroundStyle(theme.textSecondary)
             }
-            .padding(.trailing, LegadoManageMetrics.trailingAccessoryWidth)
             HStack(spacing: 8) {
                 Button {
                     Task { await check(sub) }
@@ -194,17 +192,14 @@ struct RuleSubListView: View {
                 }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .trailing) {
-            Toggle("启用", isOn: Binding(
+        .legadoManageToggle(
+            isOn: Binding(
                 get: { app.ruleSubs.first { $0.id == sub.id }?.enabled ?? sub.enabled },
                 set: { value in Task { await setEnabled(sub, value) } }
-            ))
-            .labelsHidden()
-            .tint(theme.accent)
-            .accessibilityLabel("启用 \(sub.name)")
-            .accessibilityIdentifier("ruleSubs.toggle.\(sub.id)")
-        }
+            ),
+            label: "启用 \(sub.name)",
+            identifier: "ruleSubs.toggle.\(sub.id)"
+        )
         .padding(.vertical, 2)
         .contentShape(Rectangle())
         .onTapGesture {

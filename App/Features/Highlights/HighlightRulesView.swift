@@ -12,9 +12,6 @@ struct HighlightRulesView: View {
     /// 分组筛选：nil = 全部；空串 = 未分组；其余为分组名。
     @State private var groupFilter: String?
 
-    @ScaledMetric(relativeTo: .footnote) private var chipsTopSpacing: CGFloat = 12
-    @ScaledMetric(relativeTo: .footnote) private var chipsBottomSpacing: CGFloat = 12
-
     private var rules: [HighlightRule] { app.globalHighlightRules }
 
     /// 规则中出现的分组（按规则顺序去重）。
@@ -57,9 +54,21 @@ struct HighlightRulesView: View {
     var body: some View {
         VStack(spacing: 0) {
             if !groups.isEmpty {
-                groupChips
-                    .padding(.top, chipsTopSpacing)
-                    .padding(.bottom, chipsBottomSpacing)
+                LegadoManageChipBar {
+                    LegadoManageChip("全部", selected: groupFilter == nil, identifier: "highlightRules.groupChip.all") {
+                        groupFilter = nil
+                    }
+                    ForEach(groups, id: \.self) { group in
+                        LegadoManageChip(group, selected: groupFilter == group, identifier: "highlightRules.groupChip.\(group)") {
+                            groupFilter = (groupFilter == group) ? nil : group
+                        }
+                    }
+                    if !ungroupedRules.isEmpty && !groups.isEmpty {
+                        LegadoManageChip("未分组", selected: groupFilter == "", identifier: "highlightRules.groupChip.ungrouped") {
+                            groupFilter = (groupFilter == "") ? nil : ""
+                        }
+                    }
+                }
             }
             ruleList
         }
@@ -118,9 +127,7 @@ struct HighlightRulesView: View {
                 }
             }
         }
-        .listStyle(.insetGrouped)
-        .contentMargins(.top, 0, for: .scrollContent)
-        .scrollContentBackground(.hidden)
+        .legadoManageList(compactTop: true)
         .navigationTitle("高亮规则")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -140,43 +147,6 @@ struct HighlightRulesView: View {
         .task {
             await app.refreshHighlightRules()
         }
-    }
-
-    // MARK: - 分组筛选
-
-    private var groupChips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                chip(title: "全部", selected: groupFilter == nil, id: "highlightRules.groupChip.all") {
-                    groupFilter = nil
-                }
-                ForEach(groups, id: \.self) { group in
-                    chip(title: group, selected: groupFilter == group, id: "highlightRules.groupChip.\(group)") {
-                        groupFilter = (groupFilter == group) ? nil : group
-                    }
-                }
-                if !ungroupedRules.isEmpty && !groups.isEmpty {
-                    chip(title: "未分组", selected: groupFilter == "", id: "highlightRules.groupChip.ungrouped") {
-                        groupFilter = (groupFilter == "") ? nil : ""
-                    }
-                }
-            }
-            .padding(.horizontal, LegadoManageMetrics.rowHorizontalInset)
-        }
-    }
-
-    private func chip(title: String, selected: Bool, id: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.footnote.weight(selected ? .semibold : .regular))
-                .foregroundStyle(selected ? Color.white : theme.textPrimary)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(selected ? theme.accent : theme.surfaceElevated, in: .capsule)
-                .overlay(Capsule().strokeBorder(theme.separator, lineWidth: selected ? 0 : 0.5))
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(id)
     }
 
     private func ruleRow(_ rule: HighlightRule) -> some View {
@@ -213,17 +183,14 @@ struct HighlightRulesView: View {
         .onTapGesture { editingRule = rule }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("highlightRules.row.\(rule.id)")
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.trailing, LegadoManageMetrics.trailingAccessoryWidth)
-        .overlay(alignment: .trailing) {
-            Toggle("", isOn: Binding(
+        .legadoManageToggle(
+            isOn: Binding(
                 get: { rule.isEnabled },
                 set: { value in setEnabled(rule, value) }
-            ))
-            .labelsHidden()
-            .accessibilityLabel("启用 \(rule.name.isEmpty ? "未命名规则" : rule.name)")
-            .accessibilityIdentifier("highlightRules.toggle.\(rule.id)")
-        }
+            ),
+            label: "启用 \(rule.name.isEmpty ? "未命名规则" : rule.name)",
+            identifier: "highlightRules.toggle.\(rule.id)"
+        )
         .padding(.vertical, 2)
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button(role: .destructive) {
