@@ -13,12 +13,6 @@
 > [!IMPORTANT]
 > **本项目仅供学习，无 iOS 签名，请勿商用。** 仓库不提供已签名安装包或 App Store 分发；如需在 iPhone 上运行，请按 [INSTALL.md](INSTALL.md) 使用自己的 Apple ID 自签。
 
-<p align="center">
-  <img src="docs/screenshots/phase-8/107-imported-formats.png" width="31%" alt="书架：TXT / EPUB / PDF / MOBI / UMD 本地书" />
-  <img src="docs/screenshots/phase-3/04-reader-light.png" width="31%" alt="文字阅读器" />
-  <img src="docs/screenshots/phase-9/119-phase9-theme-archive-exported.png" width="31%" alt="主题导入导出" />
-</p>
-
 ## 功能
 
 - **书源与找书**：JSON 书源导入/导出/分组/启停/校验/调试；书源规则引擎覆盖 CSS、XPath、JSONPath、`@JS:` / `@webjs:`、`@put` / `@get`、正则替换、多段链式规则和 JS 单文件书源；多源搜索、发现、详情、目录、正文、精确搜索、批量正文，搜索结果可过滤、刷新与分页。
@@ -29,19 +23,6 @@
 - **听书与朗读**：系统 TTS 与 HTTP TTS；句子/段落队列、原页朗读高亮、跟随翻页、定时、后台音频、锁屏/耳机远程控制与 HTTP TTS 缓存。
 - **缓存与数据**：章节缓存、自动缓存、缓存管理；TXT / EPUB 导出；本地加密备份与恢复；WebDAV 备份/进度同步；自动任务（Cron）、Cookie 与书源变量。
 - **工具**：局域网 Web 书架 / WiFi 传书 / WebSocket / MCP 服务（默认关闭，令牌保存在 Keychain）、HTTP 与诊断日志、帮助中心、检查更新、隐私清单。
-
-更详细的已做项与已知限制见 [设计文档](docs/legado-ios-design.md) 和以下验收记录：
-[Phase 0](docs/phase-0-checklist.md) ·
-[Phase 1](docs/phase-1-checklist.md) ·
-[Phase 2](docs/phase-2-checklist.md) ·
-[Phase 3](docs/phase-3-checklist.md) ·
-[Phase 4](docs/phase-4-checklist.md) ·
-[Phase 5](docs/phase-5-checklist.md) ·
-[Phase 6](docs/phase-6-checklist.md) ·
-[Phase 7](docs/phase-7-checklist.md) ·
-[Phase 8](docs/phase-8-checklist.md) ·
-[Phase 9](docs/phase-9-checklist.md) ·
-[Phase 10](docs/phase-10-checklist.md)。
 
 ## 技术栈
 
@@ -79,7 +60,7 @@ xcodebuild test \
   CODE_SIGNING_ALLOWED=NO
 ```
 
-部分 UI 用例以 440×956 的 iPhone 17 Pro Max 布局为基准；更多测试范围与命令见 [docs/phase-0-checklist.md](docs/phase-0-checklist.md) 与 [docs/phase-3-checklist.md](docs/phase-3-checklist.md)。
+部分 UI 用例以 440×956 的 iPhone 17 Pro Max 布局为基准。
 
 ## 目录结构
 
@@ -102,7 +83,7 @@ xcodebuild test \
 
 ## 已验证与已知限制
 
-Phase 0–10 已完成，核心路径有单元测试与 XCUITest 覆盖；完整回归在 iPhone 17 Pro Max 模拟器上通过，逐阶段结果见上面的 checklist。以下真机/外部环境项目仍以手动验证为准：
+核心路径有单元测试与 XCUITest 覆盖；完整回归在 iPhone 17 Pro Max 模拟器上通过，逐阶段结果见上面的 checklist。以下真机/外部环境项目仍以手动验证为准：
 
 - 真实 WebDAV 服务的部分自动同步开关、真机 BGTaskScheduler 调度；
 - 部分真实订阅站点、真机后台朗读/锁屏控制/来电中断、iPad 硬件键盘；
