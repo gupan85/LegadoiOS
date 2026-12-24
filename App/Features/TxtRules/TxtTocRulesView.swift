@@ -14,9 +14,19 @@ struct TxtTocRulesView: View {
     @State private var statusMessage: String?
     @State private var alertMessage: String?
     @State private var isWorking = false
+    @State private var deleteAnchorPoint: CGPoint?
+    @State private var rowAnchorCache = AnchoredPopoverRowCache()
 
     var body: some View {
-        List {
+        GeometryReader { geometry in
+            txtRuleList(geometry: geometry)
+        }
+        .coordinateSpace(name: "txtRules")
+    }
+
+    private func txtRuleList(geometry: GeometryProxy) -> some View {
+        let placement = AnchoredPopoverPlacement(midPoint: deleteAnchorPoint, in: geometry.size)
+        return List {
             Section {
                 Button {
                     showVerify = true
@@ -56,6 +66,7 @@ struct TxtTocRulesView: View {
                 Section {
                     ForEach(app.txtTocRules) { rule in
                         ruleRow(rule)
+                            .anchoredPopoverRow("\(rule.id)", in: "txtRules", cache: rowAnchorCache)
                     }
                 } header: {
                     Text("共 \(app.txtTocRules.count) 条规则（启用 \(app.txtTocRules.filter(\.enable).count) 条）")
@@ -102,20 +113,42 @@ struct TxtTocRulesView: View {
         } message: {
             Text(alertMessage ?? "")
         }
-        .confirmationDialog(
-            "删除 TXT 目录规则", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
-            titleVisibility: .visible, presenting: pendingDelete
-        ) { rule in
-            Button("删除「\(rule.name)」", role: .destructive) {
-                Task { await delete(rule) }
+        .popover(
+            isPresented: deletePresented,
+            attachmentAnchor: placement.anchor,
+            arrowEdge: placement.arrowEdge
+        ) {
+            if let rule = pendingDelete {
+                AnchoredConfirmPopover(
+                    title: "删除 TXT 目录规则",
+                    subject: rule.name,
+                    message: "删除后该规则不再参与 TXT 分章。",
+                    confirmTitle: "删除「\(rule.name)」",
+                    onCancel: { dismissDelete() },
+                    onConfirm: {
+                        let deleting = rule
+                        dismissDelete()
+                        Task { await delete(deleting) }
+                    }
+                )
+                .presentationCompactAdaptation(.popover)
             }
-            Button("取消", role: .cancel) { pendingDelete = nil }
-        } message: { _ in
-            Text("删除后该规则不再参与 TXT 分章。")
         }
         .task {
             await app.refreshTxtTocRules()
         }
+    }
+
+    private var deletePresented: Binding<Bool> {
+        Binding(
+            get: { pendingDelete != nil },
+            set: { isPresented in if !isPresented { dismissDelete() } }
+        )
+    }
+
+    private func dismissDelete() {
+        pendingDelete = nil
+        deleteAnchorPoint = nil
     }
 
     private func newRule() -> TxtTocRule {
@@ -167,6 +200,7 @@ struct TxtTocRulesView: View {
         .padding(.vertical, 2)
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button(role: .destructive) {
+                deleteAnchorPoint = rowAnchorCache["\(rule.id)"]
                 pendingDelete = rule
             } label: {
                 Label("删除", systemImage: "trash")
@@ -191,6 +225,7 @@ struct TxtTocRulesView: View {
             }
             Divider()
             Button(role: .destructive) {
+                deleteAnchorPoint = rowAnchorCache["\(rule.id)"]
                 pendingDelete = rule
             } label: {
                 Label("删除", systemImage: "trash")

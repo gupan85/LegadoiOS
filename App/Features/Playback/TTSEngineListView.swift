@@ -12,6 +12,8 @@ struct TTSEngineListView: View {
     @State private var alertMessage: String?
     @State private var cacheStats: (count: Int, bytes: Int64) = (0, 0)
     @State private var pendingDelete: HttpTTS?
+    @State private var deleteAnchorPoint: CGPoint?
+    @State private var rowAnchorCache = AnchoredPopoverRowCache()
 
     private struct EditorTarget: Identifiable {
         let id = UUID()
@@ -25,7 +27,15 @@ struct TTSEngineListView: View {
     }
 
     var body: some View {
-        List {
+        GeometryReader { geometry in
+            ttsEngineList(geometry: geometry)
+        }
+        .coordinateSpace(name: "ttsEngines")
+    }
+
+    private func ttsEngineList(geometry: GeometryProxy) -> some View {
+        let placement = AnchoredPopoverPlacement(midPoint: deleteAnchorPoint, in: geometry.size)
+        return List {
             systemSection
             httpSection
             cacheSection
@@ -67,18 +77,26 @@ struct TTSEngineListView: View {
         .sheet(item: $editorTarget) { target in
             TTSEngineEditorView(engine: target.engine)
         }
-        .confirmationDialog(
-            deleteDialogTitle,
-            isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
-            titleVisibility: .visible
+        .popover(
+            isPresented: deletePresented,
+            attachmentAnchor: placement.anchor,
+            arrowEdge: placement.arrowEdge
         ) {
-            Button("删除", role: .destructive) {
-                if let engine = pendingDelete {
-                    Task { await delete(engine) }
-                }
-                pendingDelete = nil
+            if let engine = pendingDelete {
+                AnchoredConfirmPopover(
+                    title: "删除朗读引擎",
+                    subject: engine.name,
+                    message: "删除后如需再次使用，需要重新添加或导入。",
+                    confirmTitle: "删除",
+                    onCancel: { dismissDelete() },
+                    onConfirm: {
+                        let deleting = engine
+                        dismissDelete()
+                        Task { await delete(deleting) }
+                    }
+                )
+                .presentationCompactAdaptation(.popover)
             }
-            Button("取消", role: .cancel) { pendingDelete = nil }
         }
         .alert("提示", isPresented: Binding(
             get: { alertMessage != nil },
@@ -94,9 +112,16 @@ struct TTSEngineListView: View {
         }
     }
 
-    private var deleteDialogTitle: String {
-        if let pendingDelete { return "删除朗读引擎「\(pendingDelete.name)」？" }
-        return "删除朗读引擎？"
+    private var deletePresented: Binding<Bool> {
+        Binding(
+            get: { pendingDelete != nil },
+            set: { isPresented in if !isPresented { dismissDelete() } }
+        )
+    }
+
+    private func dismissDelete() {
+        pendingDelete = nil
+        deleteAnchorPoint = nil
     }
 
     private var systemSection: some View {
@@ -143,6 +168,7 @@ struct TTSEngineListView: View {
             } else {
                 ForEach(app.httpTTSEngines) { engine in
                     engineRow(engine)
+                        .anchoredPopoverRow("\(engine.id)", in: "ttsEngines", cache: rowAnchorCache)
                 }
             }
         } header: {
@@ -203,6 +229,7 @@ struct TTSEngineListView: View {
         .accessibilityIdentifier("ttsEngines.use.\(engine.id)")
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button(role: .destructive) {
+                deleteAnchorPoint = rowAnchorCache["\(engine.id)"]
                 pendingDelete = engine
             } label: {
                 Label("删除", systemImage: "trash")

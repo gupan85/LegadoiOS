@@ -75,11 +75,15 @@ struct BookshelfView: View {
     @State private var showDeleteConfirm = false
     /// 单本书移出书架时的确认 popover（锚定在对应书籍上；批量移出仍用底部确认框）。
     @State private var deletePopoverBookURL: String?
+    @State private var deleteAnchorPoint: CGPoint?
+    @State private var rowAnchorCache = AnchoredPopoverRowCache()
     @State private var alertMessage: String?
 
     @State private var showCreateGroup = false
     @State private var newGroupName = ""
     @State private var groupToDelete: BookGroup?
+    @State private var groupDeleteAnchorPoint: CGPoint?
+    @State private var groupAnchorCache = AnchoredPopoverRowCache()
 
     @State private var isImportingBundled = false
     @State private var isImportingFile = false
@@ -103,7 +107,15 @@ struct BookshelfView: View {
     // MARK: - Body
 
     var body: some View {
-        NavigationStack(path: $path) {
+        GeometryReader { geometry in
+            bookshelfContent(geometry: geometry)
+        }
+        .coordinateSpace(name: "bookshelf")
+    }
+
+    private func bookshelfContent(geometry: GeometryProxy) -> some View {
+        let placement = AnchoredPopoverPlacement(midPoint: deleteAnchorPoint, in: geometry.size)
+        return NavigationStack(path: $path) {
             ZStack(alignment: .top) {
                 theme.background.ignoresSafeArea()
                 VStack(spacing: 0) {
@@ -151,20 +163,6 @@ struct BookshelfView: View {
             } message: {
                 Text("仅从书架移除并清理阅读记录，本地导入的书会同时删除本地文件，不会删除书源。")
             }
-            .confirmationDialog(
-                "删除分组",
-                isPresented: Binding(get: { groupToDelete != nil }, set: { if !$0 { groupToDelete = nil } }),
-                titleVisibility: .visible
-            ) {
-                if let group = groupToDelete {
-                    Button("删除分组「\(group.groupName)」", role: .destructive) {
-                        Task { await deleteGroup(group) }
-                    }
-                }
-                Button("取消", role: .cancel) { groupToDelete = nil }
-            } message: {
-                Text("分组内的书籍会移回默认分组，不会删除书籍。")
-            }
             .fileImporter(
                 isPresented: $showFileImporter,
                 allowedContentTypes: Self.importTypes,
@@ -181,6 +179,53 @@ struct BookshelfView: View {
             .task { await app.refreshBooks() }
         }
         .environment(\.editMode, $editMode)
+        .popover(
+            isPresented: deletePopoverPresented,
+            attachmentAnchor: placement.anchor,
+            arrowEdge: placement.arrowEdge
+        ) {
+            if let book = app.books.first(where: { $0.bookUrl == deletePopoverBookURL }) {
+                DeleteBookPopover(
+                    bookName: book.name,
+                    count: 1,
+                    onCancel: dismissDeletePopover,
+                    onConfirm: { confirmDeleteBook() }
+                )
+                .presentationCompactAdaptation(.popover)
+            }
+        }
+        .popover(
+            isPresented: groupDeletePresented,
+            attachmentAnchor: AnchoredPopoverPlacement(midPoint: groupDeleteAnchorPoint, in: geometry.size).anchor,
+            arrowEdge: AnchoredPopoverPlacement(midPoint: groupDeleteAnchorPoint, in: geometry.size).arrowEdge
+        ) {
+            if let group = groupToDelete {
+                AnchoredConfirmPopover(
+                    title: "删除分组",
+                    subject: group.groupName,
+                    message: "分组内的书籍会移回默认分组，不会删除书籍。",
+                    confirmTitle: "删除分组「\(group.groupName)」",
+                    onCancel: { groupDeleteAnchorPoint = nil; groupToDelete = nil },
+                    onConfirm: {
+                        groupDeleteAnchorPoint = nil
+                        Task { await deleteGroup(group) }
+                    }
+                )
+                .presentationCompactAdaptation(.popover)
+            }
+        }
+    }
+
+    private var groupDeletePresented: Binding<Bool> {
+        Binding(
+            get: { groupToDelete != nil },
+            set: { isPresented in
+                if !isPresented {
+                    groupToDelete = nil
+                    groupDeleteAnchorPoint = nil
+                }
+            }
+        )
     }
 
     // MARK: - Derived data
@@ -251,8 +296,10 @@ struct BookshelfView: View {
                             filter = .group(group.groupId)
                         }
                         .accessibilityIdentifier("bookshelf.group.\(group.groupId)")
+                        .anchoredPopoverRow("group-\(group.groupId)", in: "bookshelf", cache: groupAnchorCache)
                         .contextMenu {
                             Button(role: .destructive) {
+                                groupDeleteAnchorPoint = groupAnchorCache["group-\(group.groupId)"]
                                 groupToDelete = group
                             } label: {
                                 Label("删除分组", systemImage: "trash")
@@ -364,9 +411,11 @@ struct BookshelfView: View {
                     .buttonStyle(.plain)
                     .listRowBackground(theme.background)
                     .accessibilityIdentifier("bookshelf.book.\(book.name)")
+                    .anchoredPopoverRow(book.bookUrl, in: "bookshelf", cache: rowAnchorCache)
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                         Button(role: .destructive) {
                             pendingDelete = [book.bookUrl]
+                            deleteAnchorPoint = rowAnchorCache[book.bookUrl]
                             deletePopoverBookURL = book.bookUrl
                         } label: {
                             Label("移除", systemImage: "trash")
@@ -379,26 +428,6 @@ struct BookshelfView: View {
                         .tint(.indigo)
                     }
                     .contextMenu { bookMenu(book) }
-                    .popover(
-                        isPresented: deletePopoverBinding(for: book),
-                        attachmentAnchor: .rect(.bounds),
-                        arrowEdge: .top
-                    ) {
-                        DeleteBookPopover(
-                            bookName: book.name,
-                            count: 1,
-                            onCancel: {
-                                deletePopoverBookURL = nil
-                                pendingDelete = []
-                            },
-                            onConfirm: {
-                                let urls = pendingDelete
-                                deletePopoverBookURL = nil
-                                Task { await removeBooks(urls) }
-                            }
-                        )
-                        .presentationCompactAdaptation(.popover)
-                    }
                 }
             } header: {
                 Text("共 \(visibleBooks.count) 本藏书 · 书源 \(app.bookSourceCount) 个")
@@ -463,26 +492,7 @@ struct BookshelfView: View {
         .buttonStyle(.plain)
         .contextMenu { bookMenu(book) }
         .accessibilityIdentifier("bookshelf.book.\(book.name)")
-        .popover(
-            isPresented: deletePopoverBinding(for: book),
-            attachmentAnchor: .rect(.bounds),
-            arrowEdge: .top
-        ) {
-            DeleteBookPopover(
-                bookName: book.name,
-                count: 1,
-                onCancel: {
-                    deletePopoverBookURL = nil
-                    pendingDelete = []
-                },
-                onConfirm: {
-                    let urls = pendingDelete
-                    deletePopoverBookURL = nil
-                    Task { await removeBooks(urls) }
-                }
-            )
-            .presentationCompactAdaptation(.popover)
-        }
+        .anchoredPopoverRow(book.bookUrl, in: "bookshelf", cache: rowAnchorCache)
     }
 
     // MARK: - Continue card
@@ -861,6 +871,7 @@ struct BookshelfView: View {
         Divider()
         Button(role: .destructive) {
             pendingDelete = [book.bookUrl]
+            deleteAnchorPoint = rowAnchorCache[book.bookUrl]
             deletePopoverBookURL = book.bookUrl
         } label: {
             Label("移出书架", systemImage: "trash")
@@ -906,16 +917,25 @@ struct BookshelfView: View {
         }
     }
 
-    private func deletePopoverBinding(for book: Book) -> Binding<Bool> {
+    private var deletePopoverPresented: Binding<Bool> {
         Binding(
-            get: { deletePopoverBookURL == book.bookUrl },
+            get: { deletePopoverBookURL != nil },
             set: { isPresented in
-                if !isPresented && deletePopoverBookURL == book.bookUrl {
-                    deletePopoverBookURL = nil
-                    pendingDelete = []
-                }
+                if !isPresented { dismissDeletePopover() }
             }
         )
+    }
+
+    private func dismissDeletePopover() {
+        deletePopoverBookURL = nil
+        deleteAnchorPoint = nil
+        pendingDelete = []
+    }
+
+    private func confirmDeleteBook() {
+        let urls = pendingDelete
+        dismissDeletePopover()
+        Task { await removeBooks(urls) }
     }
 
     private func moveSelection(to groupId: Int64) async {
