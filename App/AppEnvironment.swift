@@ -258,6 +258,28 @@ final class AppEnvironment {
         await refreshSources()
     }
 
+    /// 批量保存书源排序（单事务写入 + 单次内存更新）。
+    /// `ordered` 必须是全部书源的完整顺序（拖拽可见子集时由调用方与未显示书源合并）。
+    /// 排序变化不影响规则运行时，因此不逐条失效运行时、也不整表回读解码。
+    func reorderSources(_ ordered: [BookSource]) async throws {
+        let store = try requireStore()
+        var changedOrders: [String: Int] = [:]
+        var normalized: [BookSource] = []
+        normalized.reserveCapacity(ordered.count)
+        for (index, var source) in ordered.enumerated() {
+            if source.customOrder != index {
+                source.customOrder = index
+                changedOrders[source.bookSourceUrl] = index
+            }
+            normalized.append(source)
+        }
+        guard !changedOrders.isEmpty else { return }
+        try await store.updateBookSourceOrders(changedOrders)
+        bookSources = normalized
+        bookSourceLookup = Dictionary(normalized.map { ($0.bookSourceUrl, $0) }, uniquingKeysWith: { first, _ in first })
+        bookSourceRevision &+= 1
+    }
+
     func deleteSources(_ urls: [String]) async throws {
         guard !urls.isEmpty else { return }
         let store = try requireStore()

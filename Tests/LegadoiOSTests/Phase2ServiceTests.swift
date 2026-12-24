@@ -392,6 +392,40 @@ struct AppEnvironmentPhase2Tests {
         #expect(env.bookSourceCount == 0)
     }
 
+    @Test("批量保存书源排序：单次写入、内存顺序与数据库一致、无变化幂等")
+    func sourceReorder() async throws {
+        let env = try await makeEnv()
+        let sources = (0..<5).map { index in
+            Phase2Fixtures.source(url: "https://reorder\(index).test", name: "排序源\(index)")
+        }
+        _ = try await env.importSources(from: try JSONEncoder().encode(sources))
+        #expect(env.bookSources.count == 5)
+
+        // 模拟拖拽：把第 0 条移到最后
+        var reordered = env.bookSources
+        let moved = reordered.removeFirst()
+        let movedURL = moved.bookSourceUrl
+        reordered.append(moved)
+        #expect(reordered.map(\.bookSourceUrl) == env.bookSources.dropFirst().map(\.bookSourceUrl) + [movedURL])
+
+        let revisionBefore = env.bookSourceRevision
+        try await env.reorderSources(reordered)
+        #expect(env.bookSources.map(\.bookSourceUrl) == reordered.map(\.bookSourceUrl))
+        #expect(env.bookSources.map(\.customOrder) == Array(0..<5))
+        #expect(env.bookSourceRevision == revisionBefore + 1)
+        #expect(env.source(for: movedURL)?.customOrder == 4)
+
+        // 数据库重新读取顺序一致（customOrder 列与 data JSON 均已更新）
+        let persisted = try await env.requireStore().bookSources()
+        #expect(persisted.map(\.bookSourceUrl) == reordered.map(\.bookSourceUrl))
+        #expect(persisted.map(\.customOrder) == Array(0..<5))
+
+        // 顺序未变化时不写库、不增加版本号
+        let revisionAfter = env.bookSourceRevision
+        try await env.reorderSources(env.bookSources)
+        #expect(env.bookSourceRevision == revisionAfter)
+    }
+
     @Test("加入书架幂等、书架列表刷新、移除")
     func bookshelfLifecycle() async throws {
         let env = try await makeEnv()

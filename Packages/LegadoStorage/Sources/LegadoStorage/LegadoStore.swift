@@ -368,6 +368,20 @@ public actor LegadoStore {
         try db.transaction { for source in sources { try saveBookSource(source) } }
     }
 
+    /// 批量更新书源排序（单事务，仅改 customOrder 列与 data JSON 内的对应字段，不重编码整条书源）。
+    /// 用于书源列表拖拽排序：一次移动可能影响成百上千条，逐条 `saveBookSource` 会反复编码大 JSON。
+    public func updateBookSourceOrders(_ orders: [String: Int]) throws {
+        guard !orders.isEmpty else { return }
+        try db.transaction {
+            for (url, order) in orders {
+                try db.run(
+                    "UPDATE book_sources SET customOrder = ?, data = json_set(data, '$.customOrder', ?) WHERE bookSourceUrl = ?;",
+                    [.int(Int64(order)), .int(Int64(order)), .text(url)]
+                )
+            }
+        }
+    }
+
     public func deleteBookSources(_ urls: [String]) throws {
         try db.transaction { for url in urls { try db.run("DELETE FROM book_sources WHERE bookSourceUrl = ?;", [.text(url)]) } }
     }

@@ -102,4 +102,35 @@ struct StorageTests {
         try await store.setCache(key: "expired", value: "v", expiresAt: 1)
         #expect(try await store.cache(key: "expired") == nil)
     }
+
+    @Test("书源排序批量更新：单事务写入排序列与 JSON 内 customOrder，其他字段不变")
+    func bookSourceOrders() async throws {
+        let store = try LegadoStore.inMemory()
+        let sources = ["A", "B", "C"].map { name in
+            BookSource(
+                bookSourceUrl: "https://\(name.lowercased()).test",
+                bookSourceName: name,
+                bookSourceGroup: "分组\(name)",
+                customOrder: 0,
+                ruleSearch: SearchRule(bookList: ".\(name)")
+            )
+        }
+        try await store.saveBookSources(sources)
+        #expect(try await store.bookSources().map(\.bookSourceName) == ["A", "B", "C"])
+
+        try await store.updateBookSourceOrders([
+            "https://a.test": 2,
+            "https://b.test": 0,
+            "https://c.test": 1
+        ])
+        let loaded = try await store.bookSources()
+        #expect(loaded.map(\.bookSourceName) == ["B", "C", "A"])
+        #expect(loaded.map(\.customOrder) == [0, 1, 2])
+        #expect(loaded.first?.bookSourceGroup == "分组B")
+        #expect(loaded.first?.ruleSearch?.bookList == ".B")
+
+        // 空更新无副作用
+        try await store.updateBookSourceOrders([:])
+        #expect(try await store.bookSources().map(\.bookSourceName) == ["B", "C", "A"])
+    }
 }

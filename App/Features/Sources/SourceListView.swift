@@ -332,11 +332,7 @@ struct SourceListView: View {
         let merged = base + reordered
         Task {
             do {
-                for (index, var source) in merged.enumerated() {
-                    guard source.customOrder != index else { continue }
-                    source.customOrder = index
-                    try await app.saveSource(source)
-                }
+                try await app.reorderSources(merged)
             } catch {
                 alertMessage = (error as? LegadoError)?.userMessage ?? error.localizedDescription
             }
