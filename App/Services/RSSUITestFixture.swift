@@ -97,19 +97,72 @@ enum RSSUITestFixture {
         source.enableReadRecord = true
         source.customOrder = 0
 
+        // 多条不同分组 / 标签 / 启停状态的夹具数据，便于目视核对分组条与卡片列表布局。
+        var tech = RssSource(
+            sourceUrl: "https://rss.fixture.test/tech", sourceName: "科技早报", sourceGroup: "资讯",
+            enabled: true, ruleArticles: "tag.item", ruleTitle: "tag.title@text", ruleLink: "tag.link@text"
+        )
+        tech.loginUrl = "https://rss.fixture.test/login"
+        tech.enableJs = false
+        tech.customOrder = 1
+
+        var night = RssSource(
+            sourceUrl: "https://rss.fixture.test/night", sourceName: "夜读周刊", sourceGroup: "资讯",
+            enabled: false, ruleArticles: "tag.item", ruleTitle: "tag.title@text", ruleLink: "tag.link@text"
+        )
+        night.enableJs = true
+        night.enableReadRecord = false
+        night.customOrder = 2
+
+        var design = RssSource(
+            sourceUrl: "https://rss.fixture.test/design", sourceName: "设计之窗", sourceGroup: "设计",
+            enabled: true, ruleArticles: "tag.item", ruleTitle: "tag.title@text", ruleLink: "tag.link@text"
+        )
+        design.enableJs = false
+        design.customOrder = 3
+
         let dict = DictRule(
             id: 1, name: "测试词典", urlRule: "https://dict.fixture.test/lookup?wd={{key}}",
             showRule: "class.entry@text", enabled: true, sortNumber: 0
+        )
+        let dict2 = DictRule(
+            id: 2, name: "英文词典", urlRule: "https://dict.fixture.test/en?wd={{key}}",
+            showRule: "class.definition@text", enabled: true, sortNumber: 1
+        )
+        let dict3 = DictRule(
+            id: 3, name: "备用词典", urlRule: "https://dict.fixture.test/backup?wd={{key}}",
+            showRule: "class.entry@text", enabled: false, sortNumber: 2
         )
         let txt = TxtTocRule(
             id: 1, name: "夹具章节规则", rule: "^第[一二三四五六七八九十]+章\\s+.*$", example: "第一章 晨间随笔",
             enable: true, serialNumber: 0
         )
+        let txt2 = TxtTocRule(
+            id: 2, name: "卷章规则", rule: "^第\\d+卷\\s+.*$", example: "第1卷 初入江湖",
+            enable: true, serialNumber: 1
+        )
+        let txt3 = TxtTocRule(
+            id: 3, name: "备用分章规则", rule: "^Chapter\\s+\\d+.*$", example: "Chapter 1",
+            enable: false, serialNumber: 2
+        )
         let sub = RuleSub(
             id: 1, name: "测试规则订阅", url: ruleSubURL, type: 1, autoUpdate: false, enabled: true,
             customOrder: 1, update: 0, updateInterval: 1, silentUpdate: false
         )
-        return Seed(sources: [source], dictRules: [dict], txtRules: [txt], ruleSubs: [sub])
+        let sub2 = RuleSub(
+            id: 2, name: "每日书源清单", url: "https://rule-sub.fixture.test/daily.json", type: 2,
+            autoUpdate: true, enabled: true, customOrder: 2, update: 0, updateInterval: 24, silentUpdate: true
+        )
+        let sub3 = RuleSub(
+            id: 3, name: "备用订阅", url: "https://rule-sub.fixture.test/backup.json", type: 1,
+            autoUpdate: false, enabled: false, customOrder: 3, update: 0, updateInterval: 1, silentUpdate: false
+        )
+        return Seed(
+            sources: [source, tech, night, design],
+            dictRules: [dict, dict2, dict3],
+            txtRules: [txt, txt2, txt3],
+            ruleSubs: [sub, sub2, sub3]
+        )
     }
 }
 

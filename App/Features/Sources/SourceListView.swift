@@ -17,27 +17,29 @@ struct SourceListView: View {
     @State private var showFileImporter = false
     @State private var showNewEditor = false
     @State private var debugSource: BookSource?
+    @State private var activeSource: BookSource?
     @State private var alertMessage: String?
     @State private var pendingDelete: [String] = []
     @State private var showDeleteConfirm = false
     @State private var isWorking = false
 
+    @ScaledMetric(relativeTo: .footnote) private var chipsTopSpacing: CGFloat = 4
+    @ScaledMetric(relativeTo: .footnote) private var chipsBottomSpacing: CGFloat = 12
+
     var body: some View {
-        sourceList
+        VStack(spacing: 0) {
+            if !groups.isEmpty {
+                groupChips
+                    .padding(.top, chipsTopSpacing)
+                    .padding(.bottom, chipsBottomSpacing)
+            }
+            sourceList
+        }
+        .background(theme.background)
     }
 
     private var sourceList: some View {
         List(selection: $selection) {
-            if !groups.isEmpty {
-                // groupChips 必须放在独立 Section：否则它会占用 insetGrouped 分组的第一行，
-                // 真正的第一条书源变成「中间行」，顶部圆角就丢了（书源行上方出现直角）。
-                Section {
-                    groupChips
-                        .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                }
-            }
             if filteredSources.isEmpty {
                 Section {
                     emptyState
@@ -47,58 +49,63 @@ struct SourceListView: View {
             } else {
                 Section {
                     ForEach(filteredSources) { source in
-                        NavigationLink(value: source) {
-                            SourceRow(source: source, isOn: enabledBinding(for: source))
-                        }
-                        .tag(source.bookSourceUrl)
-                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                            Button(role: .destructive) {
-                                pendingDelete = [source.bookSourceUrl]
-                                showDeleteConfirm = true
-                            } label: {
-                                Label("删除", systemImage: "trash")
+                        SourceRow(source: source, isOn: enabledBinding(for: source))
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                if !editMode.isEditing { activeSource = source }
                             }
-                            Button {
-                                debugSource = source
-                            } label: {
-                                Label("调试", systemImage: "ladybug")
+                            .tag(source.bookSourceUrl)
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                Button(role: .destructive) {
+                                    pendingDelete = [source.bookSourceUrl]
+                                    showDeleteConfirm = true
+                                } label: {
+                                    Label("删除", systemImage: "trash")
+                                }
+                                Button {
+                                    debugSource = source
+                                } label: {
+                                    Label("调试", systemImage: "ladybug")
+                                }
+                                .tint(.indigo)
                             }
-                            .tint(.indigo)
-                        }
-                        .contextMenu {
-                            Button {
-                                debugSource = source
-                            } label: {
-                                Label("调试", systemImage: "ladybug")
+                            .contextMenu {
+                                Button {
+                                    debugSource = source
+                                } label: {
+                                    Label("调试", systemImage: "ladybug")
+                                }
+                                Button {
+                                    UIPasteboard.general.string = source.bookSourceUrl
+                                } label: {
+                                    Label("复制 URL", systemImage: "doc.on.doc")
+                                }
+                                Button {
+                                    Task { await toggle(source) }
+                                } label: {
+                                    Label(source.enabled ? "禁用" : "启用", systemImage: source.enabled ? "pause.circle" : "play.circle")
+                                }
+                                Divider()
+                                Button(role: .destructive) {
+                                    pendingDelete = [source.bookSourceUrl]
+                                    showDeleteConfirm = true
+                                } label: {
+                                    Label("删除", systemImage: "trash")
+                                }
                             }
-                            Button {
-                                UIPasteboard.general.string = source.bookSourceUrl
-                            } label: {
-                                Label("复制 URL", systemImage: "doc.on.doc")
-                            }
-                            Button {
-                                Task { await toggle(source) }
-                            } label: {
-                                Label(source.enabled ? "禁用" : "启用", systemImage: source.enabled ? "pause.circle" : "play.circle")
-                            }
-                            Divider()
-                            Button(role: .destructive) {
-                                pendingDelete = [source.bookSourceUrl]
-                                showDeleteConfirm = true
-                            } label: {
-                                Label("删除", systemImage: "trash")
-                            }
-                        }
                     }
                     .onMove(perform: moveSources)
                 }
             }
         }
+        .listStyle(.insetGrouped)
+        .contentMargins(.top, 0, for: .scrollContent)
+        .scrollContentBackground(.hidden)
         .environment(\.editMode, $editMode)
         .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "名称 / 分组 / URL")
         .navigationTitle("书源管理")
         .navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(for: BookSource.self) { source in
+        .navigationDestination(item: $activeSource) { source in
             SourceEditorView(source: source)
         }
         .navigationDestination(item: $debugSource) { source in
@@ -183,7 +190,7 @@ struct SourceListView: View {
                     }
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, LegadoManageMetrics.rowHorizontalInset)
         }
     }
 
@@ -418,7 +425,6 @@ private struct SourceRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            // 开关只占标题行；下面标签行独占整行宽度，避免被开关挤到「文本」逐字换行。
             HStack(alignment: .center, spacing: 6) {
                 Text(source.bookSourceName.isEmpty ? "未命名书源" : source.bookSourceName)
                     .font(.headline)
@@ -427,11 +433,7 @@ private struct SourceRow: View {
                 if source.isJsSource {
                     LegadoTag("JS", systemImage: "curlybraces")
                 }
-                Spacer(minLength: 8)
-                Toggle("启用", isOn: $isOn)
-                    .labelsHidden()
-                    .tint(theme.accent)
-                    .disabled(false)
+                Spacer(minLength: 0)
             }
             Text(source.bookSourceUrl)
                 .font(.caption)
@@ -455,7 +457,12 @@ private struct SourceRow: View {
             }
             .lineLimit(1)
         }
-        .padding(.vertical, 4)
+        .padding(.trailing, LegadoManageMetrics.trailingAccessoryWidth)
+        .overlay(alignment: .trailing) {
+            Toggle("启用", isOn: $isOn)
+                .labelsHidden()
+                .tint(theme.accent)
+        }
     }
 }
 

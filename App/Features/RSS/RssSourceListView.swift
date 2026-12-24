@@ -14,6 +14,7 @@ struct RssSourceListView: View {
     @State private var showNewEditor = false
     @State private var showFileImporter = false
     @State private var editingSource: RssSource?
+    @State private var activeSource: RssSource?
     @State private var debugSource: RssSource?
     @State private var loginSource: RssSource?
     @State private var pendingDelete: RssSource?
@@ -22,14 +23,23 @@ struct RssSourceListView: View {
     @State private var alertMessage: String?
     @State private var isWorking = false
 
+    @ScaledMetric(relativeTo: .footnote) private var chipsTopSpacing: CGFloat = 4
+    @ScaledMetric(relativeTo: .footnote) private var chipsBottomSpacing: CGFloat = 12
+
     var body: some View {
-        List {
+        VStack(spacing: 0) {
             if !groups.isEmpty {
                 groupChips
-                    .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
+                    .padding(.top, chipsTopSpacing)
+                    .padding(.bottom, chipsBottomSpacing)
             }
+            sourceList
+        }
+        .background(theme.background)
+    }
+
+    private var sourceList: some View {
+        List {
             if let statusMessage {
                 Section {
                     Text(statusMessage)
@@ -45,71 +55,73 @@ struct RssSourceListView: View {
             } else {
                 Section {
                     ForEach(filteredSources) { source in
-                        NavigationLink(value: source) {
-                            RssSourceRow(source: source, isOn: enabledBinding(for: source))
-                        }
-                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                            Button(role: .destructive) {
-                                pendingDelete = source
-                            } label: {
-                                Label("删除", systemImage: "trash")
-                            }
-                            Button {
-                                editingSource = source
-                            } label: {
-                                Label("编辑", systemImage: "pencil")
-                            }
-                            .tint(.blue)
-                            Button {
-                                debugSource = source
-                            } label: {
-                                Label("调试", systemImage: "ladybug")
-                            }
-                            .tint(.indigo)
-                        }
-                        .contextMenu {
-                            Button {
-                                debugSource = source
-                            } label: {
-                                Label("调试", systemImage: "ladybug")
-                            }
-                            if let loginUrl = source.loginUrl, !loginUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                Button {
-                                    loginSource = source
+                        RssSourceRow(source: source, isOn: enabledBinding(for: source))
+                            .contentShape(Rectangle())
+                            .onTapGesture { activeSource = source }
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                Button(role: .destructive) {
+                                    pendingDelete = source
                                 } label: {
-                                    Label("WebView 登录", systemImage: "person.badge.key")
+                                    Label("删除", systemImage: "trash")
+                                }
+                                Button {
+                                    editingSource = source
+                                } label: {
+                                    Label("编辑", systemImage: "pencil")
+                                }
+                                .tint(.blue)
+                                Button {
+                                    debugSource = source
+                                } label: {
+                                    Label("调试", systemImage: "ladybug")
+                                }
+                                .tint(.indigo)
+                            }
+                            .contextMenu {
+                                Button {
+                                    debugSource = source
+                                } label: {
+                                    Label("调试", systemImage: "ladybug")
+                                }
+                                if let loginUrl = source.loginUrl, !loginUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                    Button {
+                                        loginSource = source
+                                    } label: {
+                                        Label("WebView 登录", systemImage: "person.badge.key")
+                                    }
+                                }
+                                Button {
+                                    Task { await toggle(source) }
+                                } label: {
+                                    Label(source.enabled ? "停用" : "启用", systemImage: source.enabled ? "pause.circle" : "play.circle")
+                                }
+                                Button {
+                                    UIPasteboard.general.string = source.sourceUrl
+                                } label: {
+                                    Label("复制 URL", systemImage: "doc.on.doc")
+                                }
+                                Divider()
+                                Button(role: .destructive) {
+                                    pendingDelete = source
+                                } label: {
+                                    Label("删除", systemImage: "trash")
                                 }
                             }
-                            Button {
-                                Task { await toggle(source) }
-                            } label: {
-                                Label(source.enabled ? "停用" : "启用", systemImage: source.enabled ? "pause.circle" : "play.circle")
-                            }
-                            Button {
-                                UIPasteboard.general.string = source.sourceUrl
-                            } label: {
-                                Label("复制 URL", systemImage: "doc.on.doc")
-                            }
-                            Divider()
-                            Button(role: .destructive) {
-                                pendingDelete = source
-                            } label: {
-                                Label("删除", systemImage: "trash")
-                            }
-                        }
                     }
                 } footer: {
                     Text("删除订阅源会同时删除其文章缓存、收藏与阅读记录。启用开关关闭后刷新会跳过该源。")
+                        .font(.footnote)
+                        .foregroundStyle(theme.textSecondary)
                 }
             }
         }
         .listStyle(.insetGrouped)
+        .contentMargins(.top, 0, for: .scrollContent)
         .scrollContentBackground(.hidden)
-        .background(theme.background)
         .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "名称 / 分组 / URL")
         .navigationTitle("订阅源管理")
         .navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(for: RssSource.self) { source in
+        .navigationDestination(item: $activeSource) { source in
             RssSourceEditorView(source: source)
         }
         .navigationDestination(item: $editingSource) { source in
@@ -201,7 +213,7 @@ struct RssSourceListView: View {
                     }
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, LegadoManageMetrics.rowHorizontalInset)
         }
     }
 
@@ -385,12 +397,14 @@ private struct RssSourceRow: View {
                 }
             }
             Spacer(minLength: 0)
+        }
+        .padding(.trailing, LegadoManageMetrics.trailingAccessoryWidth)
+        .overlay(alignment: .trailing) {
             Toggle("启用", isOn: $isOn)
                 .labelsHidden()
                 .tint(theme.accent)
                 .accessibilityLabel("启用 \(source.sourceName)")
         }
-        .padding(.vertical, 4)
     }
 
     @ViewBuilder
