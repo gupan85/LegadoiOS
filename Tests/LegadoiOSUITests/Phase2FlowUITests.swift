@@ -36,6 +36,15 @@ final class Phase2FlowUITests: XCTestCase {
         let editButton = app.buttons["sources.edit"].firstMatch
         XCTAssertTrue(editButton.waitForExistence(timeout: 5), "书源管理顶部缺少编辑按钮")
         XCTAssertEqual(editButton.label, "编辑", "书源管理顶部编辑按钮应显示中文「编辑」")
+        editButton.tap()
+        let selectAll = app.buttons["sources.selectAll"].firstMatch
+        XCTAssertTrue(selectAll.waitForExistence(timeout: 5), "书源编辑模式缺少全选按钮")
+        XCTAssertEqual(selectAll.label, "全选")
+        selectAll.tap()
+        XCTAssertEqual(selectAll.label, "取消全选", "全选后应变为取消全选")
+        selectAll.tap()
+        XCTAssertEqual(selectAll.label, "全选", "取消全选后应恢复全选文案")
+        editButton.tap()
 
         // 3. 搜索过滤
         let searchField = app.searchFields.firstMatch

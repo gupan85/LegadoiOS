@@ -21,6 +21,9 @@ final class AppEnvironment {
     private(set) var bookSourceCount: Int = 0
     private(set) var isBootstrapping: Bool = false
     private(set) var bookSources: [BookSource] = []
+    /// 书源列表的轻量版本号：发现页用它触发源列表同步，避免每次按键都遍历全部 1800+ 源拼签名。
+    private(set) var bookSourceRevision = 0
+    @ObservationIgnored private var bookSourceLookup: [String: BookSource] = [:]
     private(set) var books: [Book] = []
     private(set) var bookGroups: [BookGroup] = []
     /// 全局替换净化规则（含本书手动规则；手动规则通过 book.readConfig.manualReplaceRuleIds 关联）。
@@ -221,8 +224,11 @@ final class AppEnvironment {
 
     func refreshSources() async {
         guard let store else { return }
-        bookSources = (try? await store.bookSources()) ?? []
-        bookSourceCount = bookSources.count
+        let loaded = (try? await store.bookSources()) ?? []
+        bookSources = loaded
+        bookSourceLookup = Dictionary(loaded.map { ($0.bookSourceUrl, $0) }, uniquingKeysWith: { first, _ in first })
+        bookSourceRevision &+= 1
+        bookSourceCount = loaded.count
     }
 
     func refreshBooks() async {
@@ -303,7 +309,7 @@ final class AppEnvironment {
     }
 
     func source(for url: String) -> BookSource? {
-        bookSources.first { $0.bookSourceUrl == url }
+        bookSourceLookup[url]
     }
 
     // MARK: - Books

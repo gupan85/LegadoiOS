@@ -56,7 +56,7 @@ struct ExploreView: View {
                 await model.loadHistory(app: app)
                 model.loadFilterPreference(app: app)
             }
-            .task(id: sourceSignature) {
+            .task(id: app.bookSourceRevision) {
                 model.syncExploreSources(app: app)
             }
             .onChange(of: scenePhase) { _, phase in
@@ -76,12 +76,6 @@ struct ExploreView: View {
 
     private var exploreSources: [BookSource] {
         ExploreModel.exploreSources(from: app.bookSources)
-    }
-
-    private var sourceSignature: String {
-        app.bookSources
-            .map { "\($0.bookSourceUrl)#\($0.enabled)#\($0.enabledExplore)#\($0.exploreUrl?.count ?? 0)" }
-            .joined(separator: "|")
     }
 
     private var searchFilterBinding: Binding<ExploreModel.SearchFilter> {

@@ -45,6 +45,7 @@ final class ReaderPagesController: UIViewController, UIPageViewControllerDataSou
     private var unitCount = 0
     private var stride = 1
     private var displayedUnit = 0
+    private var displayedChapter: Int?
     private var isLocked = false
     private var isTransitioning = false
     private var pendingLocked: Bool?
@@ -163,9 +164,18 @@ final class ReaderPagesController: UIViewController, UIPageViewControllerDataSou
         }
         guard inputsChanged || existing == nil || existing?.unit != target || displayedUnit != target else { return }
         let delta = target - displayedUnit
-        let canAnimate = !inputsChanged && existing != nil && abs(delta) == 1
+        // 章节切换会同时改变 renderToken/page 数量，`inputsChanged` 必然为 true。
+        // 若只看同章翻页条件就会跳过卷曲动画，所以按已显示章节与目标章节是否变化单独给一次动画。
+        let chapterChanged = displayedChapter.map { $0 != model.chapterIndex } ?? false
+        let canAnimate = existing != nil && (chapterChanged || (!inputsChanged && abs(delta) == 1))
             && !desiredLocked && !desiredPaginating && view.window != nil && model.state == .ready
-        show(unit: target, animated: canAnimate, direction: delta >= 0 ? .forward : .reverse, model: model)
+        let direction: UIPageViewController.NavigationDirection
+        if chapterChanged {
+            direction = model.chapterIndex > (displayedChapter ?? model.chapterIndex) ? .forward : .reverse
+        } else {
+            direction = delta >= 0 ? .forward : .reverse
+        }
+        show(unit: target, animated: canAnimate, direction: direction, model: model)
     }
 
     private func applyLock(_ locked: Bool) {
@@ -193,6 +203,7 @@ final class ReaderPagesController: UIViewController, UIPageViewControllerDataSou
     private func show(unit: Int, animated: Bool, direction: UIPageViewController.NavigationDirection, model: ReaderViewModel) {
         let controller = makePage(unit: unit, model: model)
         displayedUnit = unit
+        displayedChapter = model.chapterIndex
         PerfProbe.shared.transitionStarted(animated: animated)
         pageController.setViewControllers([controller], direction: direction, animated: animated) { [weak self] _ in
             MainActor.assumeIsolated {

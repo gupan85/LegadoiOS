@@ -109,7 +109,7 @@ struct SourceListView: View {
         }
         .toolbar { toolbarContent }
         .safeAreaInset(edge: .bottom) {
-            if editMode.isEditing && !selection.isEmpty {
+            if editMode.isEditing && !filteredSources.isEmpty {
                 batchBar
             }
         }
@@ -268,8 +268,26 @@ struct SourceListView: View {
         }
     }
 
+    private var allVisibleSelected: Bool {
+        !filteredSources.isEmpty && selection.isSuperset(of: filteredSources.map(\.bookSourceUrl))
+    }
+
+    private func toggleSelectAll() {
+        let visible = Set(filteredSources.map(\.bookSourceUrl))
+        if allVisibleSelected {
+            selection.subtract(visible)
+        } else {
+            selection.formUnion(visible)
+        }
+    }
+
     private var batchBar: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
+            Button(allVisibleSelected ? "取消全选" : "全选") {
+                toggleSelectAll()
+            }
+            .font(.footnote.weight(.medium))
+            .accessibilityIdentifier("sources.selectAll")
             Button {
                 Task { await setEnabled(selection, enabled: true) }
             } label: {
