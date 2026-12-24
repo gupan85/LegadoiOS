@@ -65,7 +65,7 @@ struct TocView: View {
         .searchable(text: $filter, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索章节")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                if !app.isOnBookshelf(bookUrl: book.bookUrl) {
+                if !app.isOnBookshelf(book) {
                     Button {
                         Task { await addToShelf() }
                     } label: {

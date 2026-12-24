@@ -81,6 +81,7 @@
 		6DF6C18FBA3266F80E7C6BB7 /* ReadAloudSystemBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADB63DE6D86CD84B8971820F /* ReadAloudSystemBridge.swift */; };
 		6EC8DAC8883E7DAEBF2F646C /* LegadoStorage in Frameworks */ = {isa = PBXBuildFile; productRef = 6595F836F1396D7478F0AAF6 /* LegadoStorage */; };
 		70DE72B6A2FCAA6F67879347 /* BookDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F05623E15C6CE9F601045FC /* BookDetailView.swift */; };
+		12AC715F717B4334B519DE4E /* ChangeBookSourceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33416070A36948C2BB5D28E0 /* ChangeBookSourceView.swift */; };
 		72A34694E372A0B0071074EE /* Phase10UITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E916636C9826A761C4E0B612 /* Phase10UITests.swift */; };
 		733E0976FEDC29CE5C00B941 /* LayoutArchiveView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C9F3731DF448201AA8AC964 /* LayoutArchiveView.swift */; };
 		756F261810B62448B527515C /* PdfReaderViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62073CA072EC09A5B032530D /* PdfReaderViewModel.swift */; };
@@ -259,6 +260,7 @@
 		9B78D3EB83EDE280D889C063 /* BookCacheExportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookCacheExportView.swift; sourceTree = "<group>"; };
 		9C80197134F331C3B5092805 /* ReaderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderView.swift; sourceTree = "<group>"; };
 		9F05623E15C6CE9F601045FC /* BookDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookDetailView.swift; sourceTree = "<group>"; };
+		33416070A36948C2BB5D28E0 /* ChangeBookSourceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChangeBookSourceView.swift; sourceTree = "<group>"; };
 		9FF909E50BB1305DCD175796 /* Phase4FinishUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Phase4FinishUITests.swift; sourceTree = "<group>"; };
 		A5D8EA1A590E9AF4B7AE042B /* LegadoRuleEngine */ = {isa = PBXFileReference; lastKnownFileType = folder; name = LegadoRuleEngine; path = Packages/LegadoRuleEngine; sourceTree = SOURCE_ROOT; };
 		A5F173A82549A97C6F07BAE2 /* ProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileView.swift; sourceTree = "<group>"; };
@@ -387,6 +389,7 @@
 			isa = PBXGroup;
 			children = (
 				9F05623E15C6CE9F601045FC /* BookDetailView.swift */,
+				33416070A36948C2BB5D28E0 /* ChangeBookSourceView.swift */,
 				901DCAC55C30B226BA800AC3 /* ExploreModel.swift */,
 				796EDBA415183142504986F8 /* ExploreView.swift */,
 				D0FB48676EC00755228F969E /* SearchBackgroundTaskKeeper.swift */,
@@ -934,6 +937,7 @@
 				B50B484275954607826DC0BD /* BookCacheExportView.swift in Sources */,
 				338D2194916EB38A3ED0BE19 /* BookCoverView.swift in Sources */,
 				70DE72B6A2FCAA6F67879347 /* BookDetailView.swift in Sources */,
+				12AC715F717B4334B519DE4E /* ChangeBookSourceView.swift in Sources */,
 				566D69A46DF48A7BF68ABDF0 /* BookshelfView.swift in Sources */,
 				A769DFA14664EAE9C7AA53CD /* BottomBarSkinView.swift in Sources */,
 				2C621CD47FB1F33A6FB9BD75 /* CacheManagementView.swift in Sources */,

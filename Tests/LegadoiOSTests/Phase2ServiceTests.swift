@@ -417,3 +417,131 @@ struct AppEnvironmentPhase2Tests {
         #expect(!env.isOnBookshelf(bookUrl: searchBook.bookUrl))
     }
 }
+
+@Suite("同书唯一与换源")
+@MainActor
+struct SameBookAndChangeSourceTests {
+    private func storeWithSources() async throws -> (LegadoStore, AppEnvironment) {
+        let store = try LegadoStore.inMemory()
+        let client = MockHTTPClient()
+        await client.add(urlPrefix: "https://env2.test/book/1", body: Phase2Fixtures.infoHTML)
+        await client.add(urlPrefix: "https://env2.test/toc/1", body: Phase2Fixtures.tocHTML)
+        let env = AppEnvironment(store: store, http: client)
+        await env.refreshSources()
+        await env.refreshBooks()
+        let data = try JSONEncoder().encode([
+            Phase2Fixtures.source(url: "https://env1.test", name: "环境源1"),
+            Phase2Fixtures.source(url: "https://env2.test", name: "环境源2")
+        ])
+        _ = try await env.importSources(from: data)
+        return (store, env)
+    }
+
+    @Test("同名同作者在书架只保留一条（不同书源不重复）")
+    func duplicateByAuthorIsCollapsed() async throws {
+        let (store, env) = try await storeWithSources()
+        let a = SearchBook(bookUrl: "https://env1.test/book/1", origin: "https://env1.test", originName: "环境源1",
+                           name: "斗破苍穹", author: "天蚕土豆")
+        let b = SearchBook(bookUrl: "https://env2.test/book/1", origin: "https://env2.test", originName: "环境源2",
+                           name: "斗破苍穹", author: "天蚕土豆")
+        let first = try await env.addToBookshelf(a)
+        #expect(env.isOnBookshelf(b))
+        let second = try await env.addToBookshelf(b)
+        #expect(second.bookUrl == first.bookUrl)
+        #expect(env.books.count == 1)
+
+        let fromBookAPI = try await env.addToBookshelf(Book(bookUrl: b.bookUrl, origin: b.origin, originName: b.originName, name: b.name, author: b.author))
+        #expect(fromBookAPI.bookUrl == first.bookUrl)
+        #expect(env.books.count == 1)
+
+        // 历史上已经存在的重复行会被 refreshBooks/dedupe 收敛，保留最近阅读的一条并合并空元数据。
+        var old = try await store.book(bookUrl: first.bookUrl)!
+        old.coverUrl = nil
+        old.durChapterTime = 100
+        try await store.saveBook(old)
+        var recent = Book(bookUrl: "https://legacy.test/book/1", origin: "https://legacy.test", originName: "旧源",
+                          name: "斗破苍穹", author: "天蚕土豆", coverUrl: "https://legacy.test/cover.jpg",
+                          intro: "来自旧重复行的简介")
+        recent.durChapterTime = 999
+        try await store.saveBook(recent)
+        #expect(try await store.books().count == 2)
+        await env.refreshBooks()
+        #expect(env.books.count == 1)
+        #expect(env.books.first?.bookUrl == recent.bookUrl)
+        #expect(env.books.first?.intro == "来自旧重复行的简介")
+        #expect(try await store.book(bookUrl: first.bookUrl) == nil)
+    }
+
+    @Test("换源：目录、进度、自定义信息、书签/高亮/笔记一并迁移")
+    func changeSourceMigratesBook() async throws {
+        let (store, env) = try await storeWithSources()
+        let oldURL = "https://env1.test/book/1"
+        let searchBook = SearchBook(bookUrl: oldURL, origin: "https://env1.test", originName: "环境源1",
+                                    name: "斗破苍穹", author: "天蚕土豆")
+        var old = try await env.addToBookshelf(searchBook)
+        try await store.saveChapters(bookUrl: oldURL, [
+            BookChapter(bookUrl: oldURL, index: 0, title: "第一章 陨落的天才", url: "https://env1.test/chapter/1"),
+            BookChapter(bookUrl: oldURL, index: 1, title: "第二章 斗气大陆", url: "https://env1.test/chapter/2"),
+            BookChapter(bookUrl: oldURL, index: 2, title: "第三章 旧章", url: "https://env1.test/chapter/3")
+        ])
+        old.totalChapterNum = 3
+        old.durChapterIndex = 1
+        old.durChapterTitle = "第二章 斗气大陆"
+        old.durChapterPos = 27
+        old.durChapterTime = 123_456
+        old.group = 7
+        old.order = 3
+        old.customCoverUrl = "https://env1.test/custom-cover.jpg"
+        old.customIntro = "自定义简介"
+        old.customTag = "自定义标签"
+        try await store.saveBook(old)
+
+        let oldBookmark = Bookmark(bookName: "斗破苍穹", bookAuthor: "天蚕土豆", chapterIndex: 1, chapterPos: 27,
+                                   content: "书签内容", time: 11, bookUrl: oldURL)
+        try await store.saveBookmark(oldBookmark)
+        let oldHighlight = BookHighlight(bookUrl: oldURL, bookName: "斗破苍穹", bookAuthor: "天蚕土豆",
+                                         chapterIndex: 1, chapterName: "第二章 斗气大陆", chapterPos: 11,
+                                         chapterPosEnd: 20, bookText: "萧炎", time: 12, id: nil)
+        try await store.saveHighlight(oldHighlight)
+        try await store.saveMemo(BookMemo(bookUrl: oldURL, content: "我的笔记", updatedAt: 13))
+        await env.refreshBooks()
+
+        let candidate = SearchBook(bookUrl: "https://env2.test/book/1", origin: "https://env2.test",
+                                   originName: "环境源2", name: "斗破苍穹", author: "天蚕土豆")
+        let changed = try await env.changeBookSource(old, to: candidate)
+
+        #expect(changed.bookUrl == candidate.bookUrl)
+        #expect(changed.origin == "https://env2.test")
+        #expect(changed.originName == "环境源2")
+        #expect(changed.durChapterIndex == 1)
+        #expect(changed.durChapterTitle == "第二章 斗气大陆")
+        #expect(changed.durChapterPos == 27)
+        #expect(changed.durChapterTime == 123_456)
+        #expect(changed.totalChapterNum == 2)
+        #expect(changed.group == 7)
+        #expect(changed.order == 3)
+        #expect(changed.customCoverUrl == "https://env1.test/custom-cover.jpg")
+        #expect(changed.customIntro == "自定义简介")
+        #expect(changed.customTag == "自定义标签")
+        #expect(env.books.count == 1)
+        #expect(env.books.first?.bookUrl == candidate.bookUrl)
+        #expect(env.bookCount == 1)
+
+        #expect(try await store.book(bookUrl: oldURL) == nil)
+        #expect(try await store.chapters(bookUrl: oldURL).isEmpty)
+        let newChapters = try await store.chapters(bookUrl: candidate.bookUrl)
+        #expect(newChapters.count == 2)
+        #expect(newChapters.first?.title == "第一章 陨落的天才")
+
+        let newBookmarks = try await store.bookmarks(bookUrl: candidate.bookUrl)
+        #expect(newBookmarks.count == 1)
+        #expect(newBookmarks.first?.chapterIndex == 1)
+        #expect(try await store.bookmarks(bookUrl: oldURL).isEmpty)
+        let newHighlights = try await store.highlights(bookUrl: candidate.bookUrl)
+        #expect(newHighlights.count == 1)
+        #expect(newHighlights.first?.bookUrl == candidate.bookUrl)
+        #expect(newHighlights.first?.chapterIndex == 1)
+        #expect(try await store.highlights(bookUrl: oldURL).isEmpty)
+        #expect(try await store.memo(bookUrl: candidate.bookUrl)?.content == "我的笔记")
+    }
+}

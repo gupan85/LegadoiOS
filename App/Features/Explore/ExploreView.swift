@@ -332,7 +332,7 @@ struct ExploreView: View {
 
     @ViewBuilder
     private func addButton(for book: SearchBook) -> some View {
-        if app.isOnBookshelf(bookUrl: book.bookUrl) {
+        if app.isOnBookshelf(book) {
             Label("已在", systemImage: "checkmark.circle.fill")
                 .font(.caption2)
                 .foregroundStyle(theme.textSecondary)
@@ -567,7 +567,7 @@ struct ExploreView: View {
 
     @ViewBuilder
     private func exploreCard(_ book: SearchBook) -> some View {
-        let onShelf = app.isOnBookshelf(bookUrl: book.bookUrl)
+        let onShelf = app.isOnBookshelf(book)
         if isBatchSelecting {
             let isSelected = selectedBookIDs.contains(book.id)
             Button {

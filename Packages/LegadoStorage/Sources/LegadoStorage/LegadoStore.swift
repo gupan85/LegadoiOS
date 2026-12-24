@@ -160,6 +160,60 @@ public actor LegadoStore {
         return try rows.first.map { try decode(Book.self, from: $0["data"]?.string) }
     }
 
+    /// 同一本书的唯一约定对齐 Android：按书名+作者匹配（而不是只按 URL）。
+    public func book(name: String, author: String) throws -> Book? {
+        let rows = try db.query("SELECT data FROM books WHERE name = ? AND author = ? ORDER BY durChapterTime DESC, `order` ASC LIMIT 1;",
+                                [.text(name), .text(author)])
+        return try rows.first.map { try decode(Book.self, from: $0["data"]?.string) }
+    }
+
+    /// 历史数据里同 name+author 存在多条时，只保留最近阅读的一条并删除重复记录。
+    /// 返回删除的重复记录数。会尽量保留重复记录里独有的元数据，不迁移其章节/标注（那些仍按旧 URL 归属）。
+    @discardableResult
+    public func deduplicateBooks() throws -> Int {
+        let all = try books() // 已按 durChapterTime DESC, order ASC 排好，第一条即 keeper
+        var keepers: [String: Book] = [:]
+        var duplicateURLs: [String] = []
+        // 本地导入的书按文件区分，即使书名与作者相同也应保留（不能被网络书源的唯一性规则误删）。
+        for book in all where !book.isLocal {
+            let key = "\(book.name)\u{1F}\(book.author)"
+            guard var keeper = keepers[key] else { keepers[key] = book; continue }
+            var changed = false
+            if (keeper.coverUrl ?? "").isEmpty, let v = book.coverUrl, !v.isEmpty { keeper.coverUrl = v; changed = true }
+            if (keeper.intro ?? "").isEmpty, let v = book.intro, !v.isEmpty { keeper.intro = v; changed = true }
+            if (keeper.kind ?? "").isEmpty, let v = book.kind, !v.isEmpty { keeper.kind = v; changed = true }
+            if (keeper.wordCount ?? "").isEmpty, let v = book.wordCount, !v.isEmpty { keeper.wordCount = v; changed = true }
+            if (keeper.latestChapterTitle ?? "").isEmpty, let v = book.latestChapterTitle, !v.isEmpty { keeper.latestChapterTitle = v; changed = true }
+            if keeper.group == 0 && book.group != 0 { keeper.group = book.group; changed = true }
+            if changed { try saveBook(keeper); keepers[key] = keeper }
+            duplicateURLs.append(book.bookUrl)
+        }
+        for url in duplicateURLs { try deleteBook(bookUrl: url) }
+        return duplicateURLs.count
+    }
+
+    /// 原子换源：删除旧 URL 的书籍/章节/缓存记录并写入新书新目录。
+    public func replaceBookAfterSourceChange(from oldBookUrl: String, to newBook: Book, chapters: [BookChapter]) throws {
+        try db.transaction {
+            if oldBookUrl != newBook.bookUrl {
+                try db.run("DELETE FROM chapters WHERE bookUrl = ?;", [.text(oldBookUrl)])
+                try db.run("DELETE FROM chapter_cache WHERE bookUrl = ?;", [.text(oldBookUrl)])
+                if ftsAvailable {
+                    try? db.run("DELETE FROM chapter_cache_fts WHERE bookUrl = ?;", [.text(oldBookUrl)])
+                    try? db.run("DELETE FROM books_fts WHERE bookUrl = ?;", [.text(oldBookUrl)])
+                }
+                try db.run("DELETE FROM books WHERE bookUrl = ?;", [.text(oldBookUrl)])
+            }
+            try saveBook(newBook)
+            try db.run("DELETE FROM chapters WHERE bookUrl = ?;", [.text(newBook.bookUrl)])
+            for (idx, chapter) in chapters.enumerated() {
+                let json = try encode(chapter)
+                try db.run("INSERT INTO chapters (bookUrl, idx, title, url, data) VALUES (?, ?, ?, ?, ?);",
+                           [.text(newBook.bookUrl), .int(Int64(idx)), .text(chapter.title), .text(chapter.url), .text(json)])
+            }
+        }
+    }
+
     public func saveBook(_ book: Book) throws {
         let json = try encode(book)
         try db.run("""

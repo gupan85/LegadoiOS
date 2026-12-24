@@ -184,6 +184,8 @@ final class AppEnvironment {
 
     func refreshBooks() async {
         guard let store else { return }
+        // 历史版本允许多个不同书源的同名同作者书同时进书架；每次刷新时收敛为 Android 的约定：同一本书只留一条。
+        _ = try? await store.deduplicateBooks()
         books = (try? await store.books()) ?? []
         bookCount = books.count
     }
@@ -267,6 +269,7 @@ final class AppEnvironment {
     func addToBookshelf(_ searchBook: SearchBook) async throws -> Book {
         let store = try requireStore()
         if let existing = try await store.book(bookUrl: searchBook.bookUrl) { return existing }
+        if let same = try await store.book(name: searchBook.name, author: searchBook.author), !same.isLocal { return same }
         let source = source(for: searchBook.origin)
         let book = Book(
             bookUrl: searchBook.bookUrl,
@@ -298,6 +301,9 @@ final class AppEnvironment {
             target.durChapterTitle = existing.durChapterTitle
             target.durChapterTime = existing.durChapterTime
             target.order = existing.order
+        } else if !book.isLocal, let same = try await store.book(name: book.name, author: book.author), !same.isLocal {
+            // 同名同作者的书已在书架（可能来自别的书源）：合并为一条，不新增重复记录。
+            return same
         } else {
             target.order = books.count
         }
@@ -376,6 +382,20 @@ final class AppEnvironment {
 
     func isOnBookshelf(bookUrl: String) -> Bool {
         books.contains { $0.bookUrl == bookUrl }
+    }
+
+    /// 对齐 Android：同一本书（书名+作者相同）在书架上只显示一条，即使它来自不同书源。
+    func isOnBookshelf(_ book: Book) -> Bool {
+        isOnBookshelf(bookUrl: book.bookUrl) || books.contains { $0.name == book.name && $0.author == book.author }
+    }
+
+    func isOnBookshelf(_ searchBook: SearchBook) -> Bool {
+        isOnBookshelf(bookUrl: searchBook.bookUrl) || books.contains { $0.name == searchBook.name && $0.author == searchBook.author }
+    }
+
+    /// 返回书架上与 name+author 相同的既有书目（用于详情页/换源流程）。
+    func shelfBook(sameAs name: String, author: String) -> Book? {
+        books.first { $0.name == name && $0.author == author }
     }
 
     var debugger: SourceDebugger {

@@ -35,6 +35,7 @@ struct BookDetailView: View {
     @State private var introExpanded = false
     @State private var didLoad = false
     @State private var autoTaskMessage: String?
+    @State private var showChangeSource = false
 
     init(book: Book) {
         _book = State(initialValue: book)
@@ -65,10 +66,16 @@ struct BookDetailView: View {
         .navigationTitle(book.name.isEmpty ? "书籍详情" : book.name)
         .navigationBarTitleDisplayMode(.inline)
         .task { await loadInfo() }
+        .sheet(isPresented: $showChangeSource) {
+            ChangeBookSourceView(book: book) { changed in
+                book = changed
+                errorMessage = nil
+            }
+        }
     }
 
     private var onShelf: Bool {
-        app.isOnBookshelf(bookUrl: book.bookUrl)
+        app.isOnBookshelf(book)
     }
 
     // MARK: - Cards
@@ -185,6 +192,17 @@ struct BookDetailView: View {
                 .tint(theme.accent)
                 .accessibilityIdentifier("bookDetail.autoTask")
             }
+            if !book.isLocal {
+                Button {
+                    showChangeSource = true
+                } label: {
+                    Label("换源", systemImage: "arrow.triangle.2.circlepath")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .tint(theme.accent)
+                .accessibilityIdentifier("bookDetail.changeSource")
+            }
             if let autoTaskMessage {
                 Text(autoTaskMessage)
                     .font(.footnote)
@@ -273,6 +291,10 @@ struct BookDetailView: View {
     private func loadInfo() async {
         guard !didLoad else { return }
         didLoad = true
+        // 同名同作者的书已在书架（即使来自别的书源）时，展示书架里的那一条，避免出现重复书详情。
+        if !book.isLocal, let shelf = app.shelfBook(sameAs: book.name, author: book.author), !shelf.isLocal, shelf.bookUrl != book.bookUrl {
+            book = shelf
+        }
         guard let source = app.source(for: book.origin) else {
             errorMessage = "未找到该书源（可能已被删除），无法加载详情。"
             return
@@ -282,7 +304,7 @@ struct BookDetailView: View {
         do {
             let detailed = try await app.webBook.bookInfo(source: source, book: book)
             book = Self.merge(detailed, fallback: book)
-            if app.isOnBookshelf(bookUrl: book.bookUrl) {
+            if app.isOnBookshelf(book) {
                 _ = try? await app.addToBookshelf(book)
             }
         } catch {
