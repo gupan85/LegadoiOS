@@ -5,7 +5,7 @@
 
 **[安装到自己的 iPhone → INSTALL.md](INSTALL.md)**
 
-[原版 Legado（Android）仓库](https://github.com/LegadoTeam/legado) · [设计文档](docs/legado-ios-design.md) · [Android 功能清单](docs/legado-android-feature-list.md) · [截图存档](docs/screenshots)
+[原版 Legado（Android）仓库](https://github.com/LegadoTeam/legado)
 
 > [!NOTE]
 > 这是非官方的个人移植项目，与 Legado 官方团队无关。App 不内置任何书源或版权内容；书源、订阅源和书籍由用户自行导入。请遵守当地法律，并尊重原作者与书源的许可。
@@ -37,7 +37,7 @@
 | 测试 | Swift Testing 单元测试 + XCTest / XCUITest（iPhone 17 Pro Max 模拟器） |
 | 工具链 | Xcode 27.x、xcodegen、Swift 6，最低 iOS 26.0 |
 
-工程由 9 个本地 Swift Package 组成：`LegadoCore`、`LegadoStorage`、`LegadoNetwork`、`LegadoRuleEngine`、`LegadoUI`、`LegadoReader`、`LegadoPlayback`、`LegadoTransfer`、`LegadoWebService`；App 层在 `LegadoiOS/App`。
+工程由 9 个本地 Swift Package 组成：`LegadoCore`、`LegadoStorage`、`LegadoNetwork`、`LegadoRuleEngine`、`LegadoUI`、`LegadoReader`、`LegadoPlayback`、`LegadoTransfer`、`LegadoWebService`；App 层在 `App/`。
 
 ## 构建
 
@@ -66,24 +66,39 @@ xcodebuild test \
 
 ```text
 .
-├── LegadoiOS/
-│   ├── App/                 # SwiftUI / UIKit App 层（Features、Services、Resources）
-│   ├── Packages/            # 9 个本地 Swift Package
-│   ├── Tests/               # App 单元测试与 XCUITest
-│   ├── project.yml
-│   └── LegadoiOS.xcodeproj  # 由 xcodegen 生成，可直接用 Xcode 打开
-├── docs/                    # 设计文档、逐 Phase 验收、性能基线与截图
-├── reverse/                 # Android 源码对照与逆向分析记录（不参与构建）
-├── INSTALL.md
+├── App/                     # SwiftUI / UIKit App 层
+│   ├── LegadoiOSApp.swift, RootTabView.swift, AppEnvironment.swift, AppRoute.swift
+│   ├── Features/            # 按功能模块划分的界面（Reader、Explore、RSS、Bookshelf、Sources、Profile、Transfer 等）
+│   ├── Services/            # AppEnvironment 扩展、导入导出、搜索、TTS、WebService、Keychain 等服务
+│   ├── Components/          # 通用 UI 组件
+│   ├── Perf/                # 性能探针
+│   └── Resources/           # Assets.xcassets（多套 App 图标）、Info.plist、PrivacyInfo.xcprivacy、defaultData/
+├── Packages/                # 9 个本地 Swift Package，各自含 Sources/ 与 Tests/
+│   ├── LegadoCore/          # 书、书源、阅读配置、主题等核心模型与 Keychain
+│   ├── LegadoStorage/       # SQLite3 + FTS5 存储层
+│   ├── LegadoNetwork/       # HTTP 客户端
+│   ├── LegadoRuleEngine/    # 书源规则解析、JS 运行时、JS 单文件书源、查词与 Curl 转换
+│   ├── LegadoUI/            # 共用主题与 UI 组件
+│   ├── LegadoReader/        # CoreText 排版、分页缓存、高亮/替换规则、书内搜索、字体与布局配置
+│   ├── LegadoPlayback/      # 系统/HTTP TTS、朗读队列与音频缓存
+│   ├── LegadoTransfer/      # 章节缓存、TXT/EPUB 导出、加密备份、WebDAV、自动任务（Cron）、进度同步
+│   └── LegadoWebService/    # 局域网 Web 书架、WiFi 传书、WebSocket、HTTP 日志与 MCP
+├── Tests/
+│   ├── LegadoiOSTests/      # App 单元测试与 Fixtures/（RSS、字典、真实书源样本）
+│   └── LegadoiOSUITests/    # XCUITest
+├── LegadoiOS.xcodeproj      # 由 xcodegen 生成，可直接用 Xcode 打开
+├── project.yml              # xcodegen 工程描述
+├── INSTALL.md               # 自签安装指南
 ├── README.md
-└── LICENSE
+├── LICENSE                  # GPL-3.0
+└── .gitignore
 ```
 
-构建输出、Xcode 用户数据、SwiftPM 缓存、签名/归档文件等已被 `.gitignore` 排除。
+构建输出（`build/`）、Xcode 用户数据、SwiftPM 缓存、签名/归档文件等已被 `.gitignore` 排除。
 
 ## 已验证与已知限制
 
-核心路径有单元测试与 XCUITest 覆盖；完整回归在 iPhone 17 Pro Max 模拟器上通过，逐阶段结果见上面的 checklist。以下真机/外部环境项目仍以手动验证为准：
+核心路径有单元测试与 XCUITest 覆盖；完整回归在 iPhone 17 Pro Max 模拟器上通过。以下真机/外部环境项目仍以手动验证为准：
 
 - 真实 WebDAV 服务的部分自动同步开关、真机 BGTaskScheduler 调度；
 - 部分真实订阅站点、真机后台朗读/锁屏控制/来电中断、iPad 硬件键盘；
