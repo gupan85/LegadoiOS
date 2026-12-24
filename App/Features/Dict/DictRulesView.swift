@@ -121,33 +121,34 @@ struct DictRulesView: View {
     }
 
     private func ruleRow(_ rule: DictRule) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(rule.name.isEmpty ? "未命名词典" : rule.name)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(theme.textPrimary)
-                    LegadoTag("排序 \(rule.sortNumber)")
-                    if !rule.enabled {
-                        LegadoTag("已停用")
-                    }
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text(rule.name.isEmpty ? "未命名词典" : rule.name)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(theme.textPrimary)
+                LegadoTag("排序 \(rule.sortNumber)")
+                if !rule.enabled {
+                    LegadoTag("已停用")
                 }
-                Text(rule.urlRule)
-                    .font(.caption.monospaced())
-                    .foregroundStyle(theme.textSecondary)
-                    .lineLimit(2)
-                Text("showRule：\(rule.showRule.isEmpty ? "（整页）" : rule.showRule)")
-                    .font(.caption2.monospaced())
-                    .foregroundStyle(theme.textSecondary)
-                    .lineLimit(2)
             }
-            .contentShape(Rectangle())
-            .onTapGesture {
-                editingRule = rule
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("dictRules.row.\(rule.id)")
-            Spacer(minLength: 0)
+            Text(rule.urlRule)
+                .font(.caption.monospaced())
+                .foregroundStyle(theme.textSecondary)
+                .lineLimit(2)
+            Text("showRule：\(rule.showRule.isEmpty ? "（整页）" : rule.showRule)")
+                .font(.caption2.monospaced())
+                .foregroundStyle(theme.textSecondary)
+                .lineLimit(2)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            editingRule = rule
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("dictRules.row.\(rule.id)")
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.trailing, LegadoManageMetrics.trailingAccessoryWidth)
+        .overlay(alignment: .trailing) {
             Toggle("启用", isOn: Binding(
                 get: { app.dictRules.first { $0.id == rule.id }?.enabled ?? rule.enabled },
                 set: { value in Task { await setEnabled(rule, value) } }

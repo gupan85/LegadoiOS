@@ -147,42 +147,30 @@ struct RuleSubListView: View {
         let outcome = outcomes[sub.id]
         let isBusy = busyIDs.contains(sub.id)
         return VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .top, spacing: 8) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        Text(sub.name)
-                            .font(.headline)
-                            .foregroundStyle(theme.textPrimary)
-                            .lineLimit(1)
-                        LegadoTag(typeLabel(sub.type), systemImage: typeIcon(sub.type))
-                        if sub.silentUpdate {
-                            LegadoTag("静默", systemImage: "bell.slash")
-                        }
-                        if !sub.enabled {
-                            LegadoTag("已停用")
-                        }
-                    }
-                    Text(sub.url)
-                        .font(.caption.monospaced())
-                        .foregroundStyle(theme.textSecondary)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text(sub.name)
+                        .font(.headline)
+                        .foregroundStyle(theme.textPrimary)
                         .lineLimit(1)
-                        .truncationMode(.middle)
-                    Text(scheduleText(sub))
-                        .font(.caption2)
-                        .foregroundStyle(theme.textSecondary)
+                    LegadoTag(typeLabel(sub.type), systemImage: typeIcon(sub.type))
+                    if sub.silentUpdate {
+                        LegadoTag("静默", systemImage: "bell.slash")
+                    }
+                    if !sub.enabled {
+                        LegadoTag("已停用")
+                    }
                 }
-                Spacer(minLength: 0)
-                VStack(spacing: 6) {
-                    Toggle("启用", isOn: Binding(
-                        get: { app.ruleSubs.first { $0.id == sub.id }?.enabled ?? sub.enabled },
-                        set: { value in Task { await setEnabled(sub, value) } }
-                    ))
-                    .labelsHidden()
-                    .tint(theme.accent)
-                    .accessibilityLabel("启用 \(sub.name)")
-                    .accessibilityIdentifier("ruleSubs.toggle.\(sub.id)")
-                }
+                Text(sub.url)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(theme.textSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Text(scheduleText(sub))
+                    .font(.caption2)
+                    .foregroundStyle(theme.textSecondary)
             }
+            .padding(.trailing, LegadoManageMetrics.trailingAccessoryWidth)
             HStack(spacing: 8) {
                 Button {
                     Task { await check(sub) }
@@ -205,6 +193,17 @@ struct RuleSubListView: View {
                         .accessibilityIdentifier("ruleSubs.outcome.\(sub.id)")
                 }
             }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .trailing) {
+            Toggle("启用", isOn: Binding(
+                get: { app.ruleSubs.first { $0.id == sub.id }?.enabled ?? sub.enabled },
+                set: { value in Task { await setEnabled(sub, value) } }
+            ))
+            .labelsHidden()
+            .tint(theme.accent)
+            .accessibilityLabel("启用 \(sub.name)")
+            .accessibilityIdentifier("ruleSubs.toggle.\(sub.id)")
         }
         .padding(.vertical, 2)
         .contentShape(Rectangle())

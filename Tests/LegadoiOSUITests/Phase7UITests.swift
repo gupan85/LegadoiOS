@@ -116,6 +116,7 @@ final class Phase7UITests: XCTestCase {
         XCTAssertTrue(dictEntry.waitForExistence(timeout: 5), "我的页缺少字典规则入口")
         dictEntry.tap()
         XCTAssertTrue(app.navigationBars["字典规则"].waitForExistence(timeout: 8), "字典规则页未出现")
+        attachScreenshot(named: "phase7-10a-dict-rules")
         let lookupButton = anyElement(in: app, id: "dictRules.lookup")
         XCTAssertTrue(lookupButton.waitForExistence(timeout: 5), "缺少选词查词入口")
         lookupButton.tap()
@@ -162,6 +163,17 @@ final class Phase7UITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["高亮规则"].waitForExistence(timeout: 8), "高亮规则页未出现")
         XCTAssertTrue(anyElement(in: app, id: "highlightRules.groupChip.all").waitForExistence(timeout: 5), "缺少高亮规则分组筛选")
         attachScreenshot(named: "phase7-13-highlight-rules")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        // 替换净化（夹具提供 3 条规则）
+        for _ in 0..<8 { app.swipeDown(velocity: .fast) }
+        let replaceEntry = anyElement(in: app, id: "profile.replaceRules")
+        scrollTo(replaceEntry, in: app)
+        XCTAssertTrue(replaceEntry.waitForExistence(timeout: 5), "我的页缺少替换净化入口")
+        replaceEntry.tap()
+        XCTAssertTrue(app.navigationBars["替换净化"].waitForExistence(timeout: 8), "替换净化页未出现")
+        XCTAssertTrue(anyElement(in: app, id: "replaceRules.add").waitForExistence(timeout: 5), "缺少新增替换规则按钮")
+        attachScreenshot(named: "phase7-14-replace-rules")
     }
 
     // MARK: - Helpers

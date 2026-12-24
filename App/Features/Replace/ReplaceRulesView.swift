@@ -66,40 +66,41 @@ struct ReplaceRulesView: View {
     }
 
     private func ruleRow(_ rule: ReplaceRule) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(rule.name.isEmpty ? "未命名规则" : rule.name)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(theme.textPrimary)
-                    if let group = rule.group, !group.isEmpty {
-                        Text(group)
-                            .font(.caption2)
-                            .foregroundStyle(theme.textSecondary)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(theme.textSecondary.opacity(0.12), in: Capsule())
-                    }
-                    if !rule.isEnabled {
-                        Text("已停用")
-                            .font(.caption2)
-                            .foregroundStyle(.orange)
-                    }
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text(rule.name.isEmpty ? "未命名规则" : rule.name)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(theme.textPrimary)
+                if let group = rule.group, !group.isEmpty {
+                    Text(group)
+                        .font(.caption2)
+                        .foregroundStyle(theme.textSecondary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(theme.textSecondary.opacity(0.12), in: Capsule())
                 }
-                Text("\(rule.isRegex ? "正则" : "字面量") · \(rule.pattern) → \(rule.replacement)")
-                    .font(.caption.monospaced())
-                    .foregroundStyle(theme.textSecondary)
-                    .lineLimit(2)
-                Text(scopeSummary(rule))
-                    .font(.caption2)
-                    .foregroundStyle(theme.textSecondary)
-                    .lineLimit(2)
+                if !rule.isEnabled {
+                    Text("已停用")
+                        .font(.caption2)
+                        .foregroundStyle(.orange)
+                }
             }
-            .contentShape(Rectangle())
-            .onTapGesture { editingRule = rule }
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("replaceRules.row.\(rule.id)")
-            Spacer(minLength: 4)
+            Text("\(rule.isRegex ? "正则" : "字面量") · \(rule.pattern) → \(rule.replacement)")
+                .font(.caption.monospaced())
+                .foregroundStyle(theme.textSecondary)
+                .lineLimit(2)
+            Text(scopeSummary(rule))
+                .font(.caption2)
+                .foregroundStyle(theme.textSecondary)
+                .lineLimit(2)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { editingRule = rule }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("replaceRules.row.\(rule.id)")
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.trailing, LegadoManageMetrics.trailingAccessoryWidth)
+        .overlay(alignment: .trailing) {
             Toggle("", isOn: Binding(
                 get: { rule.isEnabled },
                 set: { value in setEnabled(rule, value) }

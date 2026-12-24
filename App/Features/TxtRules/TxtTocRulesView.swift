@@ -124,37 +124,38 @@ struct TxtTocRulesView: View {
     }
 
     private func ruleRow(_ rule: TxtTocRule) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text("#\(rule.serialNumber)")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(theme.textSecondary)
-                    Text(rule.name.isEmpty ? "未命名规则" : rule.name)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(theme.textPrimary)
-                    if !rule.enable {
-                        LegadoTag("已停用")
-                    }
-                }
-                Text(rule.rule.isEmpty ? "（空规则）" : rule.rule)
-                    .font(.caption.monospaced())
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text("#\(rule.serialNumber)")
+                    .font(.caption.monospacedDigit())
                     .foregroundStyle(theme.textSecondary)
-                    .lineLimit(2)
-                if let example = rule.example, !example.isEmpty {
-                    Text("示例：\(example.replacingOccurrences(of: "\n", with: " / "))")
-                        .font(.caption2)
-                        .foregroundStyle(theme.textSecondary)
-                        .lineLimit(1)
+                Text(rule.name.isEmpty ? "未命名规则" : rule.name)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(theme.textPrimary)
+                if !rule.enable {
+                    LegadoTag("已停用")
                 }
             }
-            .contentShape(Rectangle())
-            .onTapGesture {
-                editingRule = rule
+            Text(rule.rule.isEmpty ? "（空规则）" : rule.rule)
+                .font(.caption.monospaced())
+                .foregroundStyle(theme.textSecondary)
+                .lineLimit(2)
+            if let example = rule.example, !example.isEmpty {
+                Text("示例：\(example.replacingOccurrences(of: "\n", with: " / "))")
+                    .font(.caption2)
+                    .foregroundStyle(theme.textSecondary)
+                    .lineLimit(1)
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("txtRules.row.\(rule.id)")
-            Spacer(minLength: 0)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            editingRule = rule
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("txtRules.row.\(rule.id)")
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.trailing, LegadoManageMetrics.trailingAccessoryWidth)
+        .overlay(alignment: .trailing) {
             Toggle("启用", isOn: Binding(
                 get: { app.txtTocRules.first { $0.id == rule.id }?.enable ?? rule.enable },
                 set: { value in Task { await setEnabled(rule, value) } }

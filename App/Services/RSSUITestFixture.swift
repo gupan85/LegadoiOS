@@ -20,6 +20,7 @@ enum RSSUITestFixture {
         let txtRules: [TxtTocRule]
         let ruleSubs: [RuleSub]
         let highlightRules: [HighlightRule]
+        let replaceRules: [ReplaceRule]
     }
 
     static let feedURL = "https://rss.fixture.test/feed"
@@ -180,12 +181,26 @@ enum RSSUITestFixture {
             isEnabled: true, style: HighlightStyle.rulePresets[2].style.jsonString(),
             order: 3, group: nil, applyToTitle: true
         )
+        // 替换净化规则：覆盖分组 / 启停 / 正则与字面量。
+        let rr1 = ReplaceRule(
+            id: 1, name: "去除广告段落", pattern: "<div class=\"ad\">.*?</div>", replacement: "",
+            isRegex: true, group: "净化", isEnabled: true, order: 0
+        )
+        let rr2 = ReplaceRule(
+            id: 2, name: "ebook→电子书", pattern: "ebook", replacement: "电子书",
+            isRegex: false, group: "净化", isEnabled: true, order: 1
+        )
+        let rr3 = ReplaceRule(
+            id: 3, name: "备用空白行清理", pattern: "\\n{3,}", replacement: "\\n\\n",
+            isRegex: true, group: nil, isEnabled: false, order: 2
+        )
         return Seed(
             sources: [source, tech, night, design],
             dictRules: [dict, dict2, dict3],
             txtRules: [txt, txt2, txt3],
             ruleSubs: [sub, sub2, sub3],
-            highlightRules: [hr1, hr2, hr3, hr4]
+            highlightRules: [hr1, hr2, hr3, hr4],
+            replaceRules: [rr1, rr2, rr3]
         )
     }
 }
