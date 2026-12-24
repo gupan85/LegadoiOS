@@ -73,6 +73,7 @@ struct RootTabView: View {
         .background(theme.background.ignoresSafeArea())
         .task {
             await app.bootstrap()
+            await app.waitForStartupWarmup()
             await app.runDueAutoTasks()
             await PerfProbe.shared.runIfNeeded(app: app)
         }

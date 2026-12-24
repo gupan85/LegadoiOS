@@ -166,7 +166,7 @@ public struct ReadConfig: Codable, Sendable, Hashable {
         volumeKeyPage: Bool = false,
         disableTapTurn: Bool = false,
         textFullJustify: Bool = true,
-        textBottomJustify: Bool = true,
+        textBottomJustify: Bool = false,
         punctuationCompress: String = "none",
         hangingPunctuation: Bool = false,
         reviewIconScale: Int = 100,

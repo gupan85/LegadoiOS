@@ -93,6 +93,8 @@ final class AppEnvironment {
     /// UI 测试用启动参数：清空本地数据库与设置，保证用例从干净状态开始。
     static let uiTestResetArgument = "--uitest-reset"
     private var didHandleLaunchArguments = false
+    /// 非首屏必需的启动预热（书源/规则/RSS/传输/Web 服务）；让书架先显示，再在后台补齐。
+    @ObservationIgnored private var startupWarmupTask: Task<Void, Never>?
 
     init(store: LegadoStore? = nil, http: HTTPClient? = nil, crashReporter: CrashReporter = .shared) {
         let loadedSettings = Self.loadSettings()
@@ -130,27 +132,60 @@ final class AppEnvironment {
         isBootstrapping = true
         defer { isBootstrapping = false }
         applyLaunchArgumentsIfNeeded()
+        let bootStart = CFAbsoluteTimeGetCurrent()
+        func trace(_ label: String) {
+            guard ProcessInfo.processInfo.arguments.contains("--startup-timing") else { return }
+            print(String(format: "[startup] %7.1fms %@", (CFAbsoluteTimeGetCurrent() - bootStart) * 1000, label))
+        }
+        trace("bootstrap start")
         do {
             let path = try LegadoStore.defaultPath()
             store = try LegadoStore(path: path)
             storeError = nil
-            await refreshSources()
+            trace("store open")
+            // 首屏只等书架必需的数据（此前 refreshSources 会先解码 1887 条书源，拖慢首屏）。
             await refreshBooks()
+            trace("refreshBooks")
             await refreshGroups()
-            await refreshReplaceRules()
-            await refreshHighlightRules()
-            await refreshHttpTTSEngines()
-            installReadAloudBridge()
-            await seedUITestRSSFixtureIfNeeded()
-            await refreshRss()
-            await refreshRssRules()
-            _ = await runAutoRuleSubUpdates(silentOnly: true)
             await refreshCounts()
-            await refreshTransferState()
-            await setupWebService()
+            trace("first screen data ready")
+            let warmStart = CFAbsoluteTimeGetCurrent()
+            startupWarmupTask = Task { [weak self] in
+                guard let self else { return }
+                await self.loadDeferredStartupState(warmStart: warmStart)
+            }
         } catch {
             storeError = (error as? LegadoError)?.userMessage ?? error.localizedDescription
         }
+    }
+
+    /// RootTabView 在继续自动任务/性能探针前等待启动预热完成。
+    func waitForStartupWarmup() async {
+        await startupWarmupTask?.value
+    }
+
+    /// 非首屏必需的数据依次加载；延迟到书架可见之后，不阻塞启动。
+    private func loadDeferredStartupState(warmStart: CFAbsoluteTime) async {
+        func trace(_ label: String) {
+            guard ProcessInfo.processInfo.arguments.contains("--startup-timing") else { return }
+            print(String(format: "[startup] warm +%7.1fms %@", (CFAbsoluteTimeGetCurrent() - warmStart) * 1000, label))
+        }
+        await refreshSources()
+        trace("refreshSources")
+        await refreshReplaceRules()
+        await refreshHighlightRules()
+        await refreshHttpTTSEngines()
+        trace("replace/highlight/tts")
+        installReadAloudBridge()
+        await seedUITestRSSFixtureIfNeeded()
+        await refreshRss()
+        await refreshRssRules()
+        _ = await runAutoRuleSubUpdates(silentOnly: true)
+        trace("rss/rules/autoRuleSub")
+        await refreshTransferState()
+        trace("transferState")
+        await setupWebService()
+        trace("webService done")
     }
 
     private func applyLaunchArgumentsIfNeeded() {

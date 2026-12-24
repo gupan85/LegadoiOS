@@ -22,6 +22,7 @@ struct ModelDecodingTests {
         #expect(config.textSize == 26)
         #expect(config.lineSpacingExtra == 12)
         #expect(config.textFullJustify == true)
+        #expect(config.textBottomJustify == false)
         #expect(config.pageAnimEInk == 4)
     }
 
