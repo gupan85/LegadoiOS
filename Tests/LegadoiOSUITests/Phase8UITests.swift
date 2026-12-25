@@ -40,7 +40,7 @@ final class Phase8UITests: XCTestCase {
         outlineRow.tap()
         XCTAssertTrue(waitForLabel(status, contains: "pdf.p4/5.z125", timeout: 8), "PDF 大纲跳转未到第 4 页")
         let pageLabel = anyElement(in: app, id: "pdf.pageLabel")
-        XCTAssertTrue(waitForLabel(pageLabel, contains: "4 / 5", timeout: 4), "PDF 页码标签未更新")
+        XCTAssertTrue(waitForLabel(pageLabel, contains: "4/5", timeout: 4), "PDF 页码标签未更新")
 
         anyElement(in: app, id: "pdf.pageJump").tap()
         let field = anyElement(in: app, id: "pdf.pageField")

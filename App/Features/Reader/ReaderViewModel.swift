@@ -1159,12 +1159,13 @@ final class ReaderViewModel {
     }
 
     /// 章节内按页跳转（进度条）。
-    func jumpToPage(_ index: Int) {
+    /// 拖动进度条实时跳页时传 `persist: false`，松手后再统一持久化，避免连续落盘。
+    func jumpToPage(_ index: Int, persist: Bool = true) {
         guard state == .ready, !pages.isEmpty else { return }
         detachReadAloudForManualNavigation()
         pageIndex = normalizedPageIndex(index, count: pages.count)
         pendingPosition = pages[pageIndex].chapterPosition
-        persistProgress()
+        if persist { persistProgress() }
     }
 
     private func persistProgress() {

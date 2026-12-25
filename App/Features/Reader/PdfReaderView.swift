@@ -25,16 +25,16 @@ struct PdfReaderView: View {
         ZStack {
             theme.background.ignoresSafeArea()
             content(theme: theme)
-            VStack(spacing: 0) {
-                topBar(theme: theme)
-                Spacer(minLength: 0)
-                if model.state == .ready {
-                    bottomBar(theme: theme)
+            // 底栏常驻显示；加载/失败态不叠遮罩，仅保留顶栏返回入口。
+            ReaderBarsScaffold(
+                showsScrim: model.state == .ready,
+                topBar: { topBar(theme: theme) },
+                bottomBar: {
+                    if model.state == .ready {
+                        bottomBar()
+                    }
                 }
-            }
-            .padding(.horizontal, 12)
-            .padding(.top, 4)
-            .padding(.bottom, 6)
+            )
 
             if let toast = model.toast {
                 VStack {
@@ -45,14 +45,16 @@ struct PdfReaderView: View {
                         .padding(.horizontal, 16)
                         .padding(.vertical, 10)
                         .glassEffect(.regular, in: Capsule())
-                        .padding(.bottom, 130)
+                        .padding(.bottom, 190)
                         .accessibilityIdentifier("pdf.toast")
                 }
+                .environment(\.colorScheme, theme.isDark ? .dark : .light)
                 .allowsHitTesting(false)
                 .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
             statusProbe
         }
+        .legadoTheme(theme)
         .animation(.easeInOut(duration: 0.2), value: model.toast)
         .task { await model.open() }
         .onChange(of: scenePhase) { _, phase in
@@ -61,6 +63,9 @@ struct PdfReaderView: View {
         .onDisappear { Task { await model.persistProgressNow() } }
         .sheet(isPresented: $model.showOutline) {
             PdfOutlineSheet(model: model, theme: theme)
+                .tint(theme.accent)
+                .legadoTheme(theme)
+                .preferredColorScheme(theme.isDark ? .dark : .light)
         }
         .sheet(isPresented: $model.showPageJump) {
             PdfPageJumpSheet(model: model, theme: theme)
@@ -163,14 +168,11 @@ struct PdfReaderView: View {
             Button {
                 model.showOutline = true
             } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "list.bullet.indent").font(.footnote.weight(.medium))
-                    Text("大纲").font(.caption.weight(.medium))
-                }
-                .foregroundStyle(theme.textPrimary)
-                .padding(.horizontal, 8)
-                .frame(height: 38)
-                .contentShape(Rectangle())
+                Image(systemName: "list.bullet.indent")
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(theme.textPrimary)
+                    .frame(width: 38, height: 38)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("大纲")
@@ -181,92 +183,42 @@ struct PdfReaderView: View {
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
     }
 
-    private func bottomBar(theme: LegadoTheme) -> some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 8) {
-                Text(model.pageTitle.isEmpty ? "第 \(model.pageIndex + 1) 页" : model.pageTitle)
-                    .font(.caption)
-                    .foregroundStyle(theme.textSecondary)
-                    .lineLimit(1)
-                Spacer(minLength: 8)
-                Text("\(min(model.pageIndex, max(0, model.pageCount - 1)) + 1) / \(max(1, model.pageCount))")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(theme.textSecondary)
-                    .accessibilityIdentifier("pdf.pageLabel")
-            }
-
-            Slider(
-                value: Binding(
-                    get: { Double(min(model.pageIndex, max(0, model.pageCount - 1))) },
-                    set: { model.goToPage(Int($0.rounded())) }
-                ),
-                in: 0...Double(max(1, model.pageCount - 1)),
-                step: 1
+    private func bottomBar() -> some View {
+        ReaderBottomBarSurface {
+            ReaderBottomProgress(
+                title: model.pageTitle.isEmpty ? "第 \(model.pageIndex + 1) 页" : model.pageTitle,
+                pageIndex: model.pageIndex,
+                pageCount: max(1, model.pageCount),
+                sliderID: "pdf.pageSlider",
+                sliderLabel: "PDF 页码",
+                pageLabelID: "pdf.pageLabel",
+                onSeek: { model.goToPage($0, persist: false) },
+                onSeekEnded: { Task { await model.persistProgressNow() } }
             )
-            .tint(theme.accent)
-            .disabled(model.pageCount <= 1)
-            .accessibilityIdentifier("pdf.pageSlider")
 
-            HStack(spacing: 6) {
-                barButton(title: "上一页", icon: "chevron.left", id: "pdf.prev", theme: theme, disabled: !model.canGoPrevious) {
+            ReaderToolRow {
+                ReaderBottomToolButton("上一页", systemImage: "chevron.left", id: "pdf.prev", enabled: model.canGoPrevious) {
                     model.previousPage()
                 }
-                barButton(title: "页码", icon: "number", id: "pdf.pageJump", theme: theme) {
+                ReaderBottomToolButton("页码", systemImage: "number", id: "pdf.pageJump") {
                     model.jumpPageText = ""
                     model.showPageJump = true
                 }
-                barButton(title: "缩小", icon: "minus.magnifyingglass", id: "pdf.zoomOut", theme: theme, disabled: model.zoom <= PdfPagePosition.minZoom + 0.001) {
+                ReaderBottomToolButton("缩小", systemImage: "minus.magnifyingglass", id: "pdf.zoomOut", enabled: model.zoom > PdfPagePosition.minZoom + 0.001) {
                     model.zoomOut()
                 }
-                Button {
-                    model.resetZoom()
-                } label: {
-                    VStack(spacing: 4) {
-                        Text(model.zoomPercentText)
-                            .font(.footnote.weight(.semibold).monospacedDigit())
-                            .frame(height: 22)
-                        Text("缩放")
-                            .font(.caption2)
-                    }
-                    .foregroundStyle(theme.textPrimary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
-                    .contentShape(Rectangle())
+                ReaderBottomToolButton(id: "pdf.zoomReset", title: "缩放", accessibilityLabel: "重置缩放", action: { model.resetZoom() }) {
+                    Text(model.zoomPercentText)
+                        .font(.footnote.weight(.semibold).monospacedDigit())
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("重置缩放")
-                .accessibilityIdentifier("pdf.zoomReset")
-                barButton(title: "放大", icon: "plus.magnifyingglass", id: "pdf.zoomIn", theme: theme, disabled: model.zoom >= PdfPagePosition.maxZoom - 0.001) {
+                ReaderBottomToolButton("放大", systemImage: "plus.magnifyingglass", id: "pdf.zoomIn", enabled: model.zoom < PdfPagePosition.maxZoom - 0.001) {
                     model.zoomIn()
                 }
-                barButton(title: "下一页", icon: "chevron.right", id: "pdf.next", theme: theme, disabled: !model.canGoNext) {
+                ReaderBottomToolButton("下一页", systemImage: "chevron.right", id: "pdf.next", enabled: model.canGoNext) {
                     model.nextPage()
                 }
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.top, 10)
-        .padding(.bottom, 8)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-    }
-
-    private func barButton(
-        title: String, icon: String, id: String, theme: LegadoTheme, disabled: Bool = false, action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            VStack(spacing: 4) {
-                Image(systemName: icon).font(.body.weight(.medium)).frame(height: 22)
-                Text(title).font(.caption2)
-            }
-            .foregroundStyle(disabled ? theme.textSecondary.opacity(0.45) : theme.textPrimary)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 6)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(disabled)
-        .accessibilityLabel(title)
-        .accessibilityIdentifier(id)
     }
 
     /// 供 XCUITest 读取的状态探针（视觉不可见，不参与交互）。
