@@ -202,11 +202,14 @@ struct SourceListView: View {
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
+            // 用图标形式：在 iPhone Duo 右侧竖向栏中图标项才会迁入，纯文本会留在顶部横向栏。
             // 不用系统 EditButton：它取的是系统 UI 本地化，和 App 内中文界面不一致时会出现「Edit」。
-            Button(editMode.isEditing ? "完成" : "编辑") {
+            Button {
                 withAnimation {
                     editMode = editMode.isEditing ? .inactive : .active
                 }
+            } label: {
+                Label(editMode.isEditing ? "完成" : "编辑", systemImage: editMode.isEditing ? "checkmark" : "pencil")
             }
             .accessibilityIdentifier("sources.edit")
         }
