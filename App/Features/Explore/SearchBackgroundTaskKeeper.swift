@@ -7,7 +7,7 @@ import UIKit
 /// 额度用完后仍会挂起，但 `ExploreModel` 的 `searchTask` 不会被取消，回到前台会自动续跑。
 @MainActor
 final class SearchBackgroundTaskKeeper {
-    typealias BeginHandler = @MainActor (_ name: String, _ expirationHandler: @escaping () -> Void) -> UIBackgroundTaskIdentifier
+    typealias BeginHandler = @MainActor (_ name: String, _ expirationHandler: @escaping @Sendable () -> Void) -> UIBackgroundTaskIdentifier
     typealias EndHandler = @MainActor (UIBackgroundTaskIdentifier) -> Void
 
     private let beginHandler: BeginHandler
@@ -52,7 +52,7 @@ final class SearchBackgroundTaskKeeper {
         stop()
     }
 
-    private static func systemBegin(_ name: String, _ expirationHandler: @escaping () -> Void) -> UIBackgroundTaskIdentifier {
+    private static func systemBegin(_ name: String, _ expirationHandler: @escaping @Sendable () -> Void) -> UIBackgroundTaskIdentifier {
         UIApplication.shared.beginBackgroundTask(withName: name, expirationHandler: expirationHandler)
     }
 

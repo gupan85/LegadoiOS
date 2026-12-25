@@ -206,7 +206,7 @@ struct ReaderReviewSheet: View {
                         .accessibilityIdentifier("review.message")
                 }
                 switch review.detailPhase {
-                case .idle, .loading where review.detailItems.isEmpty:
+                case .loading where review.detailItems.isEmpty:
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
                         Text("正在加载段评…")
@@ -442,15 +442,24 @@ struct ReaderReviewSheet: View {
             )
     }
 
+    private func replyAttributedText(_ reply: ReviewRuleParser.DetailItem) -> AttributedString {
+        var content = AttributedString()
+        if let name = reply.name, !name.isEmpty {
+            var namePart = AttributedString("\(name)：")
+            namePart.font = .caption.weight(.semibold)
+            content.append(namePart)
+        }
+        var bodyPart = AttributedString(reply.content ?? "")
+        bodyPart.font = .caption
+        content.append(bodyPart)
+        return content
+    }
+
     private func nestedReplies(_ item: ReviewRuleParser.DetailItem) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(item.replies) { reply in
                 HStack(alignment: .top, spacing: 6) {
-                    Text(reply.name?.isEmpty == false ? "\(reply.name ?? "")：" : "")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(theme.textPrimary)
-                    + Text(reply.content ?? "")
-                        .font(.caption)
+                    Text(replyAttributedText(reply))
                         .foregroundStyle(theme.textPrimary)
                     Spacer(minLength: 0)
                     if let like = reply.likeCount, like > 0 {

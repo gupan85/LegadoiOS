@@ -364,7 +364,7 @@ private struct PdfOutlineSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     private var rows: [(index: Int, node: ParsedTOCNode, depth: Int)] {
-        model.outlineRows.enumerated().map { (offset: $0.offset, node: $0.element.node, depth: $0.element.depth) }
+        model.outlineRows.enumerated().map { (index: $0.offset, node: $0.element.node, depth: $0.element.depth) }
     }
 
     var body: some View {

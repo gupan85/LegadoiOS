@@ -1,4 +1,5 @@
 import SwiftUI
+import LegadoUI
 
 // MARK: - 共享外框（遮罩 + 上下栏安全区定位）
 

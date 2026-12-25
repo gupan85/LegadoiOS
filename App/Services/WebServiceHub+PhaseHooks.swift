@@ -122,7 +122,7 @@ extension WebServiceHub {
             let nextCursor = detailPage?.nextPageUrl?.isEmpty == false ? detailPage?.nextPageUrl : nil
             return Self.webReviewSuccess([
                 "items": items,
-                "nextCursor": nextCursor ?? NSNull(),
+                "nextCursor": (nextCursor ?? NSNull()) as Any,
                 "hasMore": nextCursor != nil && !items.isEmpty
             ])
         } catch {
