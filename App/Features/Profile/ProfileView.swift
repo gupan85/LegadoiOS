@@ -193,20 +193,11 @@ struct ProfileView: View {
                     } label: {
                         Label("界面主题", systemImage: "paintpalette")
                     }
+                    .tint(theme.accent)
                     NavigationLink(value: AppRoute.themeArchive) {
                         Label("主题导入导出", systemImage: "paintpalette")
                     }
                     .accessibilityIdentifier("profile.themeArchive")
-                    NavigationLink(value: AppRoute.bottomBarSkin) {
-                        HStack {
-                            Label("底栏皮肤", systemImage: "rectangle.bottomthird.inset.filled")
-                            Spacer()
-                            Text(app.bottomBarSkin.name)
-                                .font(.footnote)
-                                .foregroundStyle(theme.textSecondary)
-                        }
-                    }
-                    .accessibilityIdentifier("profile.bottomBarSkin")
                     NavigationLink(value: AppRoute.appIcon) {
                         HStack {
                             Label("应用图标", systemImage: "app.badge")
@@ -280,8 +271,7 @@ struct ProfileView: View {
                     .accessibilityIdentifier("profile.disclaimer")
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background(theme.background)
+            .legadoListStyle(theme)
             .navigationTitle("我的")
             .appRoutes()
             .task { await app.refreshTransferState(); await app.refreshAudioCacheState() }
@@ -308,7 +298,7 @@ struct ProfileView: View {
     private var themeBinding: Binding<String> {
         Binding(
             get: { app.settings.selectedThemeName },
-            set: { newValue in app.updateSettings { $0.selectedThemeName = newValue } }
+            set: { newValue in app.selectTheme(named: newValue) }
         )
     }
 

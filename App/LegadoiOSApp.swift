@@ -6,6 +6,7 @@ import LegadoTransfer
 
 @main
 struct LegadoiOSApp: App {
+    @Environment(\.colorScheme) private var colorScheme
     @State private var app: AppEnvironment
 
     init() {
@@ -28,6 +29,8 @@ struct LegadoiOSApp: App {
         WindowGroup {
             RootTabView()
                 .environment(app)
+                .legadoTheme(app.theme(systemIsDark: colorScheme == .dark))
+                .tint(app.theme(systemIsDark: colorScheme == .dark).accent)
                 .preferredColorScheme(app.preferredColorScheme)
         }
     }

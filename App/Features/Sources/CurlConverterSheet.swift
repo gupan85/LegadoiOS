@@ -52,14 +52,24 @@ struct CurlConverterSheet: View {
             .scrollDismissesKeyboard(.interactively)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .accessibilityLabel("取消")
+                    .accessibilityIdentifier("curlConverter.cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("填入") {
+                    Button {
                         onApply(output)
                         dismiss()
+                    } label: {
+                        Image(systemName: "text.insert")
                     }
+                    .accessibilityLabel("填入")
                     .disabled(output.isEmpty)
+                    .accessibilityIdentifier("curlConverter.fill")
                 }
             }
         }

@@ -8,6 +8,7 @@ import LegadoUI
 /// 或从文件导入排版包覆盖全局排版配置。
 struct LayoutArchiveView: View {
     @Environment(AppEnvironment.self) private var app
+    @Environment(\.legadoTheme) private var theme
     @State private var exportURL: URL?
     @State private var status: String?
     @State private var errorMessage: String?
@@ -20,7 +21,7 @@ struct LayoutArchiveView: View {
             Section("当前全局排版") {
                 Text(summary)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(theme.textSecondary)
                     .accessibilityIdentifier("layoutArchive.summary")
             }
             Section {

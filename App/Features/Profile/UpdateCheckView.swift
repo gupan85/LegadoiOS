@@ -107,8 +107,7 @@ struct UpdateCheckView: View {
                 }
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(theme.background)
+        .legadoListStyle(theme)
         .navigationTitle("检查更新")
         .navigationBarTitleDisplayMode(.inline)
     }

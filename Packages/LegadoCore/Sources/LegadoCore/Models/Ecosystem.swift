@@ -56,49 +56,6 @@ public struct KeyboardAssist: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-// MARK: - 底栏图集皮肤（Phase 9）
-
-/// 底栏皮肤：以「图集」方式描述底栏/附属条的底色、渐变、纹理符号与强调色。
-/// 不引入外部图片资源，全部由系统材质 + SF Symbol 纹理绘制，保证离线可用。
-public struct BottomBarSkin: Codable, Sendable, Hashable, Identifiable {
-    public var id: String
-    public var name: String
-    public var topColor: String
-    public var bottomColor: String
-    public var accentColor: String
-    public var symbolName: String
-    public var usesGlass: Bool
-
-    public init(
-        id: String, name: String, topColor: String, bottomColor: String,
-        accentColor: String, symbolName: String, usesGlass: Bool = true
-    ) {
-        self.id = id
-        self.name = name
-        self.topColor = topColor
-        self.bottomColor = bottomColor
-        self.accentColor = accentColor
-        self.symbolName = symbolName
-        self.usesGlass = usesGlass
-    }
-}
-
-public enum BottomBarSkinCatalog {
-    public static let defaultID = "default"
-
-    public static let all: [BottomBarSkin] = [
-        BottomBarSkin(id: "default", name: "默认玻璃", topColor: "#F7F3E9", bottomColor: "#E9E4D8", accentColor: "#8B2E2E", symbolName: "sparkles"),
-        BottomBarSkin(id: "ink", name: "水墨", topColor: "#F2F2F0", bottomColor: "#D8D8D4", accentColor: "#3E3D3B", symbolName: "drop"),
-        BottomBarSkin(id: "paper", name: "暖纸", topColor: "#FBF3E2", bottomColor: "#EAD9BC", accentColor: "#9C6B3C", symbolName: "book.closed"),
-        BottomBarSkin(id: "night", name: "星夜", topColor: "#1F2430", bottomColor: "#12151C", accentColor: "#8EA8FF", symbolName: "moon.stars", usesGlass: false),
-        BottomBarSkin(id: "bamboo", name: "青竹", topColor: "#EEF5EC", bottomColor: "#D5E6D0", accentColor: "#3F7A4F", symbolName: "leaf", usesGlass: true)
-    ]
-
-    public static func skin(id: String) -> BottomBarSkin {
-        all.first { $0.id == id } ?? all[0]
-    }
-}
-
 // MARK: - 主题导出 / 导入（Phase 9）
 
 /// 主题导出包：单主题、主题数组或完整导出包均可导入；`version` 预留升级空间。

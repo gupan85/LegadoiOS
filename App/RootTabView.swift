@@ -14,9 +14,6 @@ struct RootTabView: View {
     var body: some View {
         @Bindable var app = app
         let theme = app.theme(systemIsDark: colorScheme == .dark)
-        let skin = app.bottomBarSkin
-        let usesCustomSkin = skin.id != BottomBarSkinCatalog.defaultID
-        let barTint = usesCustomSkin ? (Color(hex: skin.accentColor) ?? theme.accent) : theme.accent
 
         TabView(selection: $selection) {
             Tab(AppTab.bookshelf.title, systemImage: AppTab.bookshelf.systemImage, value: AppTab.bookshelf) {
@@ -31,16 +28,9 @@ struct RootTabView: View {
                 ProfileView()
             }
         }
-        .tint(barTint)
+        .tint(theme.accent)
         .legadoTheme(theme)
         .tabBarMinimizeBehavior(.onScrollDown)
-        .background(
-            BottomBarSkinAppearance(skin: skin)
-                .frame(width: 1, height: 1)
-                .opacity(0.01)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        )
         .tabViewBottomAccessory {
             ReadingAccessoryView { book, action in
                 app.openReader(book, autoReadAloudAction: action)
@@ -65,6 +55,7 @@ struct RootTabView: View {
             // 每次呈现使用独立身份：避免关闭动画未结束时再次打开复用旧的 @State 阅读器模型。
             .id(item.id)
             .legadoTheme(theme)
+            .tint(theme.accent)
         }
         .background(theme.background.ignoresSafeArea())
         .task {
@@ -143,18 +134,6 @@ private struct ReadingAccessoryView: View {
         return isCurrentBookReadAloudActive ? "继续朗读" : "开始朗读"
     }
 
-    /// 底栏图集皮肤：默认皮肤保持原有图标与主题强调色；自定义皮肤使用皮肤符号与强调色。
-    private var accessorySymbol: String {
-        let skin = app.bottomBarSkin
-        return skin.id == BottomBarSkinCatalog.defaultID ? "book.pages" : skin.symbolName
-    }
-
-    private var accessoryAccent: Color {
-        let skin = app.bottomBarSkin
-        if skin.id == BottomBarSkinCatalog.defaultID { return theme.accent }
-        return Color(hex: skin.accentColor) ?? theme.accent
-    }
-
     private var subtitle: String {
         guard let book = currentBook else { return "从「发现」搜索或导入书源开始" }
         let base: String
@@ -219,9 +198,9 @@ private struct ReadingAccessoryView: View {
             if let book = currentBook { onOpen(book, .none) }
         } label: {
             HStack(spacing: 12) {
-                Image(systemName: accessorySymbol)
+                Image(systemName: "book.pages")
                     .font(.body.weight(.medium))
-                    .foregroundStyle(accessoryAccent)
+                    .foregroundStyle(theme.accent)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(currentBook?.name ?? "还没有在读的书")
                         .font(.footnote.weight(.semibold))

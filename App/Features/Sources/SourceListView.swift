@@ -485,7 +485,13 @@ private struct PasteImportSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .accessibilityLabel("取消")
+                    .accessibilityIdentifier("sourcePasteImport.cancel")
                 }
             }
         }

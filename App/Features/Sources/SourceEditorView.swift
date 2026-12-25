@@ -64,8 +64,14 @@ struct SourceEditorView: View {
                 }
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button("保存") { save() }
-                    .disabled(isSaving)
+                Button {
+                    save()
+                } label: {
+                    Image(systemName: "checkmark")
+                }
+                .accessibilityLabel("保存")
+                .disabled(isSaving)
+                .accessibilityIdentifier("sourceEditor.save")
             }
         }
         .sheet(isPresented: $showCurlSheet) {
@@ -133,7 +139,7 @@ struct SourceEditorView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("JS 单文件书源脚本（mainJs）")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(theme.textSecondary)
                 TextField("在此粘贴 JS 单文件书源脚本…", text: opt(\.mainJs), axis: .vertical)
                     .font(.caption.monospaced())
                     .textInputAutocapitalization(.never)
@@ -346,7 +352,7 @@ struct SourceEditorView: View {
                 LabeledContent("来源 URL") {
                     Text(draft.bookSourceUrl)
                         .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(theme.textSecondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
@@ -360,7 +366,7 @@ struct SourceEditorView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(theme.textSecondary)
             HStack(alignment: .top, spacing: 8) {
                 TextField("https://example.com/search?q={{key}}", text: text, axis: .vertical)
                     .font(.footnote.monospaced())
@@ -443,6 +449,7 @@ struct SourceEditorView: View {
 
 /// 规则输入行：小标题 + 等宽多行输入框。
 private struct RuleField: View {
+    @Environment(\.legadoTheme) private var theme
     let title: String
     @Binding var text: String
 
@@ -450,7 +457,7 @@ private struct RuleField: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(theme.textSecondary)
             TextField("", text: $text, axis: .vertical)
                 .font(.footnote.monospaced())
                 .textInputAutocapitalization(.never)

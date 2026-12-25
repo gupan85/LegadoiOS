@@ -24,7 +24,6 @@ enum AppRoute: Hashable {
     case txtTocRules
     case themeArchive
     case appIcon
-    case bottomBarSkin
     case keyboardAssist
     case welcome
     // Phase 10：Web/MCP、诊断、帮助中心、检查更新
@@ -80,8 +79,6 @@ struct AppRouteView: View {
             ThemeArchiveView()
         case .appIcon:
             AppIconView()
-        case .bottomBarSkin:
-            BottomBarSkinView()
         case .keyboardAssist:
             KeyboardAssistView()
         case .welcome:

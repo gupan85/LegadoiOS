@@ -38,6 +38,34 @@ struct AppSmokeTests {
         #expect(String(describing: LegadoiOSApp.self) == "LegadoiOSApp")
     }
 
+    @Test("界面主题与外观模式双向联动，跟随系统与墨水屏不打断")
+    @MainActor
+    func themeAppearanceLinkage() {
+        let key = "legado.app.settings.v1"
+        let defaults = UserDefaults.standard
+        let original = defaults.data(forKey: key)
+        defer {
+            if let original {
+                defaults.set(original, forKey: key)
+            } else {
+                defaults.removeObject(forKey: key)
+            }
+        }
+        let app = AppEnvironment()
+        app.updateSettings { $0.appearanceMode = .light }
+        app.selectTheme(named: "A屏黑")
+        #expect(app.settings.selectedThemeName == "A屏黑")
+        #expect(app.settings.appearanceMode == .dark)
+        app.selectTheme(named: "典雅蓝")
+        #expect(app.settings.appearanceMode == .light)
+        app.updateSettings { $0.appearanceMode = .system }
+        app.selectTheme(named: "黑白")
+        #expect(app.settings.appearanceMode == .system)
+        app.updateSettings { $0.appearanceMode = .eink }
+        app.selectTheme(named: "典雅玫红")
+        #expect(app.settings.appearanceMode == .eink)
+    }
+
     @Test("旧阅读配置升级时一次性关闭旧默认的底部对齐，之后仍可手动开启")
     @MainActor
     func bottomJustifyMigration() throws {

@@ -2,7 +2,7 @@ import Testing
 import Foundation
 @testable import LegadoCore
 
-@Suite("Phase 9 生态模型：主题包 / 辅助键盘 / 底栏皮肤 / 多图标")
+@Suite("Phase 9 生态模型：主题包 / 辅助键盘 / 多图标")
 struct Phase9EcosystemTests {
 
     // MARK: - 主题导出导入 round-trip
@@ -106,23 +106,6 @@ struct Phase9EcosystemTests {
         #expect(roundTrip == KeyboardAssist.defaults[1])
     }
 
-    // MARK: - 底栏皮肤
-
-    @Test("底栏图集皮肤：目录完整、默认回退")
-    func bottomBarSkins() {
-        #expect(BottomBarSkinCatalog.all.count == 5)
-        #expect(BottomBarSkinCatalog.all.first?.id == BottomBarSkinCatalog.defaultID)
-        #expect(Set(BottomBarSkinCatalog.all.map(\.id)).count == BottomBarSkinCatalog.all.count)
-        #expect(BottomBarSkinCatalog.skin(id: "night").name == "星夜")
-        #expect(BottomBarSkinCatalog.skin(id: "night").usesGlass == false)
-        #expect(BottomBarSkinCatalog.skin(id: "不存在") == BottomBarSkinCatalog.all[0])
-        for skin in BottomBarSkinCatalog.all {
-            #expect(RGBA(hex: skin.topColor) != nil)
-            #expect(RGBA(hex: skin.bottomColor) != nil)
-            #expect(RGBA(hex: skin.accentColor) != nil)
-        }
-    }
-
     // MARK: - 多图标
 
     @Test("应用图标目录：主图标与 alternate 名称映射")
@@ -168,23 +151,20 @@ struct Phase9EcosystemTests {
     @Test("AppSettings 生态字段默认值、往返与旧数据兼容")
     func appSettingsEcosystemFields() throws {
         let settings = AppSettings()
-        #expect(settings.bottomBarSkin == BottomBarSkinCatalog.defaultID)
         #expect(settings.appIconName == "")
         #expect(settings.keyboardAssistEnabled == true)
 
         var custom = settings
-        custom.bottomBarSkin = "bamboo"
         custom.appIconName = "AppIconNight"
         custom.keyboardAssistEnabled = false
         let decoded = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(custom))
         #expect(decoded == custom)
-        #expect(decoded.bottomBarSkin == "bamboo")
         #expect(decoded.appIconName == "AppIconNight")
         #expect(decoded.keyboardAssistEnabled == false)
 
-        let legacy = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"showExploreTab":false}"#.utf8))
+        // 旧版 JSON（含已移除的 bottomBarSkin 残留键）忽略未知字段并正常解码其余设置
+        let legacy = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"showExploreTab":false,"bottomBarSkin":"bamboo"}"#.utf8))
         #expect(legacy.showExploreTab == false)
-        #expect(legacy.bottomBarSkin == BottomBarSkinCatalog.defaultID)
         #expect(legacy.appIconName == "")
         #expect(legacy.keyboardAssistEnabled == true)
     }

@@ -1,6 +1,7 @@
 import SwiftUI
 import LegadoCore
 import LegadoRuleEngine
+import LegadoUI
 
 /// 阅读页段评面板（Phase 9）：
 /// - 概览：本章各段评论数（统计来自 `ReaderReviewModel.summary`），点击进入段落详情；
@@ -9,7 +10,7 @@ import LegadoRuleEngine
 struct ReaderReviewSheet: View {
     let model: ReaderViewModel
     let review: ReaderReviewModel
-    let colors: ReaderColors
+    @Environment(\.legadoTheme) private var theme
     @Environment(\.dismiss) private var dismiss
 
     @State private var draft = ""
@@ -26,7 +27,7 @@ struct ReaderReviewSheet: View {
                     overviewBody
                 }
             }
-            .background(colors.background.ignoresSafeArea())
+            .background(theme.background.ignoresSafeArea())
             .navigationTitle(review.hasActiveDetail ? "段评 · 第 \(review.detailParaIndex) 段" : "段评")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -54,6 +55,7 @@ struct ReaderReviewSheet: View {
                 }
             }
         }
+        .tint(theme.accent)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .onDisappear {
@@ -78,7 +80,7 @@ struct ReaderReviewSheet: View {
                         ProgressView().controlSize(.small)
                         Text("正在加载段评统计…")
                             .font(.footnote)
-                            .foregroundStyle(colors.tip)
+                            .foregroundStyle(theme.textSecondary)
                     }
                     .padding(.top, 32)
                     .frame(maxWidth: .infinity)
@@ -124,17 +126,17 @@ struct ReaderReviewSheet: View {
         let total = review.summary.counts.values.reduce(0, +)
         return HStack(spacing: 8) {
             Image(systemName: "text.bubble.fill")
-                .foregroundStyle(colors.accent)
+                .foregroundStyle(theme.accent)
             Text("本章共 \(total) 条段评 · \(review.summary.counts.count) 个段落")
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(colors.text)
+                .foregroundStyle(theme.textPrimary)
             Spacer(minLength: 0)
             Button {
                 review.loadSummary()
             } label: {
                 Image(systemName: "arrow.clockwise")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(colors.accent)
+                    .foregroundStyle(theme.accent)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("刷新段评统计")
@@ -142,7 +144,7 @@ struct ReaderReviewSheet: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(colors.text.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(theme.textPrimary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .accessibilityIdentifier("review.summary.header")
     }
 
@@ -155,25 +157,25 @@ struct ReaderReviewSheet: View {
             HStack(alignment: .center, spacing: 10) {
                 Text("第 \(index < 0 ? "—" : "\(index)") 段")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(colors.text)
+                    .foregroundStyle(theme.textPrimary)
                 Text(paraPreview(paraData, index: index))
                     .font(.caption)
-                    .foregroundStyle(colors.tip)
+                    .foregroundStyle(theme.textSecondary)
                     .lineLimit(1)
                 Spacer(minLength: 4)
                 Text("\(count)")
                     .font(.caption.weight(.bold).monospacedDigit())
-                    .foregroundStyle(colors.accent)
+                    .foregroundStyle(theme.accent)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
-                    .background(colors.accent.opacity(0.12), in: Capsule())
+                    .background(theme.accent.opacity(0.12), in: Capsule())
                 Image(systemName: "chevron.right")
                     .font(.caption2)
-                    .foregroundStyle(colors.tip)
+                    .foregroundStyle(theme.textSecondary)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
-            .background(colors.text.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(theme.textPrimary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -196,11 +198,11 @@ struct ReaderReviewSheet: View {
                 if let message = review.actionMessage {
                     Text(message)
                         .font(.caption)
-                        .foregroundStyle(colors.accent)
+                        .foregroundStyle(theme.accent)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(colors.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .background(theme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         .accessibilityIdentifier("review.message")
                 }
                 switch review.detailPhase {
@@ -209,7 +211,7 @@ struct ReaderReviewSheet: View {
                         ProgressView().controlSize(.small)
                         Text("正在加载段评…")
                             .font(.footnote)
-                            .foregroundStyle(colors.tip)
+                            .foregroundStyle(theme.textSecondary)
                     }
                     .padding(.top, 28)
                     .frame(maxWidth: .infinity)
@@ -267,18 +269,18 @@ struct ReaderReviewSheet: View {
                 if review.detailChapterTitle.isEmpty == false {
                     Text(review.detailChapterTitle)
                         .font(.caption)
-                        .foregroundStyle(colors.tip)
+                        .foregroundStyle(theme.textSecondary)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 Text("\(review.detailCount) 条")
                     .font(.caption.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(colors.accent)
+                    .foregroundStyle(theme.accent)
             }
             if !review.detailParaData.isEmpty {
                 Text("段落数据：\(review.detailParaData)")
                     .font(.caption2.monospaced())
-                    .foregroundStyle(colors.tip)
+                    .foregroundStyle(theme.textSecondary)
                     .lineLimit(2)
                     .accessibilityIdentifier("review.detail.paraData")
             }
@@ -296,27 +298,27 @@ struct ReaderReviewSheet: View {
                     HStack(spacing: 6) {
                         Text(item.name?.isEmpty == false ? (item.name ?? "") : "匿名读者")
                             .font(.footnote.weight(.semibold))
-                            .foregroundStyle(colors.text)
+                            .foregroundStyle(theme.textPrimary)
                             .lineLimit(1)
                         ForEach(item.badges, id: \.self) { badge in
                             Text(badge)
                                 .font(.caption2)
-                                .foregroundStyle(colors.accent)
+                                .foregroundStyle(theme.accent)
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 1)
-                                .background(colors.accent.opacity(0.12), in: Capsule())
+                                .background(theme.accent.opacity(0.12), in: Capsule())
                         }
                     }
                     HStack(spacing: 6) {
                         if let replyTo = item.replyToName, !replyTo.isEmpty {
                             Text("回复 @\(replyTo)")
                                 .font(.caption2)
-                                .foregroundStyle(colors.tip)
+                                .foregroundStyle(theme.textSecondary)
                         }
                         if let time = item.time, !time.isEmpty {
                             Text(time)
                                 .font(.caption2)
-                                .foregroundStyle(colors.tip)
+                                .foregroundStyle(theme.textSecondary)
                         }
                     }
                 }
@@ -327,7 +329,7 @@ struct ReaderReviewSheet: View {
                     } label: {
                         Image(systemName: "trash")
                             .font(.caption)
-                            .foregroundStyle(colors.tip)
+                            .foregroundStyle(theme.textSecondary)
                     }
                     .buttonStyle(.plain)
                     .disabled(review.actionBusy)
@@ -338,7 +340,7 @@ struct ReaderReviewSheet: View {
             if let content = item.content, !content.isEmpty {
                 Text(content)
                     .font(.subheadline)
-                    .foregroundStyle(colors.text)
+                    .foregroundStyle(theme.textPrimary)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("review.content.\(item.displayID)")
@@ -362,7 +364,7 @@ struct ReaderReviewSheet: View {
                 } label: {
                     Label("\(review.likeCount(for: item))", systemImage: myVote == .up ? "hand.thumbsup.fill" : "hand.thumbsup")
                         .font(.caption.weight(myVote == .up ? .semibold : .regular))
-                        .foregroundStyle(myVote == .up ? colors.accent : colors.tip)
+                        .foregroundStyle(myVote == .up ? theme.accent : theme.textSecondary)
                 }
                 .buttonStyle(.plain)
                 .disabled(!canVote || review.actionBusy)
@@ -373,7 +375,7 @@ struct ReaderReviewSheet: View {
                 } label: {
                     Label(myVote == .down ? "已踩" : "踩", systemImage: myVote == .down ? "hand.thumbsdown.fill" : "hand.thumbsdown")
                         .font(.caption.weight(myVote == .down ? .semibold : .regular))
-                        .foregroundStyle(myVote == .down ? colors.accent : colors.tip)
+                        .foregroundStyle(myVote == .down ? theme.accent : theme.textSecondary)
                 }
                 .buttonStyle(.plain)
                 .disabled(!canVote || review.actionBusy)
@@ -384,7 +386,7 @@ struct ReaderReviewSheet: View {
                 } label: {
                     Label(review.canPost ? "回复" : "回复（未配置发评）", systemImage: "arrowshape.turn.up.left")
                         .font(.caption)
-                        .foregroundStyle(colors.tip)
+                        .foregroundStyle(theme.textSecondary)
                 }
                 .buttonStyle(.plain)
                 .disabled(!review.canPost)
@@ -396,7 +398,7 @@ struct ReaderReviewSheet: View {
                     } label: {
                         Text("查看回复 \(replyCount)")
                             .font(.caption.weight(.medium))
-                            .foregroundStyle(colors.accent)
+                            .foregroundStyle(theme.accent)
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("review.replies.load.\(item.displayID)")
@@ -406,7 +408,7 @@ struct ReaderReviewSheet: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(colors.text.opacity(0.04), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(theme.textPrimary.opacity(0.04), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .accessibilityIdentifier("review.item.\(item.displayID)")
     }
 
@@ -431,12 +433,12 @@ struct ReaderReviewSheet: View {
     private func avatarPlaceholder(for item: ReviewRuleParser.DetailItem) -> some View {
         let initial = String((item.name ?? "").trimmingCharacters(in: .whitespaces).prefix(1))
         return Circle()
-            .fill(colors.accent.opacity(0.18))
+            .fill(theme.accent.opacity(0.18))
             .frame(width: 30, height: 30)
             .overlay(
                 Text(initial.isEmpty ? "读" : initial)
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(colors.accent)
+                    .foregroundStyle(theme.accent)
             )
     }
 
@@ -446,20 +448,20 @@ struct ReaderReviewSheet: View {
                 HStack(alignment: .top, spacing: 6) {
                     Text(reply.name?.isEmpty == false ? "\(reply.name ?? "")：" : "")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(colors.text)
+                        .foregroundStyle(theme.textPrimary)
                     + Text(reply.content ?? "")
                         .font(.caption)
-                        .foregroundStyle(colors.text)
+                        .foregroundStyle(theme.textPrimary)
                     Spacer(minLength: 0)
                     if let like = reply.likeCount, like > 0 {
                         Text("赞 \(like)")
                             .font(.caption2)
-                            .foregroundStyle(colors.tip)
+                            .foregroundStyle(theme.textSecondary)
                     }
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 5)
-                .background(colors.text.opacity(0.035), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .background(theme.textPrimary.opacity(0.035), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
         }
     }
@@ -469,56 +471,56 @@ struct ReaderReviewSheet: View {
             HStack {
                 Text("回复 \(review.repliesForName.map { "@\($0)" } ?? "")")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(colors.text)
+                    .foregroundStyle(theme.textPrimary)
                 Spacer()
                 Button("收起") { review.closeReplies() }
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(colors.accent)
+                    .foregroundStyle(theme.accent)
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("review.replies.close")
             }
             if review.repliesPhase == .loading {
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.mini)
-                    Text("正在加载回复…").font(.caption).foregroundStyle(colors.tip)
+                    Text("正在加载回复…").font(.caption).foregroundStyle(theme.textSecondary)
                 }
             } else if case .failed(let message) = review.repliesPhase {
                 Text(message)
                     .font(.caption)
-                    .foregroundStyle(colors.accent)
+                    .foregroundStyle(theme.accent)
             } else if review.replies.isEmpty {
                 Text("还没有回复")
                     .font(.caption)
-                    .foregroundStyle(colors.tip)
+                    .foregroundStyle(theme.textSecondary)
             } else {
                 ForEach(review.replies) { reply in
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 6) {
                             Text(reply.name?.isEmpty == false ? (reply.name ?? "") : "匿名读者")
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(colors.text)
+                                .foregroundStyle(theme.textPrimary)
                             if let time = reply.time, !time.isEmpty {
-                                Text(time).font(.caption2).foregroundStyle(colors.tip)
+                                Text(time).font(.caption2).foregroundStyle(theme.textSecondary)
                             }
                             Spacer(minLength: 0)
                             if let like = reply.likeCount, like > 0 {
-                                Text("赞 \(like)").font(.caption2).foregroundStyle(colors.tip)
+                                Text("赞 \(like)").font(.caption2).foregroundStyle(theme.textSecondary)
                             }
                         }
                         Text(reply.content ?? "")
                             .font(.caption)
-                            .foregroundStyle(colors.text)
+                            .foregroundStyle(theme.textPrimary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(8)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(colors.text.opacity(0.035), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .background(theme.textPrimary.opacity(0.035), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
             }
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(colors.accent.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(theme.accent.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .accessibilityIdentifier("review.replies")
     }
 
@@ -530,13 +532,13 @@ struct ReaderReviewSheet: View {
                 HStack(spacing: 6) {
                     Text("回复 @\(replyTarget.name?.isEmpty == false ? (replyTarget.name ?? "") : "匿名读者")")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(colors.accent)
+                        .foregroundStyle(theme.accent)
                     Spacer(minLength: 0)
                     Button("取消回复") {
                         self.replyTarget = nil
                     }
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(colors.tip)
+                    .foregroundStyle(theme.textSecondary)
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("review.composer.cancelReply")
                 }
@@ -544,12 +546,12 @@ struct ReaderReviewSheet: View {
             HStack(spacing: 8) {
                 TextField(composerPlaceholder, text: $draft, axis: .vertical)
                     .font(.footnote)
-                    .foregroundStyle(colors.text)
+                    .foregroundStyle(theme.textPrimary)
                     .lineLimit(1...4)
                     .focused($composerFocused)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 8)
-                    .background(colors.text.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background(theme.textPrimary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .disabled(!review.canPost || sending)
                     .accessibilityIdentifier("review.composer.field")
                 Button {
@@ -562,7 +564,7 @@ struct ReaderReviewSheet: View {
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(.white)
                             .frame(width: 34, height: 34)
-                            .background(canSend ? colors.accent : colors.tip.opacity(0.4), in: Circle())
+                            .background(canSend ? theme.accent : theme.textSecondary.opacity(0.4), in: Circle())
                     }
                 }
                 .buttonStyle(.plain)
@@ -573,7 +575,7 @@ struct ReaderReviewSheet: View {
             if !review.canPost {
                 Text("当前书源未配置发评（postReviewUrl / postQuoteUrl 或 JS 源 postReview）。")
                     .font(.caption2)
-                    .foregroundStyle(colors.tip)
+                    .foregroundStyle(theme.textSecondary)
                     .accessibilityIdentifier("review.composer.unavailable")
             }
         }
@@ -617,13 +619,13 @@ struct ReaderReviewSheet: View {
         VStack(spacing: 10) {
             Image(systemName: icon)
                 .font(.largeTitle)
-                .foregroundStyle(colors.accent)
+                .foregroundStyle(theme.accent)
             Text(title)
                 .font(.headline)
-                .foregroundStyle(colors.text)
+                .foregroundStyle(theme.textPrimary)
             Text(detail)
                 .font(.footnote)
-                .foregroundStyle(colors.tip)
+                .foregroundStyle(theme.textSecondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 16)
         }

@@ -9,7 +9,7 @@ import LegadoPlayback
 /// 目录面板：当前章高亮并自动定位；本地书支持多级目录（卷/章缩进、分组折叠），其余为扁平章节；支持搜索章节。
 struct ReaderTocSheet: View {
     let model: ReaderViewModel
-    let colors: ReaderColors
+    @Environment(\.legadoTheme) private var theme
     @Environment(\.dismiss) private var dismiss
     @State private var filter = ""
 
@@ -57,7 +57,7 @@ struct ReaderTocSheet: View {
                             .id(row.id)
                             .accessibilityIdentifier(row.chapterIndex.map { "toc.chapter.\($0)" } ?? "toc.group.\(row.id)")
                             Divider()
-                                .overlay(colors.divider.opacity(0.35))
+                                .overlay(theme.separator.opacity(0.35))
                                 .padding(.leading, 60 + CGFloat(row.depth) * 16)
                         }
                     }
@@ -110,7 +110,7 @@ struct ReaderTocSheet: View {
                     }
                 }
             }
-            .background(colors.background.ignoresSafeArea())
+            .background(theme.background.ignoresSafeArea())
             .navigationTitle("目录 · 共 \(model.chapters.count) 章")
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $filter, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索章节")
@@ -126,6 +126,7 @@ struct ReaderTocSheet: View {
                 }
             }
         }
+        .tint(theme.accent)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
     }
@@ -150,34 +151,34 @@ struct ReaderTocSheet: View {
             if row.hasChildren {
                 Image(systemName: model.isTOCRowCollapsed(row.id) ? "chevron.right" : "chevron.down")
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(isCurrent ? colors.accent : colors.tip)
+                    .foregroundStyle(isCurrent ? theme.accent : theme.textSecondary)
                     .frame(width: 14)
             } else if row.chapterIndex != nil {
                 Text("\((row.chapterIndex ?? 0) + 1)")
                     .font(.caption.monospacedDigit())
-                    .foregroundStyle(isCurrent ? colors.accent : colors.tip)
+                    .foregroundStyle(isCurrent ? theme.accent : theme.textSecondary)
                     .frame(minWidth: 28, alignment: .trailing)
             } else {
                 Image(systemName: "folder")
                     .font(.caption)
-                    .foregroundStyle(colors.tip)
+                    .foregroundStyle(theme.textSecondary)
                     .frame(width: 14)
             }
             if row.hasChildren {
                 Image(systemName: "folder")
                     .font(.caption2)
-                    .foregroundStyle(colors.tip)
+                    .foregroundStyle(theme.textSecondary)
             }
             Text(row.title.isEmpty ? "未命名章节" : row.title)
                 .font(.subheadline.weight(isCurrent || row.hasChildren ? .semibold : .regular))
-                .foregroundStyle(isCurrent ? colors.accent : colors.text)
+                .foregroundStyle(isCurrent ? theme.accent : theme.textPrimary)
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
             Spacer(minLength: 4)
             if isCurrent {
                 Image(systemName: "bookmark.fill")
                     .font(.caption)
-                    .foregroundStyle(colors.accent)
+                    .foregroundStyle(theme.accent)
             }
         }
         .padding(.leading, 16 + CGFloat(row.depth) * 16)
@@ -192,7 +193,7 @@ struct ReaderTocSheet: View {
 /// 书签列表：展示书签片段/章节/时间，点击跳转，左滑删除。
 struct ReaderBookmarksSheet: View {
     let model: ReaderViewModel
-    let colors: ReaderColors
+    @Environment(\.legadoTheme) private var theme
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -215,7 +216,7 @@ struct ReaderBookmarksSheet: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
             }
-            .background(colors.background.ignoresSafeArea())
+            .background(theme.background.ignoresSafeArea())
             .navigationTitle("书签 · \(model.bookmarks.count)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -230,6 +231,7 @@ struct ReaderBookmarksSheet: View {
                 }
             }
         }
+        .tint(theme.accent)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
     }
@@ -243,7 +245,7 @@ struct ReaderBookmarksSheet: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(bookmark.content.isEmpty ? "（无片段）" : bookmark.content)
                         .font(.subheadline)
-                        .foregroundStyle(colors.text)
+                        .foregroundStyle(theme.textPrimary)
                         .lineLimit(3)
                         .multilineTextAlignment(.leading)
                     HStack(spacing: 6) {
@@ -253,7 +255,7 @@ struct ReaderBookmarksSheet: View {
                         Text(Self.dateText(bookmark.time))
                     }
                     .font(.caption)
-                    .foregroundStyle(colors.tip)
+                    .foregroundStyle(theme.textSecondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
@@ -265,7 +267,7 @@ struct ReaderBookmarksSheet: View {
             } label: {
                 Image(systemName: "trash")
                     .font(.footnote)
-                    .foregroundStyle(colors.tip)
+                    .foregroundStyle(theme.textSecondary)
                     .frame(width: 32, height: 32)
                     .contentShape(Rectangle())
             }
@@ -273,10 +275,10 @@ struct ReaderBookmarksSheet: View {
             .accessibilityLabel("删除书签")
         }
         .padding(12)
-        .background(colors.text.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(theme.textPrimary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(colors.divider.opacity(0.5), lineWidth: 0.5)
+                .strokeBorder(theme.separator.opacity(0.5), lineWidth: 0.5)
         )
     }
 
@@ -298,7 +300,7 @@ struct ReaderBookmarksSheet: View {
 /// 进度面板：本章按页跳转、全书按章跳转、上/下一章快捷入口。
 struct ReaderProgressSheet: View {
     let model: ReaderViewModel
-    let colors: ReaderColors
+    @Environment(\.legadoTheme) private var theme
     @Environment(\.dismiss) private var dismiss
     @State private var chapterSlider: Double = 0
 
@@ -316,7 +318,7 @@ struct ReaderProgressSheet: View {
                 }
                 .padding(16)
             }
-            .background(colors.background.ignoresSafeArea())
+            .background(theme.background.ignoresSafeArea())
             .navigationTitle("阅读进度")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -332,6 +334,7 @@ struct ReaderProgressSheet: View {
             }
             .onAppear { chapterSlider = Double(model.chapterIndex) }
         }
+        .tint(theme.accent)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
     }
@@ -340,11 +343,11 @@ struct ReaderProgressSheet: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(model.book.name.isEmpty ? "未命名书籍" : model.book.name)
                 .font(.headline)
-                .foregroundStyle(colors.text)
+                .foregroundStyle(theme.textPrimary)
                 .lineLimit(1)
             Text(model.chapterTitle.isEmpty ? "第 \(model.chapterIndex + 1) 章" : model.chapterTitle)
                 .font(.subheadline)
-                .foregroundStyle(colors.tip)
+                .foregroundStyle(theme.textSecondary)
                 .lineLimit(2)
             HStack(spacing: 16) {
                 metric("本章", String(format: "%.0f%%", model.chapterProgress * 100))
@@ -355,17 +358,17 @@ struct ReaderProgressSheet: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(colors.text.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(theme.textPrimary.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private func metric(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(value)
                 .font(.title3.weight(.semibold).monospacedDigit())
-                .foregroundStyle(colors.text)
+                .foregroundStyle(theme.textPrimary)
             Text(title)
                 .font(.caption)
-                .foregroundStyle(colors.tip)
+                .foregroundStyle(theme.textSecondary)
         }
     }
 
@@ -374,11 +377,11 @@ struct ReaderProgressSheet: View {
             HStack {
                 Text("本章进度")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(colors.text)
+                    .foregroundStyle(theme.textPrimary)
                 Spacer()
                 Text("第 \(min(model.pageIndex, pageCount - 1) + 1)/\(pageCount) 页")
                     .font(.caption.monospacedDigit())
-                    .foregroundStyle(colors.tip)
+                    .foregroundStyle(theme.textSecondary)
             }
             Slider(
                 value: Binding(
@@ -388,12 +391,12 @@ struct ReaderProgressSheet: View {
                 in: 0...Double(max(1, pageCount - 1)),
                 step: 1
             )
-            .tint(colors.accent)
+            .tint(theme.accent)
             .disabled(model.pages.count <= 1)
             .accessibilityIdentifier("progress.page.slider")
         }
         .padding(14)
-        .background(colors.text.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(theme.textPrimary.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private var bookCard: some View {
@@ -401,29 +404,29 @@ struct ReaderProgressSheet: View {
             HStack {
                 Text("全书进度")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(colors.text)
+                    .foregroundStyle(theme.textPrimary)
                 Spacer()
                 Text("第 \(min(Int(chapterSlider.rounded()), chapterCount - 1) + 1)/\(chapterCount) 章")
                     .font(.caption.monospacedDigit())
-                    .foregroundStyle(colors.tip)
+                    .foregroundStyle(theme.textSecondary)
             }
             Slider(value: $chapterSlider, in: 0...Double(max(1, chapterCount - 1)), step: 1) { editing in
                 if !editing {
                     model.jumpToChapter(Int(chapterSlider.rounded()))
                 }
             }
-            .tint(colors.accent)
+            .tint(theme.accent)
             .disabled(chapterCount <= 1)
             .accessibilityIdentifier("progress.chapter.slider")
             if model.chapters.indices.contains(min(Int(chapterSlider.rounded()), chapterCount - 1)) {
                 Text(model.chapters[min(Int(chapterSlider.rounded()), chapterCount - 1)].title)
                     .font(.caption)
-                    .foregroundStyle(colors.tip)
+                    .foregroundStyle(theme.textSecondary)
                     .lineLimit(1)
             }
         }
         .padding(14)
-        .background(colors.text.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(theme.textPrimary.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private var quickButtons: some View {
@@ -446,7 +449,7 @@ struct ReaderProgressSheet: View {
             .buttonStyle(.bordered)
             .accessibilityIdentifier("progress.nextChapter")
         }
-        .tint(colors.accent)
+        .tint(theme.accent)
     }
 }
 
@@ -455,7 +458,7 @@ struct ReaderProgressSheet: View {
 /// 排版设置：主题、字号、行距、段距、缩进、标题样式、对齐/下划线、边距与页眉页脚。
 struct ReaderSettingsSheet: View {
     let model: ReaderViewModel
-    let colors: ReaderColors
+    @Environment(\.legadoTheme) private var theme
     let scheme: ReaderColorScheme
     @Environment(\.dismiss) private var dismiss
 
@@ -475,7 +478,8 @@ struct ReaderSettingsSheet: View {
                 marginSection
             }
             .scrollContentBackground(.hidden)
-            .background(colors.background.ignoresSafeArea())
+            .listRowBackground(theme.surface)
+            .background(theme.background.ignoresSafeArea())
             .navigationTitle("排版设置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -489,7 +493,7 @@ struct ReaderSettingsSheet: View {
                     .accessibilityIdentifier("settings.done")
                 }
             }
-            .tint(colors.accent)
+            .tint(theme.accent)
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
@@ -511,7 +515,7 @@ struct ReaderSettingsSheet: View {
                     ProgressView(value: download.progress).controlSize(.small)
                     Text("正在下载\(download.title)字体 \(Int((download.progress * 100).rounded()))%")
                         .font(.footnote.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(theme.textSecondary)
                 }
                 .accessibilityIdentifier("settings.font.downloading")
             }
@@ -545,14 +549,14 @@ struct ReaderSettingsSheet: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 8)
-            .foregroundStyle(selected ? colors.accent : colors.text)
+            .foregroundStyle(selected ? theme.accent : theme.textPrimary)
             .background(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(selected ? colors.accent.opacity(0.16) : colors.background.opacity(0.55))
+                    .fill(selected ? theme.accent.opacity(0.16) : theme.surface)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(selected ? colors.accent : colors.divider, lineWidth: selected ? 1.5 : 0.5)
+                    .strokeBorder(selected ? theme.accent : theme.separator, lineWidth: selected ? 1.5 : 0.5)
             )
         }
         .buttonStyle(.plain)
@@ -602,7 +606,7 @@ struct ReaderSettingsSheet: View {
                 .frame(height: 32)
                 .overlay(
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .strokeBorder(colors.divider.opacity(0.8), lineWidth: 0.5)
+                        .strokeBorder(theme.separator.opacity(0.8), lineWidth: 0.5)
                 )
                 Text(preset.name)
                     .font(.caption.weight(selected ? .semibold : .regular))
@@ -610,14 +614,14 @@ struct ReaderSettingsSheet: View {
             }
             .padding(6)
             .frame(maxWidth: .infinity)
-            .foregroundStyle(selected ? colors.accent : colors.text)
+            .foregroundStyle(selected ? theme.accent : theme.textPrimary)
             .background(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(selected ? colors.accent.opacity(0.16) : colors.background.opacity(0.55))
+                    .fill(selected ? theme.accent.opacity(0.16) : theme.surface)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(selected ? colors.accent : colors.divider, lineWidth: selected ? 1.5 : 0.5)
+                    .strokeBorder(selected ? theme.accent : theme.separator, lineWidth: selected ? 1.5 : 0.5)
             )
         }
         .buttonStyle(.plain)
@@ -825,14 +829,14 @@ struct ReaderSettingsSheet: View {
                 }
             }
             NavigationLink {
-                ReaderTipSettingsView(model: model, colors: colors)
+                ReaderTipSettingsView(model: model)
             } label: {
                 HStack(spacing: 8) {
                     Label("页眉页脚与模板", systemImage: "textformat.top")
                     Spacer(minLength: 6)
                     Text("\(config.headerMode == 2 ? "页眉关" : "页眉开") · \(config.footerMode == 0 ? "页脚开" : "页脚关")")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(theme.textSecondary)
                 }
             }
             .accessibilityIdentifier("settings.tipsLink")
@@ -856,7 +860,7 @@ struct ReaderSettingsSheet: View {
                 Spacer()
                 Text(display(value))
                     .font(.footnote.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(theme.textSecondary)
             }
             Slider(value: Binding(get: { value }, set: { onChange($0) }), in: range, step: step)
                 .accessibilityIdentifier(id)
@@ -898,7 +902,7 @@ struct ReaderSettingsSheet: View {
 /// 替换净化面板：本书开关、仅本次预览临时跳过的规则、原文/净化后对比、本书手动替换规则增删。
 struct ReaderReplaceSheet: View {
     let model: ReaderViewModel
-    let colors: ReaderColors
+    @Environment(\.legadoTheme) private var theme
     @Environment(\.dismiss) private var dismiss
 
     @State private var preview: ReplacePreviewResult?
@@ -944,7 +948,7 @@ struct ReaderReplaceSheet: View {
                 }
                 .padding(16)
             }
-            .background(colors.background.ignoresSafeArea())
+            .background(theme.background.ignoresSafeArea())
             .scrollDismissesKeyboard(.immediately)
             .navigationTitle("替换净化 · 本章预览")
             .navigationBarTitleDisplayMode(.inline)
@@ -961,6 +965,7 @@ struct ReaderReplaceSheet: View {
             }
             .task(id: taskKey) { await reloadPreview() }
         }
+        .tint(theme.accent)
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
     }
@@ -976,14 +981,14 @@ struct ReaderReplaceSheet: View {
                     }
                 }
             ))
-            .tint(colors.accent)
+            .tint(theme.accent)
             .accessibilityIdentifier("replace.useRule")
             Text("关闭后本书不再执行任何替换净化规则（全局与手动规则均跳过）。标题与正文分别应用适用规则。")
                 .font(.caption)
-                .foregroundStyle(colors.tip)
+                .foregroundStyle(theme.textSecondary)
         }
         .padding(14)
-        .background(colors.text.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(theme.textPrimary.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private var summaryCard: some View {
@@ -991,19 +996,19 @@ struct ReaderReplaceSheet: View {
             if !model.useReplaceRuleEnabled {
                 Text("本书已关闭替换净化，以下为未净化原文。")
                     .font(.footnote)
-                    .foregroundStyle(colors.tip)
+                    .foregroundStyle(theme.textSecondary)
                     .accessibilityIdentifier("replace.preview.summary")
             } else if let preview {
                 let hitCount = preview.appliedRuleIDs.count
                 let matchCount = preview.matches.values.reduce(0, +)
                 Text("命中 \(hitCount) 条规则 · 替换 \(matchCount) 处 · 适用规则 \(preview.rules.count) 条")
                     .font(.footnote.weight(.medium))
-                    .foregroundStyle(hitCount > 0 ? colors.accent : colors.tip)
+                    .foregroundStyle(hitCount > 0 ? theme.accent : theme.textSecondary)
                     .accessibilityIdentifier("replace.preview.summary")
             } else {
                 Text(isLoading ? "正在计算预览…" : "暂无预览")
                     .font(.footnote)
-                    .foregroundStyle(colors.tip)
+                    .foregroundStyle(theme.textSecondary)
                     .accessibilityIdentifier("replace.preview.summary")
             }
             if let preview, !preview.timedOutRuleIDs.isEmpty {
@@ -1020,7 +1025,7 @@ struct ReaderReplaceSheet: View {
             HStack {
                 Text("适用规则")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(colors.text)
+                    .foregroundStyle(theme.textPrimary)
                 Spacer()
                 if !excludedRuleIDs.isEmpty {
                     Button("恢复全部") { excludedRuleIDs.removeAll() }
@@ -1031,7 +1036,7 @@ struct ReaderReplaceSheet: View {
             if applicableRules.isEmpty {
                 Text(model.useReplaceRuleEnabled ? "没有适用于本书的已启用规则。可在「我的 → 替换净化」新增全局规则，或在下方添加手动替换。" : "本书未启用替换净化。")
                     .font(.footnote)
-                    .foregroundStyle(colors.tip)
+                    .foregroundStyle(theme.textSecondary)
                     .accessibilityIdentifier("replace.preview.empty")
             } else {
                 ForEach(applicableRules) { rule in
@@ -1039,11 +1044,11 @@ struct ReaderReplaceSheet: View {
                 }
                 Text("关闭规则开关仅本次预览临时跳过，不会修改规则本身；点「完成」后不保存。")
                     .font(.caption)
-                    .foregroundStyle(colors.tip)
+                    .foregroundStyle(theme.textSecondary)
             }
         }
         .padding(14)
-        .background(colors.text.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(theme.textPrimary.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private func ruleRow(_ rule: ReplaceRule) -> some View {
@@ -1067,14 +1072,14 @@ struct ReaderReplaceSheet: View {
                 HStack(spacing: 5) {
                     Text(rule.name.isEmpty ? "未命名规则" : rule.name)
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(colors.text)
+                        .foregroundStyle(theme.textPrimary)
                     if isManual {
                         Text("手动")
                             .font(.caption2)
-                            .foregroundStyle(colors.accent)
+                            .foregroundStyle(theme.accent)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
-                            .background(colors.accent.opacity(0.14), in: Capsule())
+                            .background(theme.accent.opacity(0.14), in: Capsule())
                     }
                     if timedOut {
                         Text("超时")
@@ -1084,11 +1089,11 @@ struct ReaderReplaceSheet: View {
                 }
                 Text("\(rule.isRegex ? "正则" : "字面量") · \(rule.pattern) → \(rule.replacement)")
                     .font(.caption2.monospaced())
-                    .foregroundStyle(colors.tip)
+                    .foregroundStyle(theme.textSecondary)
                     .lineLimit(2)
                 Text(statusText)
                     .font(.caption2)
-                    .foregroundStyle(hits > 0 && !isExcluded ? colors.accent : colors.tip)
+                    .foregroundStyle(hits > 0 && !isExcluded ? theme.accent : theme.textSecondary)
                     .accessibilityIdentifier("replace.preview.ruleStatus.\(rule.id)")
             }
             Spacer(minLength: 4)
@@ -1099,7 +1104,7 @@ struct ReaderReplaceSheet: View {
                 }
             ))
             .labelsHidden()
-            .tint(colors.accent)
+            .tint(theme.accent)
             .disabled(!model.useReplaceRuleEnabled)
             .accessibilityLabel("应用规则 \(rule.name.isEmpty ? "未命名规则" : rule.name)")
             .accessibilityIdentifier("replace.preview.rule.\(rule.id)")
@@ -1112,7 +1117,7 @@ struct ReaderReplaceSheet: View {
             HStack {
                 Text("原文 / 净化后对比")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(colors.text)
+                    .foregroundStyle(theme.textPrimary)
                 Spacer()
                 Picker("对比", selection: $showOriginal) {
                     Text("净化后").tag(false)
@@ -1128,17 +1133,17 @@ struct ReaderReplaceSheet: View {
                 if preview.originalTitle != preview.title {
                     Text("标题：\(preview.originalTitle) → \(preview.title)")
                         .font(.caption)
-                        .foregroundStyle(colors.tip)
+                        .foregroundStyle(theme.textSecondary)
                         .accessibilityIdentifier("replace.preview.titleDiff")
                 }
                 Text(title.isEmpty ? "（无标题）" : title)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(colors.title)
+                    .foregroundStyle(theme.textPrimary)
                     .accessibilityIdentifier("replace.preview.title")
                 ScrollView {
                     Text(text.isEmpty ? "（本章暂无正文）" : text)
                         .font(.footnote)
-                        .foregroundStyle(colors.text)
+                        .foregroundStyle(theme.textPrimary)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityIdentifier("replace.preview.text")
@@ -1147,27 +1152,27 @@ struct ReaderReplaceSheet: View {
             } else {
                 Text(isLoading ? "正在计算预览…" : "无法读取本章内容")
                     .font(.footnote)
-                    .foregroundStyle(colors.tip)
+                    .foregroundStyle(theme.textSecondary)
             }
         }
         .padding(14)
-        .background(colors.text.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(theme.textPrimary.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private var manualSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("本书手动替换规则")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(colors.text)
+                .foregroundStyle(theme.textPrimary)
             Text("手动规则仅对本书生效，排在全局规则之后执行；添加后立即重新净化当前章节并持久化。")
                 .font(.caption)
-                .foregroundStyle(colors.tip)
+                .foregroundStyle(theme.textSecondary)
             TextField("查找内容（字面量或正则）", text: $manualPattern, axis: .vertical)
                 .font(.footnote.monospaced())
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .padding(10)
-                .background(colors.background.opacity(0.6), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .background(theme.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .focused($focusedManualField, equals: .pattern)
                 .accessibilityIdentifier("replace.manual.pattern")
             TextField("替换为（留空表示删除）", text: $manualReplacement)
@@ -1175,12 +1180,12 @@ struct ReaderReplaceSheet: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .padding(10)
-                .background(colors.background.opacity(0.6), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .background(theme.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .focused($focusedManualField, equals: .replacement)
                 .accessibilityIdentifier("replace.manual.replacement")
             Toggle("使用正则表达式", isOn: $manualRegex)
                 .font(.footnote)
-                .tint(colors.accent)
+                .tint(theme.accent)
                 .accessibilityIdentifier("replace.manual.regex")
             HStack(spacing: 16) {
                 Toggle("标题", isOn: $manualScopeTitle)
@@ -1189,7 +1194,7 @@ struct ReaderReplaceSheet: View {
                     .accessibilityIdentifier("replace.manual.scopeContent")
             }
             .font(.footnote)
-            .tint(colors.accent)
+            .tint(theme.accent)
             if let manualError {
                 Text(manualError)
                     .font(.caption)
@@ -1208,22 +1213,22 @@ struct ReaderReplaceSheet: View {
                 .padding(.vertical, 10)
             }
             .buttonStyle(.borderedProminent)
-            .tint(colors.accent)
+            .tint(theme.accent)
             .disabled(addingManual)
             .accessibilityIdentifier("replace.manual.add")
 
             if !manualRules.isEmpty {
-                Divider().overlay(colors.divider.opacity(0.4))
+                Divider().overlay(theme.separator.opacity(0.4))
                 ForEach(manualRules) { rule in
                     HStack(alignment: .top, spacing: 8) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("\(rule.pattern) → \(rule.replacement)")
                                 .font(.caption.monospaced())
-                                .foregroundStyle(colors.text)
+                                .foregroundStyle(theme.textPrimary)
                                 .lineLimit(2)
                             Text("排序 \(rule.order) · \(rule.isRegex ? "正则" : "字面量") · 超时 \(rule.timeoutMillisecond)ms\(rule.isEnabled ? "" : " · 已停用")")
                                 .font(.caption2)
-                                .foregroundStyle(colors.tip)
+                                .foregroundStyle(theme.textSecondary)
                         }
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("replace.manual.row.\(rule.id)")
@@ -1233,7 +1238,7 @@ struct ReaderReplaceSheet: View {
                         } label: {
                             Image(systemName: "trash")
                                 .font(.footnote)
-                                .foregroundStyle(colors.tip)
+                                .foregroundStyle(theme.textSecondary)
                                 .frame(width: 32, height: 30)
                                 .contentShape(Rectangle())
                         }
@@ -1245,7 +1250,7 @@ struct ReaderReplaceSheet: View {
             }
         }
         .padding(14)
-        .background(colors.text.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(theme.textPrimary.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private func reloadPreview() async {
@@ -1296,7 +1301,7 @@ struct ReaderReplaceSheet: View {
 /// 标注页：列出本书全部手动标注（色条/原文/笔记/章节/时间），点击跳转，尾部删除。
 struct ReaderHighlightsSheet: View {
     let model: ReaderViewModel
-    let colors: ReaderColors
+    @Environment(\.legadoTheme) private var theme
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -1320,7 +1325,7 @@ struct ReaderHighlightsSheet: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
             }
-            .background(colors.background.ignoresSafeArea())
+            .background(theme.background.ignoresSafeArea())
             .navigationTitle("标注 · \(model.highlights.count)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1335,6 +1340,7 @@ struct ReaderHighlightsSheet: View {
                 }
             }
         }
+        .tint(theme.accent)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
     }
@@ -1349,12 +1355,12 @@ struct ReaderHighlightsSheet: View {
             } label: {
                 HStack(alignment: .top, spacing: 10) {
                     RoundedRectangle(cornerRadius: 2)
-                        .fill(accent.map { Color(uiColor: UIColor($0)) } ?? colors.accent)
+                        .fill(accent.map { Color(uiColor: UIColor($0)) } ?? theme.accent)
                         .frame(width: 4)
                     VStack(alignment: .leading, spacing: 6) {
                         Text(highlight.bookText.isEmpty ? "（无原文片段）" : highlight.bookText)
                             .font(.subheadline)
-                            .foregroundStyle(colors.text)
+                            .foregroundStyle(theme.textPrimary)
                             .lineLimit(4)
                             .multilineTextAlignment(.leading)
                         if let note = highlight.note, !note.isEmpty {
@@ -1364,10 +1370,10 @@ struct ReaderHighlightsSheet: View {
                                     .font(.caption)
                                     .lineLimit(2)
                             }
-                            .foregroundStyle(colors.tip)
+                            .foregroundStyle(theme.textSecondary)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
-                            .background(colors.text.opacity(0.05), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            .background(theme.textPrimary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                         }
                         HStack(spacing: 6) {
                             Text((highlight.chapterName ?? "").isEmpty ? "第 \(highlight.chapterIndex + 1) 章" : (highlight.chapterName ?? ""))
@@ -1375,7 +1381,7 @@ struct ReaderHighlightsSheet: View {
                             Text(Self.dateText(highlight.time))
                         }
                         .font(.caption)
-                        .foregroundStyle(colors.tip)
+                        .foregroundStyle(theme.textSecondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -1390,7 +1396,7 @@ struct ReaderHighlightsSheet: View {
             } label: {
                 Image(systemName: "trash")
                     .font(.footnote)
-                    .foregroundStyle(colors.tip)
+                    .foregroundStyle(theme.textSecondary)
                     .frame(width: 32, height: 32)
                     .contentShape(Rectangle())
             }
@@ -1399,10 +1405,10 @@ struct ReaderHighlightsSheet: View {
             .accessibilityIdentifier("reader.highlight.delete.\(highlight.id ?? "")")
         }
         .padding(12)
-        .background(colors.text.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(theme.textPrimary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(colors.divider.opacity(0.5), lineWidth: 0.5)
+                .strokeBorder(theme.separator.opacity(0.5), lineWidth: 0.5)
         )
         return card
     }
@@ -1425,7 +1431,7 @@ struct ReaderHighlightsSheet: View {
 /// 书内搜索面板：关键词 + 正则/替换净化/范围选项 + 结果列表（关键词着色）+ 点击跳转。
 struct ReaderSearchSheet: View {
     let model: ReaderViewModel
-    let colors: ReaderColors
+    @Environment(\.legadoTheme) private var theme
     @Environment(\.dismiss) private var dismiss
     @FocusState private var fieldFocused: Bool
 
@@ -1474,10 +1480,10 @@ struct ReaderSearchSheet: View {
                 searchBar
                 optionsBar
                 summaryBar
-                Divider().overlay(colors.divider.opacity(0.5))
+                Divider().overlay(theme.separator.opacity(0.5))
                 resultsList
             }
-            .background(colors.background.ignoresSafeArea())
+            .background(theme.background.ignoresSafeArea())
             .navigationTitle("书内搜索")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1503,6 +1509,7 @@ struct ReaderSearchSheet: View {
                 }
             }
         }
+        .tint(theme.accent)
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
     }
@@ -1511,7 +1518,7 @@ struct ReaderSearchSheet: View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
                 .font(.subheadline)
-                .foregroundStyle(colors.tip)
+                .foregroundStyle(theme.textSecondary)
             TextField("输入关键词或正则表达式", text: Binding(
                 get: { model.searchQuery },
                 set: { model.searchQuery = $0 }
@@ -1527,7 +1534,7 @@ struct ReaderSearchSheet: View {
                     model.clearSearch()
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(colors.tip)
+                        .foregroundStyle(theme.textSecondary)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("清空搜索")
@@ -1535,13 +1542,13 @@ struct ReaderSearchSheet: View {
             }
             Button("搜索") { runSearch() }
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(canSearch ? colors.accent : colors.tip)
+                .foregroundStyle(canSearch ? theme.accent : theme.textSecondary)
                 .disabled(!canSearch)
                 .accessibilityIdentifier("reader.search.submit")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
-        .background(colors.text.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(theme.textPrimary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .padding(.horizontal, 16)
         .padding(.top, 10)
     }
@@ -1572,7 +1579,7 @@ struct ReaderSearchSheet: View {
                 Spacer(minLength: 0)
             }
             .font(.footnote)
-            .tint(colors.accent)
+            .tint(theme.accent)
         }
         .padding(.horizontal, 16)
         .padding(.top, 10)
@@ -1581,7 +1588,7 @@ struct ReaderSearchSheet: View {
     private var summaryBar: some View {
         Text(summaryText)
             .font(.caption)
-            .foregroundStyle(summaryIsError ? Color.orange : colors.tip)
+            .foregroundStyle(summaryIsError ? Color.orange : theme.textSecondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
@@ -1595,13 +1602,13 @@ struct ReaderSearchSheet: View {
                     VStack(spacing: 8) {
                         Image(systemName: "magnifyingglass")
                             .font(.title2)
-                            .foregroundStyle(colors.tip)
+                            .foregroundStyle(theme.textSecondary)
                         Text("未找到「\(model.searchQuery)」")
                             .font(.subheadline)
-                            .foregroundStyle(colors.text)
+                            .foregroundStyle(theme.textPrimary)
                         Text("可尝试更换关键词、关闭正则或调整搜索范围。")
                             .font(.caption)
-                            .foregroundStyle(colors.tip)
+                            .foregroundStyle(theme.textSecondary)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 36)
@@ -1629,25 +1636,25 @@ struct ReaderSearchSheet: View {
                 HStack(spacing: 6) {
                     Text(match.chapterTitle.isEmpty ? "第 \(match.chapterIndex + 1) 章" : match.chapterTitle)
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(colors.accent)
+                        .foregroundStyle(theme.accent)
                         .lineLimit(1)
                     Spacer(minLength: 6)
                     Text("#\(index + 1)")
                         .font(.caption2.monospacedDigit())
-                        .foregroundStyle(colors.tip)
+                        .foregroundStyle(theme.textSecondary)
                 }
                 Text(snippetText(match))
                     .font(.footnote)
-                    .foregroundStyle(colors.text)
+                    .foregroundStyle(theme.textPrimary)
                     .lineLimit(4)
                     .multilineTextAlignment(.leading)
             }
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(colors.text.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(theme.textPrimary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(colors.divider.opacity(0.45), lineWidth: 0.5)
+                    .strokeBorder(theme.separator.opacity(0.45), lineWidth: 0.5)
             )
             .contentShape(Rectangle())
         }
@@ -1663,8 +1670,8 @@ struct ReaderSearchSheet: View {
         var result = AttributedString(ns.substring(to: start))
         var hit = AttributedString(ns.substring(with: NSRange(location: start, length: length)))
         hit.font = .footnote.weight(.semibold)
-        hit.foregroundColor = colors.accent
-        hit.backgroundColor = colors.accent.opacity(0.18)
+        hit.foregroundColor = theme.accent
+        hit.backgroundColor = theme.accent.opacity(0.18)
         result.append(hit)
         result.append(AttributedString(ns.substring(from: start + length)))
         return result
@@ -1682,7 +1689,7 @@ struct ReaderSearchSheet: View {
 /// 朗读控制面板：播放/暂停、上下句、上下段、语速、定时（分钟/章节/剩余章节）、引擎切换与缓存选项。
 struct ReaderReadAloudSheet: View {
     let model: ReaderViewModel
-    let colors: ReaderColors
+    @Environment(\.legadoTheme) private var theme
     @Environment(AppEnvironment.self) private var app
     @Environment(\.dismiss) private var dismiss
 
@@ -1707,7 +1714,7 @@ struct ReaderReadAloudSheet: View {
                 .padding(.top, 6)
                 .padding(.bottom, 20)
             }
-            .background(colors.background.ignoresSafeArea())
+            .background(theme.background.ignoresSafeArea())
             .navigationTitle("朗读")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1722,6 +1729,7 @@ struct ReaderReadAloudSheet: View {
                 }
             }
         }
+        .tint(theme.accent)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
     }
@@ -1733,20 +1741,20 @@ struct ReaderReadAloudSheet: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.book.name.isEmpty ? "听书" : model.book.name)
                     .font(.headline)
-                    .foregroundStyle(colors.text)
+                    .foregroundStyle(theme.textPrimary)
                     .lineLimit(1)
                 Text(model.isReadAloudActive ? controller.chapterTitle : (model.chapterTitle.isEmpty ? "未开始" : model.chapterTitle))
                     .font(.caption)
-                    .foregroundStyle(colors.tip)
+                    .foregroundStyle(theme.textSecondary)
                     .lineLimit(1)
             }
             Spacer(minLength: 8)
             Text(statusText)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(model.isReadAloudActive ? colors.accent : colors.tip)
+                .foregroundStyle(model.isReadAloudActive ? theme.accent : theme.textSecondary)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 4)
-                .background((model.isReadAloudActive ? colors.accent : colors.tip).opacity(0.12), in: Capsule())
+                .background((model.isReadAloudActive ? theme.accent : theme.textSecondary).opacity(0.12), in: Capsule())
                 .accessibilityIdentifier("reader.aloud.status")
         }
     }
@@ -1767,16 +1775,16 @@ struct ReaderReadAloudSheet: View {
             if model.isReadAloudActive {
                 Text(controller.currentText)
                     .font(.subheadline)
-                    .foregroundStyle(colors.text)
+                    .foregroundStyle(theme.textPrimary)
                     .lineLimit(3)
                     .accessibilityIdentifier("reader.aloud.currentText")
                 HStack(spacing: 8) {
                     Text("第 \(controller.currentIndex + 1) / \(max(1, controller.items.count)) 句")
                         .font(.caption.monospacedDigit())
-                        .foregroundStyle(colors.tip)
+                        .foregroundStyle(theme.textSecondary)
                     Text("倍速 \(playbackRateText)")
                         .font(.caption.monospacedDigit())
-                        .foregroundStyle(colors.tip)
+                        .foregroundStyle(theme.textSecondary)
                     if let error = controller.lastError, !error.isEmpty {
                         Text(error)
                             .font(.caption)
@@ -1788,16 +1796,16 @@ struct ReaderReadAloudSheet: View {
             } else {
                 Text("通过底部播放键从当前页开始朗读；可调整语速、定时并在锁屏/控制中心控制播放。")
                     .font(.footnote)
-                    .foregroundStyle(colors.tip)
+                    .foregroundStyle(theme.textSecondary)
                 Text("当前引擎：\(app.selectedSpeechEngine().displayName)")
                     .font(.caption)
-                    .foregroundStyle(colors.tip)
+                    .foregroundStyle(theme.textSecondary)
                     .accessibilityIdentifier("reader.aloud.engineSummary")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(colors.text.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(theme.textPrimary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private var rateSection: some View {
@@ -1805,18 +1813,18 @@ struct ReaderReadAloudSheet: View {
             HStack {
                 Text("语速")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(colors.text)
+                    .foregroundStyle(theme.textPrimary)
                 Spacer()
                 Text(playbackRateText)
                     .font(.subheadline.monospacedDigit())
-                    .foregroundStyle(colors.accent)
+                    .foregroundStyle(theme.accent)
                     .accessibilityIdentifier("reader.aloud.rateValue")
             }
             HStack(spacing: 10) {
                 Button { model.setReadAloudSpeechRate(app.settings.ttsSpeechRate - 1) } label: {
                     Image(systemName: "minus.circle")
                         .font(.body)
-                        .foregroundStyle(app.settings.ttsSpeechRate > 0 ? colors.text : colors.tip.opacity(0.4))
+                        .foregroundStyle(app.settings.ttsSpeechRate > 0 ? theme.textPrimary : theme.textSecondary.opacity(0.4))
                 }
                 .buttonStyle(.plain)
                 .disabled(app.settings.ttsSpeechRate <= 0)
@@ -1828,12 +1836,12 @@ struct ReaderReadAloudSheet: View {
                     ),
                     in: 0...10, step: 1
                 )
-                .tint(colors.accent)
+                .tint(theme.accent)
                 .accessibilityIdentifier("reader.aloud.rate")
                 Button { model.setReadAloudSpeechRate(app.settings.ttsSpeechRate + 1) } label: {
                     Image(systemName: "plus.circle")
                         .font(.body)
-                        .foregroundStyle(app.settings.ttsSpeechRate < 10 ? colors.text : colors.tip.opacity(0.4))
+                        .foregroundStyle(app.settings.ttsSpeechRate < 10 ? theme.textPrimary : theme.textSecondary.opacity(0.4))
                 }
                 .buttonStyle(.plain)
                 .disabled(app.settings.ttsSpeechRate >= 10)
@@ -1847,11 +1855,11 @@ struct ReaderReadAloudSheet: View {
             HStack {
                 Text("定时停止")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(colors.text)
+                    .foregroundStyle(theme.textPrimary)
                 Spacer()
                 Text(model.readAloudTimerStatusText)
                     .font(.caption.monospacedDigit())
-                    .foregroundStyle(colors.tip)
+                    .foregroundStyle(theme.textSecondary)
                     .accessibilityIdentifier("reader.aloud.timerStatus")
             }
             ScrollView(.horizontal, showsIndicators: false) {
@@ -1863,10 +1871,10 @@ struct ReaderReadAloudSheet: View {
                         } label: {
                             Text(option.title)
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(selected ? colors.background : colors.text)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .background(selected ? colors.accent : colors.text.opacity(0.07), in: Capsule())
+                .foregroundStyle(selected ? theme.accentContent : theme.textPrimary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(selected ? theme.accent : theme.textPrimary.opacity(0.07), in: Capsule())
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("reader.aloud.timer.\(option.rawValue)")
@@ -1880,7 +1888,7 @@ struct ReaderReadAloudSheet: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("朗读引擎")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(colors.text)
+                .foregroundStyle(theme.textPrimary)
             Picker("朗读引擎", selection: Binding(
                 get: { app.selectedSpeechEngine().engineID.map(String.init) ?? "" },
                 set: { newValue in
@@ -1897,7 +1905,7 @@ struct ReaderReadAloudSheet: View {
                 }
             }
             .pickerStyle(.menu)
-            .tint(colors.accent)
+            .tint(theme.accent)
             .accessibilityIdentifier("reader.aloud.engine")
         }
     }
@@ -1911,7 +1919,7 @@ struct ReaderReadAloudSheet: View {
                     model.applyReadAloudSettingsChange()
                 }
             ))
-            .tint(colors.accent)
+            .tint(theme.accent)
             .accessibilityIdentifier("reader.aloud.cache")
             Toggle("流式模式（不落缓存）", isOn: Binding(
                 get: { app.settings.ttsUseStream },
@@ -1920,16 +1928,16 @@ struct ReaderReadAloudSheet: View {
                     model.applyReadAloudSettingsChange()
                 }
             ))
-            .tint(colors.accent)
+            .tint(theme.accent)
             .accessibilityIdentifier("reader.aloud.stream")
             Toggle("手动翻页时跟随朗读", isOn: Binding(
                 get: { app.settings.ttsFollowManualPage },
                 set: { value in app.updateSettings { $0.ttsFollowManualPage = value } }
             ))
-            .tint(colors.accent)
+            .tint(theme.accent)
             .accessibilityIdentifier("reader.aloud.followManual")
         }
         .font(.subheadline)
-        .foregroundStyle(colors.text)
+        .foregroundStyle(theme.textPrimary)
     }
 }

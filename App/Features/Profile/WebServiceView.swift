@@ -181,8 +181,7 @@ struct WebServiceView: View {
                     .foregroundStyle(theme.textSecondary)
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(theme.background)
+        .legadoListStyle(theme)
         .navigationTitle("Web 与 MCP 服务")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: syncPortTexts)

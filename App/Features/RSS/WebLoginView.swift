@@ -86,8 +86,13 @@ struct WebLoginView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭") { dismiss() }
-                        .accessibilityIdentifier("webLogin.close")
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .accessibilityLabel("关闭")
+                    .accessibilityIdentifier("webLogin.close")
                 }
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
@@ -99,13 +104,16 @@ struct WebLoginView: View {
                     .accessibilityIdentifier("webLogin.reload")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(model.syncMessage == nil ? "完成并同步" : "关闭") {
+                    Button {
                         if model.syncMessage == nil {
                             finish()
                         } else {
                             dismiss()
                         }
+                    } label: {
+                        Image(systemName: model.syncMessage == nil ? "arrow.triangle.2.circlepath" : "xmark")
                     }
+                    .accessibilityLabel(model.syncMessage == nil ? "完成并同步" : "关闭")
                     .disabled(model.isSyncing || loginURL == nil)
                     .accessibilityIdentifier("webLogin.sync")
                 }

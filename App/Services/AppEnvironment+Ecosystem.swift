@@ -3,7 +3,7 @@ import UIKit
 import LegadoCore
 import LegadoRuleEngine
 
-/// Phase 9 生态增强：主题导入导出分享、应用图标切换、底栏图集皮肤。
+/// Phase 9 生态增强：主题导入导出分享、应用图标切换。
 /// 全部读写走 `AppEnvironment` 的既有设置/持久化入口，不新增数据库表。
 extension AppEnvironment {
 
@@ -74,8 +74,19 @@ extension AppEnvironment {
     }
 
     func selectTheme(named name: String) {
-        guard availableThemes.contains(where: { $0.themeName == name }) else { return }
-        updateSettings { $0.selectedThemeName = name }
+        guard let target = availableThemes.first(where: { $0.themeName == name }) else { return }
+        updateSettings { settings in
+            settings.selectedThemeName = name
+            // 主题与外观模式双向联动：白天选夜间主题切夜间、夜间选亮色主题切白天；跟随系统/墨水屏保持原设置
+            switch settings.appearanceMode {
+            case .light where target.isNightTheme:
+                settings.appearanceMode = .dark
+            case .dark where !target.isNightTheme:
+                settings.appearanceMode = .light
+            default:
+                break
+            }
+        }
     }
 
     // MARK: - 应用图标（多图标切换）
@@ -103,16 +114,6 @@ extension AppEnvironment {
         } catch {
             return "切换图标失败：\(error.localizedDescription)"
         }
-    }
-
-    // MARK: - 底栏图集皮肤
-
-    var bottomBarSkin: BottomBarSkin {
-        BottomBarSkinCatalog.skin(id: settings.bottomBarSkin)
-    }
-
-    func selectBottomBarSkin(_ id: String) {
-        updateSettings { $0.bottomBarSkin = BottomBarSkinCatalog.skin(id: id).id }
     }
 
     // MARK: - 辅助键盘

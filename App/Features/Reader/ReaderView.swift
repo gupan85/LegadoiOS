@@ -22,6 +22,7 @@ struct ReaderColors {
 /// Liquid Glass 菜单 + 目录/书签/进度/排版面板。
 struct ReaderView: View {
     @Environment(AppEnvironment.self) private var app
+    @Environment(\.legadoTheme) private var theme
     @Environment(\.colorScheme) private var systemColorScheme
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -65,12 +66,11 @@ struct ReaderView: View {
                     ReaderKeyboardShortcuts(model: model)
                 }
                 if model.menuVisible, model.state == .ready {
-                    ReaderChrome(model: model, colors: colors, safeInsets: safeInsets, onClose: closeReader)
+                    ReaderChrome(model: model, safeInsets: safeInsets, onClose: closeReader)
                         .transition(.opacity)
                 }
                 if let selection = model.highlightSelection {
                     ReaderHighlightActionBar(
-                        colors: colors,
                         existing: false,
                         onColor: { style in Task { await model.confirmHighlight(style: style) } },
                         onNote: { model.addHighlightWithNote() },
@@ -81,7 +81,6 @@ struct ReaderView: View {
                 }
                 if let target = model.highlightMenuTarget {
                     ReaderHighlightActionBar(
-                        colors: colors,
                         existing: true,
                         onColor: { style in Task { await model.updateHighlightStyle(style, for: target) } },
                         onNote: { model.startNoteEditing(target) },
@@ -96,25 +95,25 @@ struct ReaderView: View {
                         HStack(spacing: 10) {
                             Image(systemName: model.isReadAloudPlaying ? "waveform" : "pause.circle")
                                 .font(.footnote.weight(.semibold))
-                                .foregroundStyle(colors.accent)
+                                .foregroundStyle(theme.accent)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(model.isReadAloudPlaying ? "正在朗读" : "朗读已暂停")
                                     .font(.caption.weight(.semibold))
-                                    .foregroundStyle(colors.text)
+                                    .foregroundStyle(theme.textPrimary)
                                 Text(Self.shortReadAloudText(app.readAloud.currentText))
                                     .font(.caption2)
-                                    .foregroundStyle(colors.tip)
+                                    .foregroundStyle(theme.textSecondary)
                                     .lineLimit(1)
                             }
                             Spacer(minLength: 4)
                             Button("回到朗读位置") { model.returnToReadAloud() }
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(colors.accent)
+                                .foregroundStyle(theme.accent)
                                 .buttonStyle(.plain)
                                 .accessibilityIdentifier("reader.aloud.return")
                             Button("从当前页朗读") { model.restartReadAloudFromCurrentPage() }
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(colors.accent)
+                                .foregroundStyle(theme.accent)
                                 .buttonStyle(.plain)
                                 .accessibilityIdentifier("reader.aloud.restart")
                         }
@@ -124,6 +123,7 @@ struct ReaderView: View {
                         .padding(.horizontal, 16)
                         .padding(.bottom, safeInsets.bottom + 14)
                     }
+                    .environment(\.colorScheme, theme.isDark ? .dark : .light)
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
                 if let toast = model.toast {
@@ -131,13 +131,14 @@ struct ReaderView: View {
                         Spacer()
                         Text(toast)
                             .font(.footnote.weight(.medium))
-                            .foregroundStyle(colors.text)
+                            .foregroundStyle(theme.textPrimary)
                             .padding(.horizontal, 16)
                             .padding(.vertical, 10)
                             .glassEffect(.regular, in: Capsule())
                             .padding(.bottom, 110)
                             .accessibilityIdentifier("reader.toast")
                     }
+                    .environment(\.colorScheme, theme.isDark ? .dark : .light)
                     .allowsHitTesting(false)
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
@@ -175,31 +176,32 @@ struct ReaderView: View {
             Task { await model.persistProgressNow() }
         }
         .sheet(item: $model.activeSheet) { sheet in
-            let sheetColors = ReaderColors(palette: model.palette(for: scheme))
+            // 弹出面板统一跟随全局界面主题与明暗，不受书页配色影响。
             Group {
                 switch sheet {
                 case .toc:
-                    ReaderTocSheet(model: model, colors: sheetColors)
+                    ReaderTocSheet(model: model)
                 case .bookmarks:
-                    ReaderBookmarksSheet(model: model, colors: sheetColors)
+                    ReaderBookmarksSheet(model: model)
                 case .progress:
-                    ReaderProgressSheet(model: model, colors: sheetColors)
+                    ReaderProgressSheet(model: model)
                 case .settings:
-                    ReaderSettingsSheet(model: model, colors: sheetColors, scheme: scheme)
+                    ReaderSettingsSheet(model: model, scheme: scheme)
                 case .replace:
-                    ReaderReplaceSheet(model: model, colors: sheetColors)
+                    ReaderReplaceSheet(model: model)
                 case .highlights:
-                    ReaderHighlightsSheet(model: model, colors: sheetColors)
+                    ReaderHighlightsSheet(model: model)
                 case .search:
-                    ReaderSearchSheet(model: model, colors: sheetColors)
+                    ReaderSearchSheet(model: model)
                 case .reviews:
-                    ReaderReviewSheet(model: model, review: model.review, colors: sheetColors)
+                    ReaderReviewSheet(model: model, review: model.review)
                 case .readAloud:
-                    ReaderReadAloudSheet(model: model, colors: sheetColors)
+                    ReaderReadAloudSheet(model: model)
                 }
             }
-            // 面板随阅读配色切换系统外观，避免深色纸面配浅色表单/导航栏。
-            .preferredColorScheme(scheme == .dark ? .dark : .light)
+            .tint(theme.accent)
+            .legadoTheme(theme)
+            .preferredColorScheme(theme.isDark ? .dark : .light)
         }
         .alert("标注笔记", isPresented: Binding(
             get: { model.noteEditingHighlight != nil },
@@ -261,7 +263,7 @@ struct ReaderView: View {
                         scale: model.config.reviewIconScale,
                         colorHex: model.config.reviewIconColor,
                         svgTemplate: model.config.reviewIconSvg,
-                        fallbackColor: colors.accent
+                        fallbackColor: theme.accent
                     ) { anchor in
                         model.openReview(anchor: anchor)
                     }
@@ -275,7 +277,7 @@ struct ReaderView: View {
                                 Text("正在下载\(download.title)字体 \(Int((download.progress * 100).rounded()))%")
                                     .font(.caption.monospacedDigit())
                             }
-                            .foregroundStyle(colors.text)
+                            .foregroundStyle(theme.textPrimary)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 6)
                             .glassEffect(.regular, in: Capsule())
@@ -286,7 +288,7 @@ struct ReaderView: View {
                                 ProgressView().controlSize(.small)
                                 Text("正在排版…").font(.caption)
                             }
-                            .foregroundStyle(colors.text)
+                            .foregroundStyle(theme.textPrimary)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 6)
                             .glassEffect(.regular, in: Capsule())
@@ -304,16 +306,16 @@ struct ReaderView: View {
         VStack(spacing: 14) {
             ProgressView()
                 .controlSize(.regular)
-                .tint(colors.accent)
+                .tint(theme.accent)
             Text(model.book.name.isEmpty ? "正在打开书籍…" : "正在打开《\(model.book.name)》…")
                 .font(.footnote)
-                .foregroundStyle(colors.tip)
+                .foregroundStyle(theme.textSecondary)
                 .lineLimit(1)
                 .padding(.horizontal, 24)
             if let download = model.fontDownload {
                 Text("正在下载\(download.title)字体 \(Int((download.progress * 100).rounded()))%")
                     .font(.caption.monospacedDigit())
-                    .foregroundStyle(colors.tip)
+                    .foregroundStyle(theme.textSecondary)
                     .accessibilityIdentifier("reader.loading.font")
             }
         }
@@ -327,23 +329,23 @@ struct ReaderView: View {
         VStack(spacing: 14) {
             Image(systemName: "exclamationmark.triangle")
                 .font(.largeTitle)
-                .foregroundStyle(colors.accent)
+                .foregroundStyle(theme.accent)
             Text("打开失败")
                 .font(.headline)
-                .foregroundStyle(colors.text)
+                .foregroundStyle(theme.textPrimary)
             Text(message)
                 .font(.footnote)
                 .multilineTextAlignment(.center)
-                .foregroundStyle(colors.tip)
+                .foregroundStyle(theme.textSecondary)
                 .padding(.horizontal, 28)
             HStack(spacing: 12) {
                 Button("返回") { closeReader() }
                     .buttonStyle(.bordered)
-                    .tint(colors.tip)
+                    .tint(theme.textSecondary)
                     .accessibilityIdentifier("reader.fail.back")
                 Button("重试") { model.retry() }
                     .buttonStyle(.borderedProminent)
-                    .tint(colors.accent)
+                    .tint(theme.accent)
                     .accessibilityIdentifier("reader.fail.retry")
             }
         }
@@ -390,8 +392,8 @@ struct ReaderView: View {
 // MARK: - Chrome (top / bottom menus)
 
 private struct ReaderChrome: View {
+    @Environment(\.legadoTheme) private var theme
     let model: ReaderViewModel
-    let colors: ReaderColors
     let safeInsets: EdgeInsets
     let onClose: () -> Void
     /// 拖动本章进度条时的预览页下标（未拖动为 nil）。
@@ -399,7 +401,7 @@ private struct ReaderChrome: View {
 
     var body: some View {
         ZStack {
-            colors.text.opacity(0.16)
+            theme.textPrimary.opacity(0.16)
                 .ignoresSafeArea()
                 .onTapGesture { model.toggleMenu() }
                 .accessibilityIdentifier("reader.dim")
@@ -412,6 +414,8 @@ private struct ReaderChrome: View {
             .padding(.top, max(8, safeInsets.top))
             .padding(.bottom, max(10, safeInsets.bottom))
         }
+        // 覆盖外层按书页明暗设置的 colorScheme，保证 Liquid Glass 与全局主题文字/图标同色阶。
+        .environment(\.colorScheme, theme.isDark ? .dark : .light)
     }
 
     private var topBar: some View {
@@ -423,17 +427,18 @@ private struct ReaderChrome: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .foregroundStyle(theme.accent)
             .accessibilityLabel("返回")
             .accessibilityIdentifier("reader.back")
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.book.name.isEmpty ? "阅读" : model.book.name)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(colors.text)
+                    .foregroundStyle(theme.textPrimary)
                     .lineLimit(1)
                 Text(model.chapterTitle.isEmpty ? "第 \(model.chapterIndex + 1) 章" : model.chapterTitle)
                     .font(.caption)
-                    .foregroundStyle(colors.tip)
+                    .foregroundStyle(theme.textSecondary)
                     .lineLimit(1)
             }
             Spacer(minLength: 8)
@@ -442,7 +447,7 @@ private struct ReaderChrome: View {
             } label: {
                 Image(systemName: model.currentPageHasBookmark ? "bookmark.fill" : "bookmark")
                     .font(.body.weight(.medium))
-                    .foregroundStyle(model.currentPageHasBookmark ? colors.accent : colors.text)
+                    .foregroundStyle(model.currentPageHasBookmark ? theme.accent : theme.textPrimary)
                     .frame(width: 38, height: 38)
                     .contentShape(Rectangle())
             }
@@ -454,7 +459,7 @@ private struct ReaderChrome: View {
             } label: {
                 Image(systemName: "magnifyingglass")
                     .font(.body.weight(.medium))
-                    .foregroundStyle(colors.text)
+                    .foregroundStyle(theme.textPrimary)
                     .frame(width: 38, height: 38)
                     .contentShape(Rectangle())
             }
@@ -489,7 +494,7 @@ private struct ReaderChrome: View {
             } label: {
                 Image(systemName: "ellipsis.circle")
                     .font(.body.weight(.medium))
-                    .foregroundStyle(colors.text)
+                    .foregroundStyle(theme.textPrimary)
                     .frame(width: 38, height: 38)
                     .contentShape(Rectangle())
             }
@@ -509,18 +514,18 @@ private struct ReaderChrome: View {
                 HStack(spacing: 8) {
                     Text(model.chapterTitle.isEmpty ? "第 \(model.chapterIndex + 1) 章" : model.chapterTitle)
                         .font(.subheadline.weight(.medium))
-                        .foregroundStyle(colors.text)
+                        .foregroundStyle(theme.textPrimary)
                         .lineLimit(1)
                     Spacer(minLength: 8)
                     Text("\(shownPage)/\(pageCount)")
                         .font(.footnote.monospacedDigit())
-                        .foregroundStyle(chapterPreviewPage != nil ? colors.accent : colors.tip)
+                        .foregroundStyle(chapterPreviewPage != nil ? theme.accent : theme.textSecondary)
                 }
                 ChapterScrubber(
                     pageCount: pageCount,
                     pageIndex: model.pageIndex,
-                    accent: colors.accent,
-                    trackColor: colors.tip.opacity(0.2),
+                    accent: theme.accent,
+                    trackColor: theme.textSecondary.opacity(0.2),
                     previewPage: $chapterPreviewPage,
                     onSeek: { model.jumpToPage($0) }
                 )
@@ -529,7 +534,7 @@ private struct ReaderChrome: View {
             playbackRow
 
             Rectangle()
-                .fill(colors.tip.opacity(0.15))
+                .fill(theme.textSecondary.opacity(0.15))
                 .frame(height: 0.5)
 
             HStack(spacing: 4) {
@@ -604,7 +609,7 @@ private struct ReaderChrome: View {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.system(size: fontSize, weight: weight))
-                .foregroundStyle(active ? colors.accent : (enabled ? (muted ? colors.tip : colors.text) : colors.tip.opacity(0.45)))
+                .foregroundStyle(active ? theme.accent : (enabled ? (muted ? theme.textSecondary : theme.textPrimary) : theme.textSecondary.opacity(0.45)))
                 .frame(width: width, height: height)
                 .contentShape(Rectangle())
         }
@@ -623,7 +628,7 @@ private struct ReaderChrome: View {
                 Text(title)
                     .font(.caption)
             }
-            .foregroundStyle(colors.text)
+            .foregroundStyle(theme.textPrimary)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 5)
             .contentShape(Rectangle())
@@ -697,7 +702,7 @@ private struct ChapterScrubber: View {
 
 /// 长按选段 / 点击已有标注后的浮动操作条：5 色预设 + 笔记/复制/删除/取消。
 private struct ReaderHighlightActionBar: View {
-    let colors: ReaderColors
+    @Environment(\.legadoTheme) private var theme
     let existing: Bool
     let onColor: (HighlightStyle) -> Void
     let onNote: () -> Void
@@ -720,7 +725,7 @@ private struct ReaderHighlightActionBar: View {
                                 .fill(Color(uiColor: UIColor(preset.style.fillRGBA ?? ReaderRGBA(r: 1, g: 0.9, b: 0.4))))
                                 .frame(width: 26, height: 26)
                                 .overlay(
-                                    Circle().strokeBorder(colors.text.opacity(0.25), lineWidth: 1)
+                                    Circle().strokeBorder(theme.textPrimary.opacity(0.25), lineWidth: 1)
                                 )
                         }
                         .buttonStyle(.plain)
@@ -743,6 +748,7 @@ private struct ReaderHighlightActionBar: View {
             .padding(.horizontal, 16)
             .padding(.bottom, 92)
         }
+        .environment(\.colorScheme, theme.isDark ? .dark : .light)
     }
 
     private func actionButton(_ title: String, icon: String, id: String, action: @escaping () -> Void) -> some View {
@@ -751,7 +757,7 @@ private struct ReaderHighlightActionBar: View {
                 Image(systemName: icon).font(.caption)
                 Text(title).font(.caption.weight(.medium))
             }
-            .foregroundStyle(colors.text)
+            .foregroundStyle(theme.textPrimary)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
             .contentShape(Rectangle())

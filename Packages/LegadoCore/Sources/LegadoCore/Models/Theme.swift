@@ -25,11 +25,12 @@ public struct ThemeConfig: Codable, Sendable, Hashable, Identifiable {
 
     public static let defaults: [ThemeConfig] = [
         ThemeConfig(themeName: "默认", primaryColor: "#795548", accentColor: "#E53935", backgroundColor: "#F5F5F5", bottomBackground: "#EEEEEE"),
-        ThemeConfig(themeName: "典雅蓝", primaryColor: "#03A9F4", accentColor: "#AD1457", backgroundColor: "#F5F5F5", bottomBackground: "#EEEEEE"),
+        ThemeConfig(themeName: "典雅蓝", primaryColor: "#03A9F4", accentColor: "#03A9F4", backgroundColor: "#F5F5F5", bottomBackground: "#EEEEEE"),
         ThemeConfig(themeName: "黑白", isNightTheme: true, primaryColor: "#303030", accentColor: "#E0E0E0", backgroundColor: "#424242", bottomBackground: "#424242"),
         ThemeConfig(themeName: "A屏黑", isNightTheme: true, primaryColor: "#000000", accentColor: "#FFFFFF", backgroundColor: "#000000", bottomBackground: "#000000"),
         ThemeConfig(themeName: "莫奈亮光", primaryColor: "#5B6C8F", accentColor: "#C96F5B", backgroundColor: "#F4F1EA", bottomBackground: "#E9E4D8"),
-        ThemeConfig(themeName: "莫奈柔光", isNightTheme: true, primaryColor: "#8C9BB8", accentColor: "#E2A08F", backgroundColor: "#1C1E24", bottomBackground: "#262932")
+        ThemeConfig(themeName: "莫奈柔光", isNightTheme: true, primaryColor: "#8C9BB8", accentColor: "#E2A08F", backgroundColor: "#1C1E24", bottomBackground: "#262932"),
+        ThemeConfig(themeName: "典雅玫红", primaryColor: "#AD1457", accentColor: "#AD1457", backgroundColor: "#FAF6F7", bottomBackground: "#F3ECEE")
     ]
 }
 
@@ -121,8 +122,6 @@ public struct AppSettings: Codable, Sendable, Hashable {
     /// 文章保留天数（默认 30 天）。
     public var rssCacheRetentionDays: Int
     // 生态增强设置（Phase 9）
-    /// 底栏图集皮肤 id（`BottomBarSkinCatalog.defaultID` 为默认）。
-    public var bottomBarSkin: String
     /// 应用图标：空串=主图标（「讀」字），否则为 alternate icon 名称（见 `AppIconCatalog`）。
     public var appIconName: String
     /// 规则编辑辅助键盘开关（开启时在书源/JS 编辑页显示辅助按键条）。
@@ -171,7 +170,6 @@ public struct AppSettings: Codable, Sendable, Hashable {
         rssMaxArticlesTotal: Int = 2000,
         rssMaxCacheBytes: Int = 50 * 1024 * 1024,
         rssCacheRetentionDays: Int = 30,
-        bottomBarSkin: String = BottomBarSkinCatalog.defaultID,
         appIconName: String = "",
         keyboardAssistEnabled: Bool = true,
         searchFilterUnmatchedResults: Bool = true
@@ -216,7 +214,6 @@ public struct AppSettings: Codable, Sendable, Hashable {
         self.rssMaxArticlesTotal = rssMaxArticlesTotal
         self.rssMaxCacheBytes = rssMaxCacheBytes
         self.rssCacheRetentionDays = rssCacheRetentionDays
-        self.bottomBarSkin = bottomBarSkin
         self.appIconName = appIconName
         self.keyboardAssistEnabled = keyboardAssistEnabled
         self.searchFilterUnmatchedResults = searchFilterUnmatchedResults
@@ -265,7 +262,6 @@ public struct AppSettings: Codable, Sendable, Hashable {
         rssMaxArticlesTotal = try c.decodeIfPresent(Int.self, forKey: .rssMaxArticlesTotal) ?? d.rssMaxArticlesTotal
         rssMaxCacheBytes = try c.decodeIfPresent(Int.self, forKey: .rssMaxCacheBytes) ?? d.rssMaxCacheBytes
         rssCacheRetentionDays = try c.decodeIfPresent(Int.self, forKey: .rssCacheRetentionDays) ?? d.rssCacheRetentionDays
-        bottomBarSkin = try c.decodeIfPresent(String.self, forKey: .bottomBarSkin) ?? d.bottomBarSkin
         appIconName = try c.decodeIfPresent(String.self, forKey: .appIconName) ?? d.appIconName
         keyboardAssistEnabled = try c.decodeIfPresent(Bool.self, forKey: .keyboardAssistEnabled) ?? d.keyboardAssistEnabled
         searchFilterUnmatchedResults = try c.decodeIfPresent(Bool.self, forKey: .searchFilterUnmatchedResults) ?? d.searchFilterUnmatchedResults

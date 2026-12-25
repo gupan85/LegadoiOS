@@ -228,13 +228,23 @@ struct ReplaceRuleEditorView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                        .accessibilityIdentifier("replaceRule.cancel")
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .accessibilityLabel("取消")
+                    .accessibilityIdentifier("replaceRule.cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") { save() }
-                        .disabled(isSaving)
-                        .accessibilityIdentifier("replaceRule.save")
+                    Button {
+                        save()
+                    } label: {
+                        Image(systemName: "checkmark")
+                    }
+                    .accessibilityLabel("保存")
+                    .disabled(isSaving)
+                    .accessibilityIdentifier("replaceRule.save")
                 }
             }
         }

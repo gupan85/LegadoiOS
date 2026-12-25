@@ -258,7 +258,7 @@ struct TxtTocRuleEditorView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("章节标题正则（rule）")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(theme.textSecondary)
                         TextField("^第[一二三四五六七八九十]+章\\s+.*$", text: $draft.rule, axis: .vertical)
                             .font(.footnote.monospaced())
                             .textInputAutocapitalization(.never)
@@ -305,7 +305,7 @@ struct TxtTocRuleEditorView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("命中后的二次处理 replacement（预留 JS，当前未执行）")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(theme.textSecondary)
                         TextField("留空表示不处理", text: $draft.replacement, axis: .vertical)
                             .font(.footnote.monospaced())
                             .lineLimit(1...4)
@@ -336,13 +336,23 @@ struct TxtTocRuleEditorView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                        .accessibilityIdentifier("txtRuleEditor.cancel")
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .accessibilityLabel("取消")
+                    .accessibilityIdentifier("txtRuleEditor.cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") { save() }
-                        .disabled(isSaving)
-                        .accessibilityIdentifier("txtRuleEditor.save")
+                    Button {
+                        save()
+                    } label: {
+                        Image(systemName: "checkmark")
+                    }
+                    .accessibilityLabel("保存")
+                    .disabled(isSaving)
+                    .accessibilityIdentifier("txtRuleEditor.save")
                 }
             }
         }

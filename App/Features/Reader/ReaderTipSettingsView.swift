@@ -1,12 +1,13 @@
 import SwiftUI
 import LegadoCore
 import LegadoReader
+import LegadoUI
 
 /// 页眉页脚设置：6 槽位模板（`{书名}` 等变量）+ 字号 + 分割线 + 页眉/页脚内边距。
 /// 页眉/页脚高度与正文上下边距联动，由 `ReaderPageGeometry` 自动扣减正文区域并触发重排。
 struct ReaderTipSettingsView: View {
     let model: ReaderViewModel
-    let colors: ReaderColors
+    @Environment(\.legadoTheme) private var theme
 
     @State private var editingSlot: Slot?
 
@@ -93,10 +94,11 @@ struct ReaderTipSettingsView: View {
             variableSection
         }
         .scrollContentBackground(.hidden)
-        .background(colors.background.ignoresSafeArea())
+        .listRowBackground(theme.surface)
+        .background(theme.background.ignoresSafeArea())
         .navigationTitle("页眉页脚")
         .navigationBarTitleDisplayMode(.inline)
-        .tint(colors.accent)
+        .tint(theme.accent)
         .sheet(item: $editingSlot) { slot in
             ReaderTipTemplateEditor(
                 slotTitle: slot.title,
@@ -104,8 +106,7 @@ struct ReaderTipSettingsView: View {
                     template: slot.template(in: config), legacy: slot.legacy(in: config)
                 ),
                 legacyDefault: ReaderInfoTemplate.fromLegacy(slot.legacy(in: config)),
-                values: sampleValues,
-                colors: colors
+                values: sampleValues
             ) { value in
                 model.updateConfig { config in
                     slot.setTemplate(value, in: &config)
@@ -205,13 +206,13 @@ struct ReaderTipSettingsView: View {
                 HStack(spacing: 8) {
                     Text(token)
                         .font(.caption.monospaced())
-                        .foregroundStyle(colors.text)
+                        .foregroundStyle(theme.textPrimary)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
-                        .background(colors.text.opacity(0.06), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .background(theme.textPrimary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                     Text(variableDescription(token))
                         .font(.caption)
-                        .foregroundStyle(colors.tip)
+                        .foregroundStyle(theme.textSecondary)
                     Spacer(minLength: 0)
                 }
             }
@@ -231,22 +232,22 @@ struct ReaderTipSettingsView: View {
             HStack(alignment: .center, spacing: 10) {
                 Text(slot.shortTitle)
                     .font(.subheadline)
-                    .foregroundStyle(colors.text)
+                    .foregroundStyle(theme.textPrimary)
                     .frame(width: 22, alignment: .leading)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(effective.isEmpty ? "空（隐藏该槽位）" : preview)
                         .font(.footnote)
-                        .foregroundStyle(effective.isEmpty ? colors.tip : colors.text)
+                        .foregroundStyle(effective.isEmpty ? theme.textSecondary : theme.textPrimary)
                         .lineLimit(1)
                     Text(effective.isEmpty ? "模板：（空）" : "模板：\(effective)")
                         .font(.caption2.monospaced())
-                        .foregroundStyle(colors.tip)
+                        .foregroundStyle(theme.textSecondary)
                         .lineLimit(2)
                 }
                 Spacer(minLength: 4)
                 Image(systemName: "chevron.right")
                     .font(.caption2)
-                    .foregroundStyle(colors.tip)
+                    .foregroundStyle(theme.textSecondary)
             }
             .contentShape(Rectangle())
         }
@@ -269,7 +270,7 @@ struct ReaderTipSettingsView: View {
                 Spacer()
                 Text(display(value))
                     .font(.footnote.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(theme.textSecondary)
             }
             Slider(value: Binding(get: { value }, set: { onChange($0) }), in: range, step: 1)
                 .accessibilityIdentifier(id)
@@ -283,7 +284,7 @@ private struct ReaderTipTemplateEditor: View {
     let initial: String
     let legacyDefault: String
     let values: ReaderInfoValues
-    let colors: ReaderColors
+    @Environment(\.legadoTheme) private var theme
     let onSave: (String?) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -314,7 +315,7 @@ private struct ReaderTipTemplateEditor: View {
                     }
                     Text(draft.isEmpty ? "预览：（空，隐藏该槽位）" : "预览：\(tipPreviewText(draft, values: values))")
                         .font(.footnote)
-                        .foregroundStyle(draft.isEmpty ? colors.tip : colors.text)
+                        .foregroundStyle(draft.isEmpty ? theme.textSecondary : theme.textPrimary)
                         .accessibilityIdentifier("settings.tip.editor.preview")
                 } header: {
                     Text("\(slotTitle) 模板")
@@ -341,14 +342,15 @@ private struct ReaderTipTemplateEditor: View {
                         onSave(nil)
                         dismiss()
                     }
-                    .foregroundStyle(colors.accent)
+                    .foregroundStyle(theme.accent)
                     .accessibilityIdentifier("settings.tip.editor.reset")
                 } footer: {
                     Text("旧版默认模板：\(legacyDefault.isEmpty ? "（空）" : legacyDefault)。恢复后回退到配置中的旧版槽位枚举。")
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(colors.background.ignoresSafeArea())
+            .listRowBackground(theme.surface)
+            .background(theme.background.ignoresSafeArea())
             .navigationTitle("编辑\(slotTitle)模板")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -377,6 +379,7 @@ private struct ReaderTipTemplateEditor: View {
                 focused = true
             }
         }
+        .tint(theme.accent)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
     }

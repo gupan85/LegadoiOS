@@ -39,7 +39,7 @@ struct ReaderParagraphModeView: View {
                     Text("返回阅读")
                 }
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(colors.text)
+                .foregroundStyle(colors.accent)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
                 .contentShape(Rectangle())

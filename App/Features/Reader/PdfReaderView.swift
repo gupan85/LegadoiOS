@@ -145,7 +145,7 @@ struct PdfReaderView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .foregroundStyle(theme.textPrimary)
+            .foregroundStyle(theme.accent)
             .accessibilityLabel("返回")
             .accessibilityIdentifier("pdf.back")
 
@@ -465,6 +465,7 @@ private struct PdfOutlineSheet: View {
                 }
             }
         }
+        .tint(theme.accent)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
     }
@@ -508,6 +509,7 @@ private struct PdfPageJumpSheet: View {
                 }
             }
         }
+        .tint(theme.accent)
         .presentationDetents([.height(280)])
         .presentationDragIndicator(.visible)
     }

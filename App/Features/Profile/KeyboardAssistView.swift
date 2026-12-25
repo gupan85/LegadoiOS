@@ -188,8 +188,7 @@ struct KeyboardAssistView: View {
                 Text("最多保存 \(KeyboardAssistStore.limit) 条；长按或左滑可删除。默认内置 @css:、<js>、{{}}、##、@XPath:、@Json:、@js:、java.、source.、getString(。")
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(theme.background)
+        .legadoListStyle(theme)
         .navigationTitle("辅助键盘")
         .navigationBarTitleDisplayMode(.inline)
         .task {

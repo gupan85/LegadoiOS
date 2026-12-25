@@ -39,8 +39,7 @@ struct ThemeArchiveView: View {
                 }
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(theme.background)
+        .legadoListStyle(theme)
         .navigationTitle("主题导入导出")
         .navigationBarTitleDisplayMode(.inline)
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.json, .plainText, .text]) { result in

@@ -1,6 +1,6 @@
 import XCTest
 
-/// Phase 9 UI：生态增强页面（主题包导出、底栏皮肤、应用图标、辅助键盘、欢迎页）与高亮规则分组。
+/// Phase 9 UI：生态增强页面（主题包导出、应用图标、辅助键盘、欢迎页）与高亮规则分组。
 final class Phase9UITests: XCTestCase {
 
     override func setUpWithError() throws {
@@ -53,20 +53,6 @@ final class Phase9UITests: XCTestCase {
         scrollTo(status, in: app, maxSwipes: 6)
         XCTAssertTrue(waitForLabel(status, contains: "已生成主题包", timeout: 8), "主题包导出未显示成功状态")
         attachScreenshot(named: "phase9-03-theme-archive-exported")
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-
-        let skinEntry = anyElement(in: app, id: "profile.bottomBarSkin")
-        scrollTo(skinEntry, in: app, maxSwipes: 12)
-        XCTAssertTrue(skinEntry.waitForExistence(timeout: 5), "我的页缺少底栏皮肤入口")
-        skinEntry.tap()
-        XCTAssertTrue(app.navigationBars["底栏皮肤"].waitForExistence(timeout: 8), "底栏皮肤页未出现")
-        let inkSkin = anyElement(in: app, id: "bottomBarSkin.ink")
-        XCTAssertTrue(inkSkin.waitForExistence(timeout: 5), "缺少水墨皮肤选项")
-        attachScreenshot(named: "phase9-04-bottom-bar-skin")
-        inkSkin.tap()
-        let currentSkin = anyElement(in: app, id: "bottomBarSkin.current")
-        XCTAssertTrue(waitForLabel(currentSkin, contains: "水墨", timeout: 6), "切换底栏皮肤未生效")
-        attachScreenshot(named: "phase9-05-bottom-bar-skin-ink")
         app.navigationBars.buttons.element(boundBy: 0).tap()
 
         let iconEntry = anyElement(in: app, id: "profile.appIcon")

@@ -193,6 +193,7 @@ struct WebDAVView: View {
 
 private struct WebDAVServerEditor: View {
     @Environment(AppEnvironment.self) private var app
+    @Environment(\.legadoTheme) private var theme
     @Environment(\.dismiss) private var dismiss
     @State var server: Server
 
@@ -212,22 +213,32 @@ private struct WebDAVServerEditor: View {
                 Section {
                     Text("地址需带 http/https 前缀。保存后可在此页顶部选择该服务器并上传备份。")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(theme.textSecondary)
                 }
             }
             .navigationTitle(server.id == 0 ? "添加 WebDAV" : "编辑 WebDAV")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .accessibilityLabel("取消")
+                    .accessibilityIdentifier("webDavEditor.cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") {
+                    Button {
                         Task {
                             if await app.saveWebDavServer(server) { dismiss() }
                         }
+                    } label: {
+                        Image(systemName: "checkmark")
                     }
+                    .accessibilityLabel("保存")
                     .disabled(server.url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityIdentifier("webDavEditor.save")
                 }
             }
         }

@@ -110,8 +110,7 @@ struct AppIconView: View {
                 }
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(theme.background)
+        .legadoListStyle(theme)
         .navigationTitle("应用图标")
         .navigationBarTitleDisplayMode(.inline)
     }

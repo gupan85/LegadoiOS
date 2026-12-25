@@ -57,9 +57,14 @@ struct RssSourceEditorView: View {
                 }
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button("保存") { save() }
-                    .disabled(isSaving)
-                    .accessibilityIdentifier("rssSourceEditor.save")
+                Button {
+                    save()
+                } label: {
+                    Image(systemName: "checkmark")
+                }
+                .accessibilityLabel("保存")
+                .disabled(isSaving)
+                .accessibilityIdentifier("rssSourceEditor.save")
             }
         }
         .sheet(isPresented: $showLogin) {
@@ -213,7 +218,7 @@ struct RssSourceEditorView: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(theme.textSecondary)
             TextField("", text: text, axis: .vertical)
                 .font(.footnote.monospaced())
                 .textInputAutocapitalization(.never)

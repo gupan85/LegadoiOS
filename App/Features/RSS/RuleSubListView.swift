@@ -488,9 +488,14 @@ struct RuleSubEditorView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button("保存") { save() }
-                    .disabled(isSaving)
-                    .accessibilityIdentifier("ruleSubEditor.save")
+                Button {
+                    save()
+                } label: {
+                    Image(systemName: "checkmark")
+                }
+                .accessibilityLabel("保存")
+                .disabled(isSaving)
+                .accessibilityIdentifier("ruleSubEditor.save")
             }
         }
     }
@@ -499,7 +504,7 @@ struct RuleSubEditorView: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(theme.textSecondary)
             TextField("", text: text, axis: .vertical)
                 .font(.footnote.monospaced())
                 .textInputAutocapitalization(.never)
