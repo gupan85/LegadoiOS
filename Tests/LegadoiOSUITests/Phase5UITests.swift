@@ -17,25 +17,46 @@ final class Phase5UITests: XCTestCase {
         XCTAssertTrue(waitForStatus(in: app, prefix: "ch1.p1/", timeout: 30), "阅读器未就绪")
         XCTAssertTrue(waitForStatusContains(in: app, ".tts0.al0", timeout: 8), "初始探针应为 tts0.al0")
 
-        // 菜单 → 更多 → 朗读
+        // 播放控制行的朗读设置入口打开面板；面板内不再含播放控制与停止按钮
         openReadAloudSheet(in: app)
         let status = anyElement(in: app, id: "reader.aloud.status")
         XCTAssertTrue(waitForLabel(status, contains: "未开始", timeout: 6), "初始应显示未开始")
+        XCTAssertFalse(anyElement(in: app, id: "reader.aloud.prevParagraph").exists, "面板不应再有上一段按钮")
+        XCTAssertFalse(anyElement(in: app, id: "reader.aloud.nextParagraph").exists, "面板不应再有下一段按钮")
         attachScreenshot(named: "76-reader-readaloud-sheet")
+        app.buttons["reader.aloud.done"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["朗读"].waitForNonExistence(timeout: 6), "朗读面板未关闭")
 
-        // 播放
-        let playPause = anyElement(in: app, id: "reader.aloud.playPause")
-        XCTAssertTrue(playPause.waitForExistence(timeout: 5), "缺少播放按钮")
+        // 底栏播放控制行：未朗读时仅播放/暂停与朗读设置可点
+        openMenu(in: app)
+        let playPause = app.buttons["reader.aloud.playPause"].firstMatch
+        let stop = app.buttons["reader.aloud.stop"].firstMatch
+        let nextChapter = app.buttons["reader.aloud.nextChapter"].firstMatch
+        let nextSentence = app.buttons["reader.aloud.nextSentence"].firstMatch
+        let readAloudEntry = app.buttons["reader.readAloud"].firstMatch
+        XCTAssertTrue(playPause.waitForExistence(timeout: 5), "播放控制行缺少播放按钮")
+        XCTAssertEqual(app.buttons.matching(identifier: "reader.aloud.playPause").count, 1, "播放/暂停按钮应只有一处")
+        XCTAssertFalse(stop.isEnabled, "未朗读时停止按钮应禁用")
+        XCTAssertFalse(nextChapter.isEnabled, "未朗读时下一章按钮应禁用")
+        XCTAssertFalse(nextSentence.isEnabled, "未朗读时下一句按钮应禁用")
+        XCTAssertTrue(playPause.isEnabled && readAloudEntry.isEnabled)
+        XCTAssertLessThan(playPause.frame.midY, app.buttons["reader.toc"].firstMatch.frame.minY, "播放控制行应位于底栏功能行上方")
+
+        // 底栏播放 → 下一句
         playPause.tap()
-        XCTAssertTrue(waitForLabel(status, contains: "朗读中", timeout: 12), "点击播放后未进入朗读中")
+        XCTAssertTrue(waitForStatusContains(in: app, ".tts1", timeout: 12), "点击底栏播放后未进入朗读中")
+        XCTAssertTrue(waitForLabel(playPause, contains: "暂停", timeout: 5), "播放中按钮应切换为暂停")
+        XCTAssertTrue(stop.isEnabled && nextChapter.isEnabled, "朗读激活后停止与下一章应可用")
+        attachScreenshot(named: "76b-reader-playback-row-playing")
+        nextSentence.tap()
+        XCTAssertTrue(waitForAloudIndex(in: app, atLeast: 2, timeout: 8), "下一句后朗读索引应至少为 2")
+
+        // 重新打开面板确认播放态与当前句，再调语速 + 定时
+        openReadAloudSheet(in: app)
+        XCTAssertTrue(waitForLabel(status, contains: "朗读中", timeout: 8), "面板状态应为朗读中")
         let current = anyElement(in: app, id: "reader.aloud.currentText")
         XCTAssertTrue(current.waitForExistence(timeout: 8), "未显示当前朗读句")
         attachScreenshot(named: "77-reader-readaloud-playing")
-
-        // 下一句 + 语速 + 定时
-        let nextSentence = anyElement(in: app, id: "reader.aloud.nextSentence")
-        XCTAssertTrue(nextSentence.waitForExistence(timeout: 5), "缺少下一句按钮")
-        nextSentence.tap()
         let rateUp = anyElement(in: app, id: "reader.aloud.rateUp")
         scrollTo(rateUp, in: app, maxSwipes: 6)
         XCTAssertTrue(rateUp.waitForExistence(timeout: 5), "缺少语速加按钮")
@@ -52,12 +73,12 @@ final class Phase5UITests: XCTestCase {
         attachScreenshot(named: "78-reader-readaloud-controls")
 
         // 关闭面板：保持播放并推进到第 2 句以后；页面显示朗读高亮
-        let done = anyElement(in: app, id: "reader.aloud.done")
+        let done = app.buttons["reader.aloud.done"].firstMatch
         XCTAssertTrue(done.waitForExistence(timeout: 5), "缺少完成按钮")
         done.tap()
         XCTAssertTrue(app.navigationBars["朗读"].waitForNonExistence(timeout: 6), "朗读面板未关闭")
         XCTAssertTrue(waitForStatusContains(in: app, ".tts1", timeout: 6), "关闭面板后应保持播放（tts1）")
-        XCTAssertTrue(waitForAloudIndex(in: app, atLeast: 2, timeout: 8), "下一句后朗读索引应至少为 2")
+        XCTAssertTrue(waitForAloudIndex(in: app, atLeast: 2, timeout: 8), "朗读索引应至少为 2")
         attachScreenshot(named: "79-reader-readaloud-highlight")
 
         // 手动翻页：脱离跟随并显示快捷条；点击回到朗读位置
@@ -69,29 +90,30 @@ final class Phase5UITests: XCTestCase {
         XCTAssertTrue(waitForNonExistence(returnButton, timeout: 6), "回到朗读位置后快捷条未消失")
         XCTAssertTrue(waitForStatusContains(in: app, ".tts1", timeout: 5), "回到朗读位置后应仍在播放")
 
-        // 重新打开面板：暂停 → 停止
-        openReadAloudSheet(in: app)
-        let status2 = anyElement(in: app, id: "reader.aloud.status")
-        XCTAssertTrue(status2.waitForExistence(timeout: 6), "朗读面板未再次出现")
-        let playPause2 = anyElement(in: app, id: "reader.aloud.playPause")
-        // 系统 TTS 若已自然播完并停住（极少见），先确保处于播放态再暂停
-        if waitForLabel(status2, contains: "已暂停", timeout: 0.5) {
-            // already paused
-        } else if waitForLabel(status2, contains: "朗读中", timeout: 1) {
-            playPause2.tap()
+        // 底栏暂停 → 面板确认已暂停 → 底栏停止 → 面板确认未开始
+        openMenu(in: app)
+        if !waitForLabel(playPause, contains: "暂停", timeout: 2) {
+            playPause.tap()
+            XCTAssertTrue(waitForStatusContains(in: app, ".tts1", timeout: 10))
+            XCTAssertTrue(waitForLabel(playPause, contains: "暂停", timeout: 5))
         }
-        XCTAssertTrue(waitForLabel(status2, contains: "已暂停", timeout: 8), "暂停后状态应为已暂停")
+        playPause.tap()
+        XCTAssertTrue(waitForStatusContains(in: app, ".tts2", timeout: 8), "底栏暂停后应为暂停态 tts2")
+        openReadAloudSheet(in: app)
+        XCTAssertTrue(waitForLabel(status, contains: "已暂停", timeout: 8), "面板状态应为已暂停")
         attachScreenshot(named: "81-reader-readaloud-paused")
-        let stop = anyElement(in: app, id: "reader.aloud.stop")
-        scrollTo(stop, in: app, maxSwipes: 8)
+        app.buttons["reader.aloud.done"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["朗读"].waitForNonExistence(timeout: 6), "朗读面板未关闭")
+
+        openMenu(in: app)
         XCTAssertTrue(stop.waitForExistence(timeout: 5), "缺少停止朗读按钮")
         stop.tap()
-        XCTAssertTrue(waitForLabel(status2, contains: "未开始", timeout: 8), "停止后状态应为未开始")
-        attachScreenshot(named: "82-reader-readaloud-stopped")
-        let done2 = anyElement(in: app, id: "reader.aloud.done")
-        done2.tap()
-        XCTAssertTrue(app.navigationBars["朗读"].waitForNonExistence(timeout: 6), "朗读面板未关闭")
         XCTAssertTrue(waitForStatusContains(in: app, ".tts0.al0", timeout: 8), "停止后探针应恢复 tts0.al0")
+        XCTAssertFalse(stop.isEnabled, "停止后停止按钮应禁用")
+        openReadAloudSheet(in: app)
+        XCTAssertTrue(waitForLabel(status, contains: "未开始", timeout: 8), "停止后状态应为未开始")
+        attachScreenshot(named: "82-reader-readaloud-stopped")
+        app.buttons["reader.aloud.done"].firstMatch.tap()
     }
 
     @MainActor
@@ -219,22 +241,27 @@ final class Phase5UITests: XCTestCase {
         XCTAssertTrue(waitForStatusContains(in: app, ".tts1", timeout: 12), "进入阅读器后未自动开始朗读")
         XCTAssertTrue(waitForAloudIndex(in: app, atLeast: 1, timeout: 6), "朗读索引未就绪")
 
-        // 顶栏已移除播放按钮；底栏最右朗读入口打开朗读面板，面板内暂停/继续与播放态一致
+        // 顶栏无播放键；播放控制行含播放/暂停，朗读图标在最右；底栏功能行不再含朗读
         openMenu(in: app)
         XCTAssertFalse(app.buttons["reader.readAloud.toggle"].exists, "顶栏不应再有播放/暂停按钮")
-        let bottomReadAloud = app.buttons["reader.readAloud"].firstMatch
-        XCTAssertTrue(bottomReadAloud.waitForExistence(timeout: 5), "底栏缺少朗读按钮")
+        let readAloudEntry = app.buttons["reader.readAloud"].firstMatch
+        XCTAssertTrue(readAloudEntry.waitForExistence(timeout: 5), "缺少朗读设置入口")
         let replaceButton = app.buttons["reader.replace"].firstMatch
-        XCTAssertGreaterThan(bottomReadAloud.frame.maxX, replaceButton.frame.maxX, "朗读按钮应位于底栏最右侧")
+        let nextChapterButton = app.buttons["reader.aloud.nextChapter"].firstMatch
+        XCTAssertLessThan(readAloudEntry.frame.midY, replaceButton.frame.minY, "朗读图标应在播放控制行而非底栏功能行")
+        XCTAssertGreaterThan(readAloudEntry.frame.minX, nextChapterButton.frame.maxX, "朗读图标应位于下一章右侧")
+        XCTAssertEqual(app.buttons.matching(identifier: "reader.readAloud").count, 1)
+        let dockToggle = app.buttons["reader.aloud.playPause"].firstMatch
+        XCTAssertTrue(dockToggle.waitForExistence(timeout: 5), "播放控制行缺少播放/暂停键")
         attachScreenshot(named: "90-reader-bottombar-readaloud-playing")
-        bottomReadAloud.tap()
-        XCTAssertTrue(app.navigationBars["朗读"].waitForExistence(timeout: 8), "底栏点击未打开朗读面板")
-        let sheetToggle = app.buttons["reader.aloud.playPause"].firstMatch
-        XCTAssertTrue(sheetToggle.waitForExistence(timeout: 5), "朗读面板缺少播放/暂停键")
-        sheetToggle.tap()
-        XCTAssertTrue(waitForStatusContains(in: app, ".tts2", timeout: 8), "面板内暂停后应为暂停态 tts2")
-        sheetToggle.tap()
-        XCTAssertTrue(waitForStatusContains(in: app, ".tts1", timeout: 8), "面板内继续后应恢复播放 tts1")
+        dockToggle.tap()
+        XCTAssertTrue(waitForStatusContains(in: app, ".tts2", timeout: 8), "底栏暂停后应为暂停态 tts2")
+        dockToggle.tap()
+        XCTAssertTrue(waitForStatusContains(in: app, ".tts1", timeout: 8), "底栏继续后应恢复播放 tts1")
+
+        // 朗读图标打开朗读面板（设置入口指向不变）
+        readAloudEntry.tap()
+        XCTAssertTrue(app.navigationBars["朗读"].waitForExistence(timeout: 8), "点击朗读图标未打开朗读面板")
         app.buttons["reader.aloud.done"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["朗读"].waitForNonExistence(timeout: 6), "朗读面板未关闭")
         openMenu(in: app)
@@ -377,7 +404,7 @@ final class Phase5UITests: XCTestCase {
     private func openReadAloudSheet(in app: XCUIApplication) {
         openMenu(in: app)
         let readAloud = app.buttons["reader.readAloud"].firstMatch
-        XCTAssertTrue(readAloud.waitForExistence(timeout: 5), "底栏缺少朗读入口")
+        XCTAssertTrue(readAloud.waitForExistence(timeout: 5), "缺少朗读设置入口")
         readAloud.tap()
         XCTAssertTrue(app.navigationBars["朗读"].waitForExistence(timeout: 8), "朗读面板未出现")
     }

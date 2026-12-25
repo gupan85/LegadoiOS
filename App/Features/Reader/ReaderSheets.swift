@@ -1631,12 +1631,10 @@ struct ReaderReadAloudSheet: View {
                 VStack(alignment: .leading, spacing: 16) {
                     statusHeader
                     currentCard
-                    transportRow
                     rateSection
                     timerSection
                     engineSection
                     optionsSection
-                    stopRow
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 6)
@@ -1716,7 +1714,7 @@ struct ReaderReadAloudSheet: View {
                     }
                 }
             } else {
-                Text("点击播放从当前页开始朗读；可调整语速、定时并在锁屏/控制中心控制播放。")
+                Text("通过底部播放键从当前页开始朗读；可调整语速、定时并在锁屏/控制中心控制播放。")
                     .font(.footnote)
                     .foregroundStyle(colors.tip)
                 Text("当前引擎：\(app.selectedSpeechEngine().displayName)")
@@ -1728,50 +1726,6 @@ struct ReaderReadAloudSheet: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
         .background(colors.text.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-    }
-
-    private var transportRow: some View {
-        HStack(spacing: 8) {
-            transportButton("backward.end.fill", id: "reader.aloud.prevParagraph", label: "上一段", enabled: model.isReadAloudActive && controller.canGoPrevParagraph) {
-                _ = controller.previousParagraph()
-            }
-            transportButton("backward.frame.fill", id: "reader.aloud.prevSentence", label: "上一句", enabled: model.isReadAloudActive && controller.canGoPrevItem) {
-                _ = controller.previousSentence()
-            }
-            Button {
-                model.handleReadAloudPlayPause()
-            } label: {
-                Image(systemName: controller.state == .playing ? "pause.fill" : "play.fill")
-                    .font(.title3.weight(.bold))
-                    .foregroundStyle(colors.background)
-                    .frame(width: 56, height: 48)
-                    .background(colors.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(controller.state == .playing ? "暂停" : "播放")
-            .accessibilityIdentifier("reader.aloud.playPause")
-            transportButton("forward.frame.fill", id: "reader.aloud.nextSentence", label: "下一句", enabled: model.isReadAloudActive && controller.canGoNextItem) {
-                _ = controller.nextSentence()
-            }
-            transportButton("forward.end.fill", id: "reader.aloud.nextParagraph", label: "下一段", enabled: model.isReadAloudActive && controller.canGoNextParagraph) {
-                _ = controller.nextParagraph()
-            }
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    private func transportButton(_ icon: String, id: String, label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(enabled ? colors.text : colors.tip.opacity(0.45))
-                .frame(width: 44, height: 44)
-                .background(colors.text.opacity(enabled ? 0.07 : 0.03), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .disabled(!enabled)
-        .accessibilityLabel(label)
-        .accessibilityIdentifier(id)
     }
 
     private var rateSection: some View {
@@ -1905,24 +1859,5 @@ struct ReaderReadAloudSheet: View {
         }
         .font(.subheadline)
         .foregroundStyle(colors.text)
-    }
-
-    private var stopRow: some View {
-        Button {
-            model.stopReadAloud()
-        } label: {
-            HStack {
-                Spacer()
-                Label("停止朗读", systemImage: "stop.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(model.isReadAloudActive ? .red : colors.tip.opacity(0.6))
-                Spacer()
-            }
-            .padding(.vertical, 10)
-            .background(colors.text.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .disabled(!model.isReadAloudActive)
-        .accessibilityIdentifier("reader.aloud.stop")
     }
 }

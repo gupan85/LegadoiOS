@@ -516,6 +516,8 @@ private struct ReaderChrome: View {
                     .tint(colors.accent)
             }
 
+            playbackRow
+
             HStack(spacing: 4) {
                 barButton("目录", icon: "list.bullet", id: "reader.toc") { model.openSheet(.toc) }
                 barButton("书签", icon: "bookmark", id: "reader.bookmarks") { model.openSheet(.bookmarks) }
@@ -523,7 +525,6 @@ private struct ReaderChrome: View {
                 barButton("排版", icon: "textformat.size", id: "reader.settings") { model.openSheet(.settings) }
                 barButton("标注", icon: "highlighter", id: "reader.highlights") { model.openSheet(.highlights) }
                 barButton("替换", icon: "wand.and.stars", id: "reader.replace") { model.openSheet(.replace) }
-                barButton("朗读", icon: "waveform", id: "reader.readAloud", active: model.isReadAloudPlaying) { model.openSheet(.readAloud) }
             }
         }
         .padding(.horizontal, 14)
@@ -532,7 +533,65 @@ private struct ReaderChrome: View {
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
     }
 
-    private func barButton(_ title: String, icon: String, id: String, active: Bool = false, action: @escaping () -> Void) -> some View {
+    /// 播放控制行：停止 — 上一章/上一句/播放暂停/下一句/下一章 — 朗读设置（纯图标，播放中强调色）。
+    private var playbackRow: some View {
+        let aloud = model.app.readAloud
+        return HStack(spacing: 0) {
+            transportButton("stop.fill", label: "停止", id: "reader.aloud.stop", enabled: model.isReadAloudActive) {
+                model.stopReadAloud()
+            }
+            Spacer(minLength: 4)
+            transportButton("backward.end.fill", label: "上一章", id: "reader.aloud.prevChapter", enabled: model.isReadAloudActive && aloud.canGoPrevChapter) {
+                aloud.previousChapter()
+            }
+            transportButton("backward.frame.fill", label: "上一句", id: "reader.aloud.prevSentence", enabled: model.isReadAloudActive && aloud.canGoPrevItem) {
+                _ = aloud.previousSentence()
+            }
+            transportButton(
+                model.isReadAloudPlaying ? "pause.fill" : "play.fill",
+                label: model.isReadAloudPlaying ? "暂停" : "播放",
+                id: "reader.aloud.playPause",
+                enabled: true,
+                prominent: true
+            ) {
+                model.handleReadAloudPlayPause()
+            }
+            transportButton("forward.frame.fill", label: "下一句", id: "reader.aloud.nextSentence", enabled: model.isReadAloudActive && aloud.canGoNextItem) {
+                _ = aloud.nextSentence()
+            }
+            transportButton("forward.end.fill", label: "下一章", id: "reader.aloud.nextChapter", enabled: model.isReadAloudActive && aloud.canGoNextChapter) {
+                aloud.nextChapter()
+            }
+            Spacer(minLength: 4)
+            transportButton("waveform", label: "朗读", id: "reader.readAloud", enabled: true, active: model.isReadAloudPlaying) {
+                model.openSheet(.readAloud)
+            }
+        }
+    }
+
+    private func transportButton(
+        _ icon: String,
+        label: String,
+        id: String,
+        enabled: Bool,
+        prominent: Bool = false,
+        active: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(prominent ? .title3.weight(.semibold) : .body)
+                .foregroundStyle(active ? colors.accent : (enabled ? colors.text : colors.tip.opacity(0.45)))
+                .frame(width: 40, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(id)
+    }
+
+    private func barButton(_ title: String, icon: String, id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 4) {
                 Image(systemName: icon)
@@ -541,7 +600,7 @@ private struct ReaderChrome: View {
                 Text(title)
                     .font(.caption2)
             }
-            .foregroundStyle(active ? colors.accent : colors.text)
+            .foregroundStyle(colors.text)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 6)
             .contentShape(Rectangle())

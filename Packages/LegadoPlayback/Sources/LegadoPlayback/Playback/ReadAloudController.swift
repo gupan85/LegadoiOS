@@ -95,6 +95,8 @@ public final class ReadAloudController {
     public var canGoPrevParagraph: Bool {
         ParagraphSpeechQueue.adjacentItemStart(items: items, currentIndex: currentIndex, next: false) != nil
     }
+    public var canGoPrevChapter: Bool { isActive && chapterIndex > 0 }
+    public var canGoNextChapter: Bool { isActive && chapterIndex + 1 < totalChapters }
     public var hasActiveMinuteTimer: Bool { sleepMinutesRemaining != nil }
     public var hasActiveChapterTimer: Bool { chapterStopRemaining > 0 }
 
@@ -238,6 +240,52 @@ public final class ReadAloudController {
         }
         seek(to: index)
         return true
+    }
+
+    /// 上一章：切到上一章开头朗读（暂停中手动切章也立即续播，与跳句一致）。首章返回 false。
+    @discardableResult
+    public func previousChapter() -> Bool {
+        guard canGoPrevChapter else { return false }
+        startChapter(at: chapterIndex - 1)
+        return true
+    }
+
+    /// 下一章：切到下一章开头朗读（暂停中手动切章也立即续播）。最后一章返回 false。
+    @discardableResult
+    public func nextChapter() -> Bool {
+        guard canGoNextChapter else { return false }
+        startChapter(at: chapterIndex + 1)
+        return true
+    }
+
+    /// 手动跨章：立即停旧章发声并经 `chapterProvider` 加载目标章，从头开始播放。
+    private func startChapter(at target: Int) {
+        guard let provider = chapterProvider else { return }
+        let token = runToken
+        pauseTask?.cancel()
+        pauseTask = nil
+        engine?.stop()
+        playbackTask?.cancel()
+        state = .loading
+        notifyState()
+        playbackTask = Task { [weak self] in
+            guard let self else { return }
+            let loaded = await provider(target)
+            guard !Task.isCancelled, self.runToken == token else { return }
+            guard let loaded else {
+                self.finish(reason: .error("章节加载失败"), state: .failed("章节加载失败"))
+                return
+            }
+            self.configureChapter(loaded, startPosition: nil)
+            guard !self.items.isEmpty else {
+                self.finish(reason: .error("目标章节没有可朗读的内容"), state: .failed("目标章节没有可朗读的内容"))
+                return
+            }
+            self.state = .playing
+            self.updateHighlight()
+            self.notifyState()
+            self.speakCurrent()
+        }
     }
 
     /// 定位到章节内指定字符偏移（取包含或位于其后的第一个片段）。

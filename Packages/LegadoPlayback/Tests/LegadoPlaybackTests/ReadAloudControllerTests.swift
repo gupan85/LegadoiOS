@@ -137,6 +137,63 @@ struct ReadAloudControllerTests {
         #expect(controller.lastStopReason == .user)
     }
 
+    @Test("手动上一章/下一章跳到目标章开头、暂停中立即续播且遵守首末章边界")
+    func manualChapterNavigation() async throws {
+        let engine = StubTTSEngine()
+        let controller = ReadAloudController()
+        let ch1 = chapter(index: 1, title: "第二章", paragraphs: ["第二章第一段。", "第二章第二段。"])
+        let chapters = [
+            chapter(index: 0, title: "第一章", paragraphs: ["第一章正文。"]),
+            ch1,
+            chapter(index: 2, title: "第三章", paragraphs: ["第三章正文。"])
+        ]
+        controller.start(
+            bookName: "样书", chapter: ch1, totalChapters: 3, startPosition: 10,
+            selection: .system, engine: engine,
+            provider: { index in chapters.indices.contains(index) ? chapters[index] : nil }
+        )
+        #expect(controller.canGoPrevChapter)
+        #expect(controller.canGoNextChapter)
+
+        // 暂停中下一章：立即进入加载，加载完成后从头续播
+        controller.pause()
+        #expect(controller.state == .paused)
+        let stopsBefore = engine.stopCount
+        #expect(controller.nextChapter())
+        #expect(controller.state == .loading)
+        #expect(controller.isActive)
+        try await waitUntil { controller.chapterIndex == 2 && controller.state == .playing }
+        #expect(engine.stopCount > stopsBefore)
+        #expect(controller.chapterIndex == 2)
+        #expect(controller.chapterTitle == "第三章")
+        #expect(controller.currentIndex == 0)
+        #expect(engine.spoken.last?.text == "第三章")
+
+        // 末章不能再往后
+        #expect(!controller.canGoNextChapter)
+        #expect(!controller.nextChapter())
+        #expect(controller.chapterIndex == 2)
+
+        // 回到中间章、再回第一章：均从目标章开头开始
+        #expect(controller.previousChapter())
+        try await waitUntil { controller.chapterIndex == 1 && controller.state == .playing }
+        #expect(controller.currentIndex == 0)
+        #expect(controller.highlight?.chapterIndex == 1)
+        #expect(controller.previousChapter())
+        try await waitUntil { controller.chapterIndex == 0 && controller.state == .playing }
+        #expect(controller.chapterTitle == "第一章")
+        #expect(controller.currentIndex == 0)
+        #expect(!controller.canGoPrevChapter)
+        #expect(!controller.previousChapter())
+        #expect(controller.canGoNextChapter)
+
+        // 停止会话后不再允许切章
+        controller.stop()
+        #expect(!controller.canGoPrevChapter)
+        #expect(!controller.canGoNextChapter)
+        #expect(!controller.nextChapter())
+    }
+
     @Test("起始位置定位与高亮回调")
     func startPositionAndHighlightCallback() {
         let engine = StubTTSEngine()
