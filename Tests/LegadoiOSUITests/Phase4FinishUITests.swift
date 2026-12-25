@@ -187,12 +187,36 @@ final class Phase4FinishUITests: XCTestCase {
         XCTAssertEqual(reverse.label, "反转目录", "升降序按钮应保留无障碍名称「反转目录」")
         let statusBefore = statusElement(in: app).label
         let chapterPageBefore = String(statusBefore.components(separatedBy: ".u").first ?? statusBefore)
+
+        // 先点「当前」使当前第 1 行贴顶对齐，取得正常顶部基准与行距（消除旧 scrollTo 越界偏移干扰）
+        locate.tap()
+        Thread.sleep(forTimeInterval: 0.6)
+        let ch0 = app.descendants(matching: .any)["toc.chapter.0"].firstMatch
+        let ch5 = app.descendants(matching: .any)["toc.chapter.5"].firstMatch
+        XCTAssertTrue(ch0.exists && ch5.exists, "目录第 1、6 章行未渲染")
+        let expectedTopMinY = ch0.frame.minY
+        let rowPitch = (ch5.frame.minY - ch0.frame.minY) / 5
+        XCTAssertGreaterThan(rowPitch, 20, "目录行距异常：\(rowPitch)")
+
         reverse.tap()
         XCTAssertTrue(waitForValue(anyElement(in: app, id: "toc.reverse"), equals: "倒序", timeout: 5), "点击后升降序按钮状态未变为倒序")
-        Thread.sleep(forTimeInterval: 2)
+        Thread.sleep(forTimeInterval: 1.0)
+        assertTOCNoBlankGap(in: app, chapterCount: 12, expectedTopMinY: expectedTopMinY, rowPitch: rowPitch, currentIndex: 0)
         let statusAfter = statusElement(in: app)
         XCTAssertTrue(statusAfter.label.hasPrefix(chapterPageBefore + "."), "切换目录升降序触发了翻页/切章：\(chapterPageBefore) -> \(statusAfter.label)")
         attachScreenshot(named: "74-reader-toc-reversed")
+
+        // 不关闭面板连续切回正序，再切一次倒序：均不应出现顶部空白
+        reverse.tap()
+        XCTAssertTrue(waitForValue(anyElement(in: app, id: "toc.reverse"), equals: "正序", timeout: 5), "连续点击后未恢复正序")
+        Thread.sleep(forTimeInterval: 1.0)
+        assertTOCNoBlankGap(in: app, chapterCount: 12, expectedTopMinY: expectedTopMinY, rowPitch: rowPitch, currentIndex: 0)
+        reverse.tap()
+        XCTAssertTrue(waitForValue(anyElement(in: app, id: "toc.reverse"), equals: "倒序", timeout: 5), "再次连续点击后未恢复倒序")
+        Thread.sleep(forTimeInterval: 1.0)
+        assertTOCNoBlankGap(in: app, chapterCount: 12, expectedTopMinY: expectedTopMinY, rowPitch: rowPitch, currentIndex: 0)
+        XCTAssertTrue(statusElement(in: app).label.hasPrefix(chapterPageBefore + "."), "连续反转目录后页码发生了变化")
+
         app.buttons["完成"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["目录 · 共 12 章"].waitForNonExistence(timeout: 6), "目录未关闭")
         XCTAssertTrue(statusElement(in: app).label.hasPrefix(chapterPageBefore + "."), "关闭目录后页码发生了变化")
@@ -200,7 +224,7 @@ final class Phase4FinishUITests: XCTestCase {
         app.buttons["reader.toc"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["目录 · 共 12 章"].waitForExistence(timeout: 8), "目录未再次出现")
         anyElement(in: app, id: "toc.reverse").tap()
-        XCTAssertTrue(waitForValue(anyElement(in: app, id: "toc.reverse"), equals: "正序", timeout: 5), "再次点击后未恢复正序")
+        XCTAssertTrue(waitForValue(anyElement(in: app, id: "toc.reverse"), equals: "正序", timeout: 5), "重进面板后未恢复正序")
         XCTAssertTrue(statusElement(in: app).label.hasPrefix(chapterPageBefore + "."), "恢复正序后页码发生了变化")
         app.buttons["完成"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["目录 · 共 12 章"].waitForNonExistence(timeout: 6), "目录未关闭")
@@ -318,6 +342,39 @@ final class Phase4FinishUITests: XCTestCase {
     }
 
     @MainActor
+    /// 校验目录列表顶部无越界空白带、相邻可见行间距均匀且当前章在可视区内。
+    private func assertTOCNoBlankGap(
+        in app: XCUIApplication,
+        chapterCount: Int,
+        expectedTopMinY: CGFloat,
+        rowPitch: CGFloat,
+        currentIndex: Int
+    ) {
+        let minVisibleY = expectedTopMinY - rowPitch
+        let maxVisibleY = app.frame.height - 30
+        var visibleMinYs: [CGFloat] = []
+        for index in 0..<chapterCount {
+            let row = app.descendants(matching: .any)["toc.chapter.\(index)"].firstMatch
+            guard row.exists else { continue }
+            let frame = row.frame
+            guard frame.height > 0, frame.minY < maxVisibleY, frame.maxY > minVisibleY else { continue }
+            visibleMinYs.append(frame.minY)
+        }
+        visibleMinYs.sort()
+        XCTAssertFalse(visibleMinYs.isEmpty, "目录无可视章节行")
+        if let topMinY = visibleMinYs.first {
+            XCTAssertLessThanOrEqual(topMinY, expectedTopMinY + rowPitch * 0.25, "目录顶部出现越界空白：最上方行 minY=\(topMinY)，正常贴顶=\(expectedTopMinY)")
+        }
+        for i in 1..<visibleMinYs.count {
+            let gap = visibleMinYs[i] - visibleMinYs[i - 1]
+            XCTAssertEqual(gap, rowPitch, accuracy: 3, "目录行之间存在异常空洞或重叠")
+        }
+        let current = app.descendants(matching: .any)["toc.chapter.\(currentIndex)"].firstMatch
+        XCTAssertTrue(current.exists, "缺少当前章行 toc.chapter.\(currentIndex)")
+        XCTAssertLessThan(current.frame.maxY, maxVisibleY + 1, "切换升降序后当前章未滚入可视区")
+        XCTAssertGreaterThan(current.frame.minY, minVisibleY - 1, "当前章位置异常偏上")
+    }
+
     private func waitForValue(_ element: XCUIElement, equals expected: String, timeout: TimeInterval) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {

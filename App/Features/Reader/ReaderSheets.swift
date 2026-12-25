@@ -66,8 +66,14 @@ struct ReaderTocSheet: View {
                 .scrollDismissesKeyboard(.interactively)
                 .onAppear {
                     DispatchQueue.main.async {
-                        if let id = currentRowID {
-                            proxy.scrollTo(id, anchor: .center)
+                        scrollToCurrentRow(using: proxy)
+                    }
+                }
+                .onChange(of: model.isTOCReversed) { _, _ in
+                    // LazyVStack 重排后下一轮再显式校正到当前章的安全锚点，避免沿用反转前的越界偏移产生顶部空白
+                    DispatchQueue.main.async {
+                        withAnimation(.easeOut(duration: 0.2)) {
+                            scrollToCurrentRow(using: proxy)
                         }
                     }
                 }
@@ -83,8 +89,8 @@ struct ReaderTocSheet: View {
                 .toolbar {
                     ToolbarItemGroup(placement: .topBarLeading) {
                         Button("当前") {
-                            if let id = currentRowID {
-                                proxy.scrollTo(id, anchor: .center)
+                            withAnimation(.easeOut(duration: 0.2)) {
+                                scrollToCurrentRow(using: proxy)
                             }
                         }
                         .accessibilityHint("定位到当前章节")
@@ -113,6 +119,19 @@ struct ReaderTocSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+    }
+
+    /// 安全滚动锚点：首行贴顶、末行贴底、中间行居中，避免对首/末行强行 `.center` 产生越界负偏移。
+    private func scrollAnchor(for rowID: String) -> UnitPoint {
+        guard let index = rows.firstIndex(where: { $0.id == rowID }) else { return .top }
+        if index == 0 { return .top }
+        if index == rows.count - 1 { return .bottom }
+        return .center
+    }
+
+    private func scrollToCurrentRow(using proxy: ScrollViewProxy) {
+        guard let id = currentRowID else { return }
+        proxy.scrollTo(id, anchor: scrollAnchor(for: id))
     }
 
     @ViewBuilder
