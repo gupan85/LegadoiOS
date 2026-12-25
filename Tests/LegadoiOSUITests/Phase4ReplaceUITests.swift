@@ -20,10 +20,7 @@ final class Phase4ReplaceUITests: XCTestCase {
         XCTAssertTrue(waitForStatusContains(in: app, ".r0.rm0", timeout: 10), "无规则时替换探针应为 r0.rm0")
 
         // 打开替换面板
-        openMenu(in: app)
-        let replaceButton = app.buttons["reader.replace"].firstMatch
-        XCTAssertTrue(replaceButton.waitForExistence(timeout: 5), "阅读菜单缺少替换入口")
-        replaceButton.tap()
+        openReplacePreview(in: app)
         XCTAssertTrue(app.navigationBars["替换净化 · 本章预览"].waitForExistence(timeout: 8), "替换面板未出现")
         let summary = anyElement(in: app, id: "replace.preview.summary")
         XCTAssertTrue(summary.waitForExistence(timeout: 8), "替换预览摘要未出现")
@@ -80,8 +77,7 @@ final class Phase4ReplaceUITests: XCTestCase {
         attachScreenshot(named: "36-reader-replace-applied")
 
         // 重新打开面板删除手动规则
-        openMenu(in: app)
-        app.buttons["reader.replace"].firstMatch.tap()
+        openReplacePreview(in: app)
         XCTAssertTrue(app.navigationBars["替换净化 · 本章预览"].waitForExistence(timeout: 8), "替换面板未再次出现")
         let deleteButton = anyElement(in: app, prefix: "replace.manual.delete.")
         scrollTo(deleteButton, in: app)
@@ -156,8 +152,7 @@ final class Phase4ReplaceUITests: XCTestCase {
         card.tap()
         XCTAssertTrue(waitForStatus(in: app, prefix: "ch1.p1/", timeout: 30), "阅读器未就绪")
         XCTAssertTrue(waitForStatusContains(in: app, ".r1.rm", timeout: 10), "阅读器未应用全局替换规则")
-        openMenu(in: app)
-        app.buttons["reader.replace"].firstMatch.tap()
+        openReplacePreview(in: app)
         XCTAssertTrue(app.navigationBars["替换净化 · 本章预览"].waitForExistence(timeout: 8), "替换面板未出现")
         let previewText = anyElement(in: app, id: "replace.preview.text")
         XCTAssertTrue(waitForLabel(previewText, contains: "黎明的薄雾", timeout: 8), "全局规则预览未包含替换结果")
@@ -297,6 +292,18 @@ final class Phase4ReplaceUITests: XCTestCase {
         if app.buttons["reader.toc"].waitForExistence(timeout: 0.6) { return }
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(app.buttons["reader.toc"].waitForExistence(timeout: 6), "阅读菜单未出现")
+    }
+
+    /// 替换净化已移至顶栏「更多」菜单；菜单项 identifier 偶发丢失时按文案兜底。
+    @MainActor
+    private func openReplacePreview(in app: XCUIApplication) {
+        openMenu(in: app)
+        anyElement(in: app, id: "reader.more").tap()
+        let replace = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == %@ OR label == %@", "reader.replace", "替换净化"
+        )).firstMatch
+        XCTAssertTrue(replace.waitForExistence(timeout: 5), "更多菜单缺少替换净化入口")
+        replace.tap()
     }
 
     @MainActor

@@ -246,9 +246,9 @@ final class Phase5UITests: XCTestCase {
         XCTAssertFalse(app.buttons["reader.readAloud.toggle"].exists, "顶栏不应再有播放/暂停按钮")
         let readAloudEntry = app.buttons["reader.readAloud"].firstMatch
         XCTAssertTrue(readAloudEntry.waitForExistence(timeout: 5), "缺少朗读设置入口")
-        let replaceButton = app.buttons["reader.replace"].firstMatch
+        let toolRowAnchor = app.buttons["reader.toc"].firstMatch
         let nextChapterButton = app.buttons["reader.aloud.nextChapter"].firstMatch
-        XCTAssertLessThan(readAloudEntry.frame.midY, replaceButton.frame.minY, "朗读图标应在播放控制行而非底栏功能行")
+        XCTAssertLessThan(readAloudEntry.frame.midY, toolRowAnchor.frame.minY, "朗读图标应在播放控制行而非底栏功能行")
         XCTAssertGreaterThan(readAloudEntry.frame.minX, nextChapterButton.frame.maxX, "朗读图标应位于下一章右侧")
         XCTAssertEqual(app.buttons.matching(identifier: "reader.readAloud").count, 1)
         let dockToggle = app.buttons["reader.aloud.playPause"].firstMatch

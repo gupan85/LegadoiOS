@@ -429,30 +429,20 @@ private struct ReaderChrome: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 8)
-            Button {
+            topBarButton("highlighter", label: "标注", id: "reader.highlights") {
+                model.openSheet(.highlights)
+            }
+            topBarButton(
+                model.currentPageHasBookmark ? "bookmark.fill" : "bookmark",
+                label: model.currentPageHasBookmark ? "移除书签" : "添加书签",
+                id: "reader.bookmark.toggle",
+                color: model.currentPageHasBookmark ? theme.accent : nil
+            ) {
                 model.toggleBookmark()
-            } label: {
-                Image(systemName: model.currentPageHasBookmark ? "bookmark.fill" : "bookmark")
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(model.currentPageHasBookmark ? theme.accent : theme.textPrimary)
-                    .frame(width: 38, height: 38)
-                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(model.currentPageHasBookmark ? "移除书签" : "添加书签")
-            .accessibilityIdentifier("reader.bookmark.toggle")
-            Button {
+            topBarButton("magnifyingglass", label: "搜索", id: "reader.search") {
                 model.openSheet(.search)
-            } label: {
-                Image(systemName: "magnifyingglass")
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(theme.textPrimary)
-                    .frame(width: 38, height: 38)
-                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("搜索")
-            .accessibilityIdentifier("reader.search")
             Menu {
                 Button {
                     model.toggleAutoPage()
@@ -478,6 +468,12 @@ private struct ReaderChrome: View {
                     Label("段落评论", systemImage: "text.bubble")
                 }
                 .accessibilityIdentifier("reader.reviews")
+                Button {
+                    model.openSheet(.replace)
+                } label: {
+                    Label("替换净化", systemImage: "wand.and.stars")
+                }
+                .accessibilityIdentifier("reader.replace")
             } label: {
                 Image(systemName: "ellipsis.circle")
                     .font(.body.weight(.medium))
@@ -491,6 +487,26 @@ private struct ReaderChrome: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+    }
+
+    /// 顶栏右侧图标按钮：统一 38×38、medium 图标与主题前景色，书签等可按需覆盖颜色。
+    private func topBarButton(
+        _ systemImage: String,
+        label: String,
+        id: String,
+        color: Color? = nil,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.body.weight(.medium))
+                .foregroundStyle(color ?? theme.textPrimary)
+                .frame(width: 38, height: 38)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(id)
     }
 
     private var bottomBar: some View {
@@ -512,12 +528,16 @@ private struct ReaderChrome: View {
                 .frame(height: 0.5)
 
             ReaderToolRow {
+                ReaderBottomToolButton("上一章", systemImage: "chevron.left.2", id: "reader.prevChapter", enabled: model.chapterIndex > 0) {
+                    model.goPrevChapter()
+                }
                 ReaderBottomToolButton("目录", systemImage: "list.bullet", id: "reader.toc") { model.openSheet(.toc) }
                 ReaderBottomToolButton("书签", systemImage: "bookmark", id: "reader.bookmarks") { model.openSheet(.bookmarks) }
                 ReaderBottomToolButton("进度", systemImage: "slider.horizontal.3", id: "reader.progress") { model.openSheet(.progress) }
                 ReaderBottomToolButton("排版", systemImage: "textformat.size", id: "reader.settings") { model.openSheet(.settings) }
-                ReaderBottomToolButton("标注", systemImage: "highlighter", id: "reader.highlights") { model.openSheet(.highlights) }
-                ReaderBottomToolButton("替换", systemImage: "wand.and.stars", id: "reader.replace") { model.openSheet(.replace) }
+                ReaderBottomToolButton("下一章", systemImage: "chevron.right.2", id: "reader.nextChapter", enabled: model.chapterIndex + 1 < model.chapters.count) {
+                    model.goNextChapter()
+                }
             }
         }
     }
