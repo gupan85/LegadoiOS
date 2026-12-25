@@ -230,6 +230,13 @@ struct AppSmokeTests {
     }
 }
 
+private struct CoverFrameKey: PreferenceKey {
+    static let defaultValue: [Int: CGRect] = [:]
+    static func reduce(value: inout [Int: CGRect], nextValue: () -> [Int: CGRect]) {
+        value.merge(nextValue()) { $1 }
+    }
+}
+
 private struct GridCardFrameKey: PreferenceKey {
     static let defaultValue: [Int: CGRect] = [:]
     static func reduce(value: inout [Int: CGRect], nextValue: () -> [Int: CGRect]) {
@@ -238,6 +245,82 @@ private struct GridCardFrameKey: PreferenceKey {
 }
 
 extension AppSmokeTests {
+    @MainActor
+    @Test("BookCoverView 在瘦高/偏宽/方形原图下仍保持统一 3:4 外框与列宽")
+    func flexibleCoverResistsNativeImageRatio() throws {
+        let specs: [(String, CGSize)] = [
+            ("tall", CGSize(width: 300, height: 428)),
+            ("wide", CGSize(width: 600, height: 750)),
+            ("square", CGSize(width: 500, height: 500))
+        ]
+        var paths: [String?] = []
+        for (name, size) in specs {
+            let data = try #require(UIGraphicsImageRenderer(size: size).image { ctx in
+                UIColor.blue.setFill()
+                ctx.fill(CGRect(origin: .zero, size: size))
+            }.pngData())
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("cover-\(name)-\(UUID().uuidString).png")
+            try data.write(to: url)
+            paths.append(url.path)
+        }
+        paths.append(nil) // 占位图也参与同行对齐
+
+        final class Box { var frames: [Int: CGRect] = [:] }
+        let box = Box()
+        let grid = LazyVGrid(columns: BookGridMetrics.columns, spacing: 16) {
+            ForEach(paths.indices, id: \.self) { i in
+                BookCoverView(urlString: paths[i], cornerRadius: 10)
+                    .background(GeometryReader { geo in
+                        Color.clear.preference(key: CoverFrameKey.self, value: [i: geo.frame(in: .named("coverGrid"))])
+                    })
+            }
+        }
+        .padding(.horizontal, BookGridMetrics.spacing)
+        .coordinateSpace(name: "coverGrid")
+        .frame(width: 393)
+        .legadoTheme(.light)
+        .onPreferenceChange(CoverFrameKey.self) { box.frames = $0 }
+
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 800))
+        let host = UIHostingController(rootView: grid)
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        host.view.frame = window.bounds
+        host.view.layoutIfNeeded()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+
+        let expectedW: CGFloat = (393 - 32 - 32) / 3
+        let expectedH = expectedW * 4 / 3
+        let topY = try #require(box.frames[0]).minY
+        for i in 0..<4 {
+            let r = try #require(box.frames[i])
+            #expect(abs(r.width - expectedW) < 0.5, "封面 \(i) 宽 \(r.width) 应等于列宽 \(expectedW)")
+            #expect(abs(r.height - expectedH) < 0.5, "封面 \(i) 高 \(r.height) 应为 \(expectedH)（3:4）")
+            if i < 3 {
+                #expect(abs(r.minY - topY) < 0.5, "封面 \(i) 顶边应与第一行对齐")
+            } else {
+                #expect(r.minY > topY + expectedH - 1, "第 4 张封面应换到第二行")
+            }
+        }
+        #expect(abs(try #require(box.frames[0]).minX - 16) < 0.5)
+
+        // 固定尺寸分支同样不应被宽图撑大
+        final class FixedBox { var rect: CGRect = .zero }
+        let fbox = FixedBox()
+        let fixed = BookCoverView(urlString: paths[1], width: 48, height: 64)
+            .background(GeometryReader { geo in
+                Color.clear.preference(key: CoverFrameKey.self, value: [-1: geo.frame(in: .global)])
+            })
+            .onPreferenceChange(CoverFrameKey.self) { fbox.rect = $0[-1] ?? .zero }
+        let fhost = UIHostingController(rootView: fixed)
+        window.rootViewController = fhost
+        fhost.view.frame = CGRect(x: 0, y: 0, width: 393, height: 800)
+        fhost.view.layoutIfNeeded()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.2))
+        let fboxSize = fbox.rect.size
+        #expect(abs(fboxSize.width - 48) < 0.1 && abs(fboxSize.height - 64) < 0.1, "固定 48x64 封面被撑成 \(fboxSize)")
+    }
+
     @MainActor
     @Test("共享网格与卡片外壳：3:4 常量、竖屏三列等距与双端卡片渲染")
     func sharedBookGridAndCardLayout() throws {

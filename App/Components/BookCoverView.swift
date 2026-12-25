@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import LegadoUI
 
-/// 书籍封面：异步加载 + 占位图标；支持固定尺寸或自适应填满容器。
+/// 书籍封面：异步加载 + 占位图标；固定宽高时严格按给定尺寸，宽高均不传时按 3:4 比例填满容器宽度。
 struct BookCoverView: View {
     /// 全局统一封面宽高比（宽:高 = 3:4）与列表行封面尺寸。
     static let aspectRatio: CGFloat = 3.0 / 4.0
@@ -23,9 +23,12 @@ struct BookCoverView: View {
     }
 
     var body: some View {
-        content
+        // 先用 Color.clear 锁定外框尺寸，再 overlay 填图裁切：防止 Image.resizable() 携带的原始宽高比
+        // 反向撑大封面框（否则瘦高/宽图会让同一网格内封面高宽比不一致）。
+        Color.clear
             .frame(width: width, height: height)
-            .frame(maxWidth: width == nil ? .infinity : nil, maxHeight: height == nil ? .infinity : nil)
+            .aspectRatio(width == nil && height == nil ? Self.aspectRatio : nil, contentMode: .fit)
+            .overlay { content }
             .clipShape(shape)
             .overlay(shape.strokeBorder(theme.separator, lineWidth: 0.5))
     }
@@ -139,7 +142,6 @@ struct BookGridCard<Footer: View, Badge: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             BookCoverView(urlString: urlString, cornerRadius: 10)
-                .aspectRatio(BookCoverView.aspectRatio, contentMode: .fit)
                 .overlay(alignment: .topTrailing) {
                     if isSelecting {
                         Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
