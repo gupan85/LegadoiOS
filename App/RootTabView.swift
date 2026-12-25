@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import LegadoCore
 import LegadoUI
 
@@ -9,6 +10,8 @@ struct RootTabView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var selection: AppTab = .bookshelf
     @State private var bookshelfPath = NavigationPath()
+    @State private var exploreBatch = ExploreBatchBridge()
+    @State private var shelfBatch = BookshelfBatchBridge()
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -17,11 +20,11 @@ struct RootTabView: View {
 
         TabView(selection: $selection) {
             Tab(AppTab.bookshelf.title, systemImage: AppTab.bookshelf.systemImage, value: AppTab.bookshelf) {
-                BookshelfView(path: $bookshelfPath)
+                BookshelfView(path: $bookshelfPath, batchBridge: shelfBatch)
             }
             if app.settings.showExploreTab {
                 Tab(AppTab.explore.title, systemImage: AppTab.explore.systemImage, value: AppTab.explore) {
-                    ExploreView()
+                    ExploreView(batchBridge: exploreBatch)
                 }
             }
             Tab(AppTab.profile.title, systemImage: AppTab.profile.systemImage, value: AppTab.profile) {
@@ -30,10 +33,19 @@ struct RootTabView: View {
         }
         .tint(theme.accent)
         .legadoTheme(theme)
+        .onChange(of: theme, initial: true) { _, newTheme in
+            NavigationBackIndicatorTint.apply(accent: newTheme.accent)
+        }
         .tabBarMinimizeBehavior(.onScrollDown)
         .tabViewBottomAccessory {
-            ReadingAccessoryView { book, action in
-                app.openReader(book, autoReadAloudAction: action)
+            if selection == .explore, exploreBatch.isPresented {
+                ExploreBatchBarContent(bridge: exploreBatch)
+            } else if selection == .bookshelf, shelfBatch.isPresented {
+                BookshelfBatchBarContent(bridge: shelfBatch)
+            } else {
+                ReadingAccessoryView { book, action in
+                    app.openReader(book, autoReadAloudAction: action)
+                }
             }
         }
         .fullScreenCover(item: $app.readerPresentation) { item in
@@ -243,6 +255,41 @@ private struct AccessoryTransportButton: View {
         .disabled(!enabled)
         .accessibilityLabel(label)
         .accessibilityIdentifier(identifier)
+    }
+}
+
+/// 二级页返回箭头主题色：iOS 26 Liquid Glass 返回钮不随 tintColor 着色，只认 backIndicatorImage。
+/// 仅改外观代理不够（当前已存在的导航栏不会刷新），因此同步刷新现有导航栏实例，保留原生侧滑返回手势。
+@MainActor
+private enum NavigationBackIndicatorTint {
+    static func apply(accent: Color) {
+        let image = UIImage(systemName: "chevron.left")?
+            .withTintColor(UIColor(accent), renderingMode: .alwaysOriginal)
+        UINavigationBar.appearance().backIndicatorImage = image
+        UINavigationBar.appearance().backIndicatorTransitionMaskImage = image
+
+        for scene in UIApplication.shared.connectedScenes {
+            guard let windowScene = scene as? UIWindowScene else { continue }
+            for window in windowScene.windows {
+                if let root = window.rootViewController {
+                    refresh(in: root, image: image)
+                }
+            }
+        }
+    }
+
+    private static func refresh(in controller: UIViewController, image: UIImage?) {
+        if let navigation = controller as? UINavigationController {
+            navigation.navigationBar.backIndicatorImage = image
+            navigation.navigationBar.backIndicatorTransitionMaskImage = image
+            navigation.navigationBar.setNeedsLayout()
+        }
+        for child in controller.children {
+            refresh(in: child, image: image)
+        }
+        if let presented = controller.presentedViewController {
+            refresh(in: presented, image: image)
+        }
     }
 }
 

@@ -11,6 +11,7 @@ struct ExploreView: View {
 
     @State private var model = ExploreModel()
     @State private var path = NavigationPath()
+    let batchBridge: ExploreBatchBridge
     @State private var isBatchSelecting = false
     @State private var selectedBookIDs = Set<String>()
     @State private var isAddingBatch = false
@@ -45,11 +46,13 @@ struct ExploreView: View {
             }
             .appRoutes()
             .toolbar { toolbarContent }
-            .safeAreaInset(edge: .bottom) {
-                if isBatchSelecting && !selectedBookIDs.isEmpty {
-                    batchBar
-                }
+            .task {
+                wireBatchBridge()
             }
+            .onChange(of: isBatchSelecting, initial: true) { _, _ in syncBatchBridge() }
+            .onChange(of: selectedBookIDs) { _, _ in syncBatchBridge() }
+            .onChange(of: isAddingBatch) { _, _ in syncBatchBridge() }
+            .onChange(of: model.books.count) { _, _ in syncBatchBridge() }
             .task {
                 await model.loadHistory(app: app)
                 model.loadFilterPreference(app: app)
@@ -101,35 +104,26 @@ struct ExploreView: View {
         }
     }
 
-    private var batchBar: some View {
-        HStack(spacing: 12) {
-            Button(selectedBookIDs.count == model.books.count ? "取消全选" : "全选") {
-                if selectedBookIDs.count == model.books.count {
-                    selectedBookIDs.removeAll()
-                } else {
-                    selectedBookIDs = Set(model.books.map(\.id))
-                }
+    // MARK: - Bottom accessory bridge
+
+    private func wireBatchBridge() {
+        batchBridge.onToggleSelectAll = {
+            if !model.books.isEmpty, selectedBookIDs.count == model.books.count {
+                selectedBookIDs.removeAll()
+            } else {
+                selectedBookIDs = Set(model.books.map(\.id))
             }
-            Spacer()
-            Button {
-                Task { await addSelectedToShelf() }
-            } label: {
-                if isAddingBatch {
-                    ProgressView()
-                } else {
-                    Label("加入书架（\(selectedBookIDs.count)）", systemImage: "plus.circle.fill")
-                }
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(theme.accent)
-            .disabled(isAddingBatch)
         }
-        .font(.subheadline)
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
-        .background(.regularMaterial, in: .capsule)
-        .padding(.horizontal, 16)
-        .padding(.bottom, 8)
+        batchBridge.onAddToShelf = {
+            Task { await addSelectedToShelf() }
+        }
+    }
+
+    private func syncBatchBridge() {
+        batchBridge.isPresented = isBatchSelecting
+        batchBridge.selectedCount = selectedBookIDs.count
+        batchBridge.isAllSelected = !model.books.isEmpty && selectedBookIDs.count == model.books.count
+        batchBridge.isAdding = isAddingBatch
     }
 
     // MARK: - Search content
@@ -736,8 +730,61 @@ struct ExploreView: View {
     }
 }
 
+@MainActor
+@Observable
+final class ExploreBatchBridge {
+    var isPresented = false
+    var isAllSelected = false
+    var selectedCount = 0
+    var isAdding = false
+    var onToggleSelectAll: @MainActor () -> Void = {}
+    var onAddToShelf: @MainActor () -> Void = {}
+}
+
+/// 渲染在 RootTabView 的 .tabViewBottomAccessory 系统玻璃容器内：不自带背景，按钮语言对齐阅读附属条。
+struct ExploreBatchBarContent: View {
+    @Environment(\.legadoTheme) private var theme
+    let bridge: ExploreBatchBridge
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Button(bridge.isAllSelected ? "取消全选" : "全选") {
+                bridge.onToggleSelectAll()
+            }
+            .buttonStyle(.plain)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(theme.accent)
+            .frame(minHeight: 44)
+            .accessibilityIdentifier("explore.selectAll")
+
+            Spacer(minLength: 8)
+
+            Button {
+                bridge.onAddToShelf()
+            } label: {
+                Group {
+                    if bridge.isAdding {
+                        ProgressView()
+                            .tint(theme.accent)
+                    } else {
+                        Label("加入书架（\(bridge.selectedCount)）", systemImage: "plus.circle.fill")
+                    }
+                }
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(theme.accent)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(bridge.isAdding || bridge.selectedCount == 0)
+            .accessibilityIdentifier("explore.batchAdd")
+        }
+        .padding(.horizontal, 16)
+    }
+}
+
 #Preview {
-    ExploreView().environment(AppEnvironment()).legadoTheme(.light)
+    ExploreView(batchBridge: ExploreBatchBridge()).environment(AppEnvironment()).legadoTheme(.light)
 }
 
 /// 独立子视图：只有它读取 `model.progress`，因此每秒 4 次的进度更新只重算这张卡片，

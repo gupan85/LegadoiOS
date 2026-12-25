@@ -54,6 +54,7 @@ struct BookshelfView: View {
     @Environment(\.legadoTheme) private var theme
 
     @Binding var path: NavigationPath
+    let batchBridge: BookshelfBatchBridge
 
     @AppStorage("legado.bookshelf.layout") private var layoutRaw = BookshelfLayout.grid.rawValue
     @AppStorage("legado.bookshelf.sort") private var sortRaw = BookshelfSort.manual.rawValue
@@ -116,9 +117,18 @@ struct BookshelfView: View {
                 AppRouteView(route: route)
             }
             .toolbar { toolbarContent }
-            .safeAreaInset(edge: .bottom) {
-                if editMode.isEditing, !app.books.isEmpty {
-                    batchBar
+            .task {
+                wireBatchBridge()
+            }
+            .onChange(of: editMode.isEditing, initial: true) { _, _ in syncBatchBridge() }
+            .onChange(of: selection) { _, _ in syncBatchBridge() }
+            .onChange(of: visibleBooks.map(\.bookUrl)) { _, _ in syncBatchBridge() }
+            .onChange(of: app.bookGroups) { _, _ in syncBatchBridge() }
+            .onChange(of: app.books.isEmpty) { _, isEmpty in
+                // 编辑中把书全部移出时退出编辑，避免留下无入口退出、残留勾选的隐形编辑态。
+                if isEmpty, editMode.isEditing {
+                    editMode = .inactive
+                    selection.removeAll()
                 }
             }
             .overlay {
@@ -626,51 +636,26 @@ struct BookshelfView: View {
         }
     }
 
-    private var batchBar: some View {
-        HStack(spacing: 10) {
-            Button(selection.count == visibleBooks.count && !visibleBooks.isEmpty ? "取消全选" : "全选") {
-                toggleSelectAll()
-            }
-            .font(.footnote.weight(.medium))
-            .accessibilityIdentifier("bookshelf.selectAll")
+    // MARK: - Bottom accessory bridge
 
-            Text("已选 \(selection.count) 本")
-                .font(.footnote)
-                .foregroundStyle(theme.textSecondary)
-                .lineLimit(1)
-            Spacer(minLength: 4)
-            Menu {
-                Button("默认分组") {
-                    Task { await moveSelection(to: 0) }
-                }
-                ForEach(sortedGroups) { group in
-                    Button(group.groupName) {
-                        Task { await moveSelection(to: group.groupId) }
-                    }
-                }
-            } label: {
-                Label("移动", systemImage: "folder")
-                    .font(.footnote.weight(.medium))
-            }
-            .disabled(selection.isEmpty)
-            .accessibilityIdentifier("bookshelf.moveMenu")
-
-            Button(role: .destructive) {
-                pendingDelete = Array(selection)
-                showDeleteConfirm = true
-            } label: {
-                Label("移出", systemImage: "trash")
-                    .font(.footnote.weight(.medium))
-            }
-            .disabled(selection.isEmpty)
-            .accessibilityIdentifier("bookshelf.removeSelected")
+    private func wireBatchBridge() {
+        batchBridge.onToggleSelectAll = {
+            toggleSelectAll()
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(.regularMaterial, in: Capsule())
-        .overlay(Capsule().strokeBorder(theme.separator, lineWidth: 0.5))
-        .padding(.horizontal, 16)
-        .padding(.bottom, 6)
+        batchBridge.onMoveToGroup = { groupId in
+            Task { await moveSelection(to: groupId) }
+        }
+        batchBridge.onRemoveSelected = {
+            pendingDelete = Array(selection)
+            showDeleteConfirm = true
+        }
+    }
+
+    private func syncBatchBridge() {
+        batchBridge.isPresented = editMode.isEditing
+        batchBridge.isAllSelected = isAllVisibleSelected
+        batchBridge.selectedCount = selection.count
+        batchBridge.groups = sortedGroups
     }
 
     // MARK: - Context menu
@@ -731,9 +716,15 @@ struct BookshelfView: View {
         }
     }
 
+    /// 当前可见分组是否已全部选中（支持跨分组累积勾选，与 toggleSelectAll 共用同一判断）。
+    private var isAllVisibleSelected: Bool {
+        let visible = Set(visibleBooks.map(\.bookUrl))
+        return !visible.isEmpty && selection.isSuperset(of: visible)
+    }
+
     private func toggleSelectAll() {
         let visible = Set(visibleBooks.map(\.bookUrl))
-        if selection.isSuperset(of: visible) && !visible.isEmpty {
+        if isAllVisibleSelected {
             selection.subtract(visible)
         } else {
             selection.formUnion(visible)
@@ -988,8 +979,78 @@ private struct StatBadge: View {
     }
 }
 
+@MainActor
+@Observable
+final class BookshelfBatchBridge {
+    var isPresented = false
+    var isAllSelected = false
+    var selectedCount = 0
+    var groups: [BookGroup] = []
+    var onToggleSelectAll: @MainActor () -> Void = {}
+    var onMoveToGroup: @MainActor (Int64) -> Void = { _ in }
+    var onRemoveSelected: @MainActor () -> Void = {}
+}
+
+/// 渲染在 RootTabView 的 .tabViewBottomAccessory 系统玻璃容器内的书架 S3 批量条（不自带背景）。
+struct BookshelfBatchBarContent: View {
+    @Environment(\.legadoTheme) private var theme
+    let bridge: BookshelfBatchBridge
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button(bridge.isAllSelected ? "取消全选" : "全选") {
+                bridge.onToggleSelectAll()
+            }
+            .buttonStyle(.plain)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(theme.accent)
+            .lineLimit(1)
+            .frame(minHeight: 44)
+            .accessibilityIdentifier("bookshelf.selectAll")
+
+            Text("已选 \(bridge.selectedCount) 本")
+                .font(.footnote)
+                .foregroundStyle(theme.textSecondary)
+                .lineLimit(1)
+                .fixedSize()
+
+            Spacer(minLength: 8)
+
+            Menu {
+                Button("默认分组") { bridge.onMoveToGroup(0) }
+                ForEach(bridge.groups) { group in
+                    Button(group.groupName) { bridge.onMoveToGroup(group.groupId) }
+                }
+            } label: {
+                Label("移动", systemImage: "folder")
+                    .font(.footnote.weight(.medium))
+                    .frame(minHeight: 44)
+            }
+            .tint(theme.accent)
+            .disabled(bridge.selectedCount == 0)
+            .accessibilityIdentifier("bookshelf.moveMenu")
+
+            Button {
+                bridge.onRemoveSelected()
+            } label: {
+                Image(systemName: "trash")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Color.red.opacity(bridge.selectedCount > 0 ? 1 : 0.35))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(bridge.selectedCount == 0)
+            .accessibilityLabel("移出")
+            .accessibilityIdentifier("bookshelf.removeSelected")
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, 6)
+    }
+}
+
 #Preview {
-    BookshelfView(path: .constant(NavigationPath()))
+    BookshelfView(path: .constant(NavigationPath()), batchBridge: BookshelfBatchBridge())
         .environment(AppEnvironment())
         .legadoTheme(.light)
 }
