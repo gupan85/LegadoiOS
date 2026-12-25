@@ -15,18 +15,19 @@ struct ReaderTocSheet: View {
 
     private var keyword: String { filter.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    /// 无搜索词：目录树（含折叠状态/反转映射）；搜索时：按标题过滤章节并扁平展示。
+    /// 无搜索词：目录树（含折叠状态与升降序）；搜索时：按标题过滤章节并按当前升降序扁平展示。
     private var rows: [ReaderTOCRow] {
         guard !keyword.isEmpty else { return model.tocRows }
-        return model.chapters
-            .filter { $0.title.localizedCaseInsensitiveContains(keyword) }
-            .map { chapter in
+        let matched = model.chapters.enumerated()
+            .filter { $0.element.title.localizedCaseInsensitiveContains(keyword) }
+            .map { index, chapter in
                 ReaderTOCRow(
                     id: "ch-\(chapter.index)",
                     title: chapter.title.isEmpty ? "第 \(chapter.index + 1) 章" : chapter.title,
-                    depth: 0, chapterIndex: chapter.index, hasChildren: false
+                    depth: 0, chapterIndex: index, hasChildren: false
                 )
             }
+        return model.isTOCReversed ? Array(matched.reversed()) : matched
     }
 
     /// 当前章节所在目录行的滚动锚点。
@@ -81,15 +82,21 @@ struct ReaderTocSheet: View {
                 }
                 .toolbar {
                     ToolbarItemGroup(placement: .topBarLeading) {
-                        Button("定位当前章") {
+                        Button("当前") {
                             if let id = currentRowID {
                                 proxy.scrollTo(id, anchor: .center)
                             }
                         }
+                        .accessibilityHint("定位到当前章节")
                         .accessibilityIdentifier("toc.locate")
-                        Button("反转目录") {
+                        Button {
                             Task { await model.toggleReverseToc() }
+                        } label: {
+                            Image(systemName: "arrow.up.and.down")
                         }
+                        .accessibilityLabel("反转目录")
+                        .accessibilityValue(model.isTOCReversed ? "倒序" : "正序")
+                        .accessibilityHint("切换目录升降序排列")
                         .accessibilityIdentifier("toc.reverse")
                     }
                 }

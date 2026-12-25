@@ -104,7 +104,8 @@ final class Phase4FinishUITests: XCTestCase {
         openMenu(in: app)
         more.tap()
         let reviewButton = anyElement(in: app, id: "reader.reviews")
-        XCTAssertTrue(reviewButton.waitForExistence(timeout: 5), "缺少段评入口")
+        XCTAssertTrue(reviewButton.waitForExistence(timeout: 5), "缺少段落评论入口")
+        XCTAssertEqual(reviewButton.label, "段落评论", "更多菜单中应保持四字「段落评论」文案")
         reviewButton.tap()
         XCTAssertTrue(app.navigationBars["段评"].waitForExistence(timeout: 6), "段评面板未出现")
         XCTAssertTrue(
@@ -174,23 +175,33 @@ final class Phase4FinishUITests: XCTestCase {
         app.buttons["完成"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["排版设置"].waitForNonExistence(timeout: 6), "排版设置未关闭")
 
-        // 目录反转：当前第 1 章变为最后一章（探针 ch12），再反转恢复
+        // 目录升降序：目录行倒序显示，阅读器章节与页码保持不变；再次点击恢复正序
         openMenu(in: app)
         app.buttons["reader.toc"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["目录 · 共 12 章"].waitForExistence(timeout: 8), "目录未出现")
+        let locate = anyElement(in: app, id: "toc.locate")
+        XCTAssertTrue(locate.waitForExistence(timeout: 5), "目录缺少定位按钮")
+        XCTAssertEqual(locate.label, "当前", "目录定位按钮文案应为「当前」")
         let reverse = anyElement(in: app, id: "toc.reverse")
-        XCTAssertTrue(reverse.waitForExistence(timeout: 5), "目录缺少反转按钮")
+        XCTAssertTrue(reverse.waitForExistence(timeout: 5), "目录缺少升降序按钮")
+        XCTAssertEqual(reverse.label, "反转目录", "升降序按钮应保留无障碍名称「反转目录」")
+        let statusBefore = statusElement(in: app).label
+        let chapterPageBefore = String(statusBefore.components(separatedBy: ".u").first ?? statusBefore)
         reverse.tap()
-        XCTAssertTrue(waitForStatusContains(in: app, "ch12.", timeout: 15), "目录反转后当前章应映射为第 12 章")
+        XCTAssertTrue(waitForValue(anyElement(in: app, id: "toc.reverse"), equals: "倒序", timeout: 5), "点击后升降序按钮状态未变为倒序")
+        Thread.sleep(forTimeInterval: 2)
+        let statusAfter = statusElement(in: app)
+        XCTAssertTrue(statusAfter.label.hasPrefix(chapterPageBefore + "."), "切换目录升降序触发了翻页/切章：\(chapterPageBefore) -> \(statusAfter.label)")
         attachScreenshot(named: "74-reader-toc-reversed")
         app.buttons["完成"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["目录 · 共 12 章"].waitForNonExistence(timeout: 6), "目录未关闭")
-        XCTAssertTrue(waitForStatus(in: app, prefix: "ch12.p", timeout: 15), "目录反转后阅读页未停在第 12 章")
+        XCTAssertTrue(statusElement(in: app).label.hasPrefix(chapterPageBefore + "."), "关闭目录后页码发生了变化")
         openMenu(in: app)
         app.buttons["reader.toc"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["目录 · 共 12 章"].waitForExistence(timeout: 8), "目录未再次出现")
         anyElement(in: app, id: "toc.reverse").tap()
-        XCTAssertTrue(waitForStatusContains(in: app, "ch1.", timeout: 15), "再次反转后应回到第 1 章")
+        XCTAssertTrue(waitForValue(anyElement(in: app, id: "toc.reverse"), equals: "正序", timeout: 5), "再次点击后未恢复正序")
+        XCTAssertTrue(statusElement(in: app).label.hasPrefix(chapterPageBefore + "."), "恢复正序后页码发生了变化")
         app.buttons["完成"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["目录 · 共 12 章"].waitForNonExistence(timeout: 6), "目录未关闭")
 
@@ -304,6 +315,16 @@ final class Phase4FinishUITests: XCTestCase {
         let current = statusElement(in: app)
         XCTFail("等待阅读器状态离开 \(prefix) 超时，当前：\(current.exists ? current.label : "无")")
         return false
+    }
+
+    @MainActor
+    private func waitForValue(_ element: XCUIElement, equals expected: String, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if element.exists, (element.value as? String) == expected { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        return element.exists && (element.value as? String) == expected
     }
 
     @MainActor

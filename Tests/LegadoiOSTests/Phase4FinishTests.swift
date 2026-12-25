@@ -173,22 +173,43 @@ struct Phase4FinishTests {
         await model.loadMemo()
         #expect(model.bookMemo == "本书备忘测试内容")
 
-        // 反转目录：章节倒序并重新编号，保持当前章映射；持久化；再次反转恢复
+        // 目录升降序：只反转目录行展示顺序并持久化 reverseTocDisplay；阅读章节/正文/页码/进度均不变
         let firstName = model.chapters.first?.title
         let lastName = model.chapters.last?.title
         #expect(firstName?.contains("山雨欲来") == true)
         #expect(lastName?.contains("雪落无声") == true)
+        model.jumpToPage(min(1, model.pages.count - 1))
+        let chapterBefore = model.chapterIndex
+        let pageBefore = model.pageIndex
+        let anchorBefore = model.currentAnchorPosition
+        let pagesBefore = model.pages.map(\.chapterPosition)
+        let storedChapterBefore = try await store.book(bookUrl: book.bookUrl)?.durChapterIndex
+        let ascendingRowIndices = model.tocRows.map(\.chapterIndex)
+        #expect(ascendingRowIndices == Array(0..<model.chapters.count))
+
         await model.toggleReverseToc()
-        try await waitUntil { !model.isPaginating && model.state == .ready }
-        #expect(model.chapters.first?.title == lastName)
-        #expect(model.chapters.last?.title == firstName)
-        #expect(model.chapters.map(\.index) == Array(0..<model.chapters.count))
-        let reversedBook = try await store.book(bookUrl: book.bookUrl)
-        #expect(reversedBook?.readConfig?.reverseToc == true)
-        await model.toggleReverseToc()
-        try await waitUntil { !model.isPaginating && model.state == .ready }
+        #expect(model.isTOCReversed)
+        #expect(model.tocRows.map(\.chapterIndex) == Array((0..<model.chapters.count).reversed()))
+        #expect(model.tocRows.first?.title == lastName)
+        #expect(model.tocRows.last?.title == firstName)
+        #expect(model.chapterIndex == chapterBefore)
+        #expect(model.pageIndex == pageBefore)
+        #expect(model.currentAnchorPosition == anchorBefore)
+        #expect(model.pages.map(\.chapterPosition) == pagesBefore)
         #expect(model.chapters.first?.title == firstName)
-        #expect(model.chapters.last?.title == lastName)
+        #expect(model.chapters.map(\.index) == Array(0..<model.chapters.count))
+        let reversedBook = try #require(try await store.book(bookUrl: book.bookUrl))
+        #expect(reversedBook.readConfig?.reverseTocDisplay == true)
+        #expect(reversedBook.readConfig?.reverseToc == false)
+        #expect(reversedBook.durChapterIndex == storedChapterBefore)
+
+        await model.toggleReverseToc()
+        #expect(!model.isTOCReversed)
+        #expect(model.tocRows.map(\.chapterIndex) == ascendingRowIndices)
+        #expect(model.chapterIndex == chapterBefore)
+        #expect(model.pageIndex == pageBefore)
+        let restoredBook = try await store.book(bookUrl: book.bookUrl)
+        #expect(restoredBook?.readConfig?.reverseTocDisplay == false)
 
         // 导入超长章：纯文本章节超过 2 万字符自动按段落拆分并编号
         let line = "清晨的薄雾还没有散去，青石铺成的长街上已经传来零星的脚步声。\n"

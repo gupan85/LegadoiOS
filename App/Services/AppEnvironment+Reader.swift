@@ -127,12 +127,6 @@ extension AppEnvironment {
         }
     }
 
-    /// 设置本书目录反转顺序。
-    @discardableResult
-    func setBookReverseToc(bookUrl: String, enabled: Bool) async throws -> Book? {
-        try await saveBookReadConfig(bookUrl: bookUrl) { $0.reverseToc = enabled }
-    }
-
     /// 本书备忘（BookMemo）。
     func memo(bookUrl: String) async -> BookMemo? {
         guard let store = try? requireStore() else { return nil }

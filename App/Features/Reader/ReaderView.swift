@@ -436,18 +436,6 @@ private struct ReaderChrome: View {
             }
             Spacer(minLength: 8)
             Button {
-                model.handleReadAloudPlayPause()
-            } label: {
-                Image(systemName: model.isReadAloudPlaying ? "pause.fill" : "play.fill")
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(colors.text)
-                    .frame(width: 38, height: 38)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(model.readAloudToggleLabel)
-            .accessibilityIdentifier("reader.readAloud.toggle")
-            Button {
                 model.toggleBookmark()
             } label: {
                 Image(systemName: model.currentPageHasBookmark ? "bookmark.fill" : "bookmark")
@@ -459,6 +447,18 @@ private struct ReaderChrome: View {
             .buttonStyle(.plain)
             .accessibilityLabel(model.currentPageHasBookmark ? "移除书签" : "添加书签")
             .accessibilityIdentifier("reader.bookmark.toggle")
+            Button {
+                model.openSheet(.search)
+            } label: {
+                Image(systemName: "magnifyingglass")
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(colors.text)
+                    .frame(width: 38, height: 38)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("搜索")
+            .accessibilityIdentifier("reader.search")
             Menu {
                 Button {
                     model.toggleAutoPage()
@@ -479,15 +479,9 @@ private struct ReaderChrome: View {
                 }
                 .accessibilityIdentifier("reader.memo")
                 Button {
-                    model.openSheet(.readAloud)
-                } label: {
-                    Label(model.isReadAloudActive ? (model.isReadAloudPlaying ? "朗读（播放中）" : "朗读（已暂停）") : "朗读", systemImage: "waveform")
-                }
-                .accessibilityIdentifier("reader.readAloud")
-                Button {
                     model.openReviewOverview()
                 } label: {
-                    Label("段评", systemImage: "text.bubble")
+                    Label("段落评论", systemImage: "text.bubble")
                 }
                 .accessibilityIdentifier("reader.reviews")
             } label: {
@@ -525,11 +519,11 @@ private struct ReaderChrome: View {
             HStack(spacing: 4) {
                 barButton("目录", icon: "list.bullet", id: "reader.toc") { model.openSheet(.toc) }
                 barButton("书签", icon: "bookmark", id: "reader.bookmarks") { model.openSheet(.bookmarks) }
-                barButton("搜索", icon: "magnifyingglass", id: "reader.search") { model.openSheet(.search) }
                 barButton("进度", icon: "slider.horizontal.3", id: "reader.progress") { model.openSheet(.progress) }
                 barButton("排版", icon: "textformat.size", id: "reader.settings") { model.openSheet(.settings) }
                 barButton("标注", icon: "highlighter", id: "reader.highlights") { model.openSheet(.highlights) }
                 barButton("替换", icon: "wand.and.stars", id: "reader.replace") { model.openSheet(.replace) }
+                barButton("朗读", icon: "waveform", id: "reader.readAloud", active: model.isReadAloudPlaying) { model.openSheet(.readAloud) }
             }
         }
         .padding(.horizontal, 14)
@@ -538,7 +532,7 @@ private struct ReaderChrome: View {
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
     }
 
-    private func barButton(_ title: String, icon: String, id: String, action: @escaping () -> Void) -> some View {
+    private func barButton(_ title: String, icon: String, id: String, active: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 4) {
                 Image(systemName: icon)
@@ -547,7 +541,7 @@ private struct ReaderChrome: View {
                 Text(title)
                     .font(.caption2)
             }
-            .foregroundStyle(colors.text)
+            .foregroundStyle(active ? colors.accent : colors.text)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 6)
             .contentShape(Rectangle())

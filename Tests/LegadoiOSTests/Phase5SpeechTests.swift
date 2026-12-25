@@ -327,7 +327,7 @@ struct Phase5SpeechTests {
         #expect(controller.state == .playing)
         #expect(controller.bookID == book.bookUrl)
         #expect(controller.currentIndex == 0)
-        #expect(playModel.readAloudToggleLabel == "暂停朗读")
+        #expect(playModel.isReadAloudPlaying && playModel.isReadAloudActive)
 
         // 替换为桩引擎，避免系统 TTS 回调时序影响后续断言
         let stub = StubTTSEngine()
@@ -362,7 +362,7 @@ struct Phase5SpeechTests {
         #expect(controller.state == .idle)
         #expect(controller.lastStopReason == .user)
         #expect(controller.lastError == nil)
-        #expect(nextModel.readAloudToggleLabel == "开始朗读")
+        #expect(!nextModel.isReadAloudActive && !nextModel.isReadAloudPlaying)
 
         // 未激活 + .nextSentence：启动会话后跳下一句
         let coldNextModel = ReaderViewModel(app: app, book: book, autoReadAloudAction: .nextSentence)

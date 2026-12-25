@@ -272,14 +272,6 @@ final class ReaderViewModel {
         return app.readerConfig
     }
 
-    private static func reversedChapters(_ source: [BookChapter]) -> [BookChapter] {
-        source.reversed().enumerated().map { index, chapter in
-            var copy = chapter
-            copy.index = index
-            return copy
-        }
-    }
-
     var appearanceMode: AppearanceMode { app.settings.appearanceMode }
 
     var isDoublePage: Bool { doublePage }
@@ -336,23 +328,28 @@ final class ReaderViewModel {
 
     // MARK: - 多级目录（EPUB/MOBI/本地书）
 
-    /// 目录面板行：按当前顺序（含反转）与折叠状态展平多级目录；无持久化目录时回退扁平章节列表。
+    /// 目录列表是否倒序显示（仅影响展示顺序，不改变章节阅读顺序）。
+    var isTOCReversed: Bool { book.readConfig?.reverseTocDisplay == true }
+
+    /// 目录面板行：按显示升降序与折叠状态展平多级目录；`chapterIndex` 始终是原章节下标，与正文/缓存/书签键一致。
     var tocRows: [ReaderTOCRow] {
-        let reversed = book.readConfig?.reverseToc == true
-        let nodes = reversed ? Self.reversedTOCNodes(tocNodes, chapterCount: chapters.count) : tocNodes
-        guard !nodes.isEmpty else {
-            return chapters.map { chapter in
+        let reversed = isTOCReversed
+        guard !tocNodes.isEmpty else {
+            let rows = chapters.enumerated().map { index, chapter in
                 ReaderTOCRow(
                     id: "ch-\(chapter.index)",
                     title: chapter.title.isEmpty ? "第 \(chapter.index + 1) 章" : chapter.title,
-                    depth: 0, chapterIndex: chapter.index, hasChildren: false
+                    depth: 0, chapterIndex: index, hasChildren: false
                 )
             }
+            return reversed ? Array(rows.reversed()) : rows
         }
-        func walk(_ list: [ParsedTOCNode], parent: String, depth: Int) -> [ReaderTOCRow] {
+        func walk(_ list: [ParsedTOCNode], path: [Int], depth: Int) -> [ReaderTOCRow] {
+            let entries = reversed ? Array(list.enumerated().reversed()) : list.enumerated().map { $0 }
             var rows: [ReaderTOCRow] = []
-            for (index, node) in list.enumerated() {
-                let id = parent.isEmpty ? "\(index)" : "\(parent)-\(index)"
+            for (index, node) in entries {
+                let nodePath = path + [index]
+                let id = nodePath.map(String.init).joined(separator: "-")
                 let hasChildren = !node.children.isEmpty
                 rows.append(ReaderTOCRow(
                     id: id,
@@ -362,25 +359,12 @@ final class ReaderViewModel {
                     hasChildren: hasChildren
                 ))
                 if hasChildren, !collapsedTOCRows.contains(id) {
-                    rows.append(contentsOf: walk(node.children, parent: id, depth: depth + 1))
+                    rows.append(contentsOf: walk(node.children, path: nodePath, depth: depth + 1))
                 }
             }
             return rows
         }
-        return walk(nodes, parent: "", depth: 0)
-    }
-
-    /// 反转目录映射：章节下标 → `count - 1 - index`，并逆序各层级节点（保持与 `reversedChapters` 一致）。
-    static func reversedTOCNodes(_ nodes: [ParsedTOCNode], chapterCount: Int) -> [ParsedTOCNode] {
-        let count = max(0, chapterCount)
-        return nodes.reversed().map { node in
-            var copy = node
-            if let index = node.chapterIndex {
-                copy.chapterIndex = max(0, min(count - 1, count - 1 - index))
-            }
-            copy.children = reversedTOCNodes(node.children, chapterCount: chapterCount)
-            return copy
-        }
+        return walk(tocNodes, path: [], depth: 0)
     }
 
     /// 展开/折叠纯分组目录行（卷/部）。
@@ -456,7 +440,7 @@ final class ReaderViewModel {
             state = .failed("这本书没有可读章节")
             return
         }
-        chapters = book.readConfig?.reverseToc == true ? Self.reversedChapters(loaded) : loaded
+        chapters = loaded
         tocNodes = await app.localBookTOC(for: book)
         collapsedTOCRows.removeAll()
         chapterIndex = min(max(0, chapterIndex), chapters.count - 1)
@@ -1852,29 +1836,13 @@ final class ReaderViewModel {
         showToast(enabled ? "已启用本书独立排版" : "已恢复使用全局排版")
     }
 
-    /// 反转/恢复目录顺序，保持当前章节与阅读位置。
+    /// 切换目录列表升降序显示：只改展示顺序，不重排章节、不重载正文、不动阅读进度。
     func toggleReverseToc() async {
-        guard chapters.count > 1 else { return }
-        let currentAnchor = currentAnchorPosition
-        let oldIndex = min(max(0, chapterIndex), chapters.count - 1)
-        let enabled = !(book.readConfig?.reverseToc ?? false)
+        let enabled = !isTOCReversed
         var bookConfig = book.readConfig ?? BookReadConfig()
-        bookConfig.reverseToc = enabled
+        bookConfig.reverseTocDisplay = enabled
         book.readConfig = bookConfig
-        chapters = Self.reversedChapters(chapters)
-        let newIndex = chapters.count - 1 - oldIndex
-        chapterIndex = newIndex
-        pendingPosition = currentAnchor
-        // 反转后章节下标已指向不同内容：清空按章节下标缓存的内容/净化/高亮结果，避免加载到反转前的旧章节。
-        rawContentCache.removeAll()
-        contentCache.removeAll()
-        replaceSummaries.removeAll()
-        ruleMatchesCache.removeAll()
-        overlayCache.removeAll()
-        pageImageCache.removeAllObjects()
-        await loadChapter(newIndex, target: .position(currentAnchor))
-        _ = try? await app.setBookReverseToc(bookUrl: book.bookUrl, enabled: enabled)
-        showToast(enabled ? "已反转目录" : "已恢复目录顺序")
+        _ = try? await app.saveBookReadConfig(bookUrl: book.bookUrl) { $0.reverseTocDisplay = enabled }
     }
 
     func loadMemo() async {
@@ -1919,11 +1887,6 @@ final class ReaderViewModel {
     var isReadingAloudThisBook: Bool { app.readAloud.bookID == book.bookUrl }
     var isReadAloudActive: Bool { isReadingAloudThisBook && app.readAloud.isActive }
     var isReadAloudPlaying: Bool { isReadingAloudThisBook && app.readAloud.isPlaying }
-    /// 顶栏朗读切换按钮的无障碍标签。
-    var readAloudToggleLabel: String {
-        if isReadAloudPlaying { return "暂停朗读" }
-        return isReadAloudActive ? "继续朗读" : "开始朗读"
-    }
     var followReadAloud: Bool { isReadingAloudThisBook ? app.readAloud.followReadAloudPosition : true }
     /// 朗读中但已脱离跟随（手动翻页）时显示「回到朗读位置 / 从当前页朗读」快捷条。
     var showsReadAloudReturnBar: Bool {

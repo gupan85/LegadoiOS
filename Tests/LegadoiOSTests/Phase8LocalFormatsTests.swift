@@ -290,6 +290,8 @@ struct Phase8LocalFormatsTests {
         #expect(model.state == .ready)
         #expect(model.chapters.count == 4)
         #expect(model.chapterIndex == 0)
+        let chapterOneText = pageText(model)
+        #expect(!chapterOneText.isEmpty)
         #expect(model.tocNodes.count == 3)
         #expect(model.tocRows.map(\.depth) == [0, 1, 1, 0, 0, 1])
         #expect(model.tocRows.map(\.chapterIndex) == [nil, 0, 1, 2, nil, 3])
@@ -339,25 +341,27 @@ struct Phase8LocalFormatsTests {
         #expect(restoredModel.chapterTitle == "第三章 长街")
         #expect(restoredModel.tocRows.count == 6)
 
-        // 目录反转：章节下标按 count-1-index 重映射，层级与顺序一起反转
+        // 目录升降序：各层目录行逆序显示但 chapterIndex 保持原下标，当前章节与正文保持不变
         await model.toggleReverseToc()
-        try await Task.sleep(for: .milliseconds(300))
-        try await waitUntil { model.state == .ready && !model.isPaginating && model.chapterIndex == 1 }
+        #expect(model.isTOCReversed)
+        #expect(model.chapterIndex == 2)
         #expect(model.chapterTitle == "第三章 长街")
         #expect(model.chapters[model.chapterIndex].title == "第三章 长街")
+        #expect(pageText(model).contains("卖糖人"))
         #expect(model.tocRows.map(\.title) == ["第二卷 潮生", "第四章 归舟", "第三章 长街", "第一卷 风起", "第二章 夜行", "第一章 山雨"])
-        #expect(model.tocRows.map(\.chapterIndex) == [nil, 0, 1, nil, 2, 3])
+        #expect(model.tocRows.map(\.chapterIndex) == [nil, 3, 2, nil, 1, 0])
         #expect(model.tocRows.map(\.depth) == [0, 1, 0, 0, 1, 1])
-        // 反转后点击「第一章 山雨」→ 映射后的章节下标 3（即反转后的最后一章）
+        // 倒序显示下点击「第一章 山雨」→ 仍按原下标 0 跳到正确正文
         let reversedRow = try #require(model.tocRows.first(where: { $0.title == "第一章 山雨" }))
-        #expect(reversedRow.chapterIndex == 3)
-        model.jumpToChapter(3)
-        try await waitUntil { model.chapterIndex == 3 && model.state == .ready && !model.isPaginating }
+        #expect(reversedRow.chapterIndex == 0)
+        model.jumpToChapter(try #require(reversedRow.chapterIndex))
+        try await waitUntil { model.chapterIndex == 0 && model.state == .ready && !model.isPaginating }
         #expect(model.chapterTitle == "第一章 山雨")
-        // 再次反转恢复原始顺序
+        #expect(pageText(model) == chapterOneText)
+        // 再次切换恢复正序显示，当前章节保持第 1 章
         await model.toggleReverseToc()
-        try await Task.sleep(for: .milliseconds(300))
-        try await waitUntil { model.state == .ready && !model.isPaginating && model.chapterIndex == 0 }
+        #expect(!model.isTOCReversed)
+        #expect(model.chapterIndex == 0)
         #expect(model.chapterTitle == "第一章 山雨")
         #expect(model.chapters[model.chapterIndex].title == "第一章 山雨")
         #expect(model.tocRows.first?.title == "第一卷 风起")
