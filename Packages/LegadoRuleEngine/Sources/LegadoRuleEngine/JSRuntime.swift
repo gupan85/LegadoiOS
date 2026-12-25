@@ -27,7 +27,9 @@ private final class SyncHTTP: @unchecked Sendable {
         let sem = DispatchSemaphore(value: 0)
         let box = ResultBox<HTTPResponse>()
         let client = self.client
-        Task.detached {
+        // JS 串行队列以 userInitiated QoS 阻塞等待此信号量；detached 默认是 medium（Default QoS），
+        // 会形成「高 QoS 等待低 QoS」的优先级倒置，这里显式对齐为 .high（即 userInitiated）。
+        Task.detached(priority: .high) {
             do { box.set(.success(try await client.send(request))) }
             catch { box.set(.failure(error)) }
             sem.signal()

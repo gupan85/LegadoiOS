@@ -56,6 +56,17 @@ struct JSRuntimeTests {
         #expect(String(data: request?.httpBody ?? Data(), encoding: .utf8) == "k=v")
     }
 
+    @Test("同步 HTTP 桥执行优先级与 userInitiated 的 JS 队列对齐，避免优先级倒置")
+    func httpBridgeRunsAtUserInitiatedPriority() async throws {
+        let client = PriorityRecordingHTTPClient()
+        let rt = JSRuntime(http: client)
+        let result = try await Task.detached(priority: .high) {
+            try rt.evaluateNormalized("java.ajax('https://api.test/priority')")
+        }.value
+        #expect(result == "ok")
+        #expect(await client.priorities == [TaskPriority.high.rawValue])
+    }
+
     @Test("java.connect 返回带 body/url/code/headers 的对象")
     func connect() async {
         let (rt, _) = await makeRuntime()
@@ -232,5 +243,14 @@ struct JSRuntimeTests {
         let unzipped = rt.evaluateSync("java.unzipFile('\(zipName)')") as? String
         #expect(unzipped?.contains("unzipped-") == true)
         try? FileManager.default.removeItem(at: zipURL)
+    }
+}
+
+private actor PriorityRecordingHTTPClient: HTTPClient {
+    private(set) var priorities: [UInt8] = []
+
+    func send(_ request: HTTPRequest) async throws -> HTTPResponse {
+        priorities.append(Task.currentPriority.rawValue)
+        return HTTPResponse(url: request.url, statusCode: 200, data: Data("ok".utf8))
     }
 }
