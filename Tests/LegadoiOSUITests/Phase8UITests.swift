@@ -201,6 +201,42 @@ final class Phase8UITests: XCTestCase {
     }
 
     @MainActor
+    func testBookshelfListRowCoverAndAlignment() throws {
+        let app = launchFreshImportingFormats()
+        app.buttons["bookshelf.more"].tap()
+        let layoutItem = app.buttons["布局"].firstMatch
+        XCTAssertTrue(layoutItem.waitForExistence(timeout: 5))
+        layoutItem.tap()
+        let listItem = app.buttons["列表"].firstMatch
+        XCTAssertTrue(listItem.waitForExistence(timeout: 5))
+        listItem.tap()
+
+        let name = "多级目录样书"
+        let row = app.buttons["bookshelf.book.\(name)"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "列表布局未显示《\(name)》行")
+        let title = row.staticTexts[name].firstMatch
+        let rightText = row.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '第四章'")).firstMatch
+        let tagText = row.staticTexts["EPUB"].firstMatch
+        let cover = app.descendants(matching: .any)["bookshelf.rowCover.\(name)"].firstMatch
+        XCTAssertTrue(title.exists && rightText.exists && tagText.exists && cover.exists, "列表行子元素不完整")
+
+        let coverFrame = cover.frame
+        let titleFrame = title.frame
+        let rightFrame = rightText.frame
+        let tagFrame = tagText.frame
+
+        // 封面左边距 16，与右侧章节文字右边距相等且都为 16（与网格左右边距一致）。
+        XCTAssertEqual(coverFrame.minX, 16, accuracy: 1.0)
+        XCTAssertEqual(rightFrame.maxX, app.frame.width - 16, accuracy: 1.5)
+        XCTAssertEqual(coverFrame.minX, app.frame.width - rightFrame.maxX, accuracy: 1.5)
+        // 封面严格 3:4，顶部与书名顶部对齐，底部与标签胶囊底部（文字下方还有 4pt 胶囊内边距）平齐。
+        XCTAssertEqual(coverFrame.width / coverFrame.height, 0.75, accuracy: 0.01)
+        XCTAssertEqual(coverFrame.minY, titleFrame.minY, accuracy: 1.5)
+        XCTAssertEqual(coverFrame.maxY, tagFrame.maxY + 4, accuracy: 2.0)
+        attachScreenshot(named: "phase8-list-row-layout")
+    }
+
+    @MainActor
     private func launchFreshImportingFormats() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["--uitest-reset"]

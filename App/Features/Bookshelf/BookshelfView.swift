@@ -882,42 +882,54 @@ private struct BookRow: View {
     var isSelected = false
     let showsSeparator: Bool
 
+    /// 文字块（书名顶部 → 标签胶囊底部）的实测高度；封面高度跟随它、宽度按 3:4 推出。
+    @State private var textBlockHeight: CGFloat = 72
+
     var body: some View {
+        let coverWidth = textBlockHeight * BookCoverView.aspectRatio
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 12) {
                 if isEditing {
                     Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                         .font(.title3)
                         .foregroundStyle(isSelected ? theme.accent : theme.textSecondary)
-                        .frame(width: 24, height: BookCoverView.listSize.height)
+                        .frame(width: 24, height: textBlockHeight)
                 }
                 BookCoverView(
                     urlString: book.displayCover,
-                    width: BookCoverView.listSize.width,
-                    height: BookCoverView.listSize.height,
+                    width: coverWidth,
+                    height: textBlockHeight,
                     cornerRadius: 6
                 )
+                .accessibilityIdentifier("bookshelf.rowCover.\(book.name)")
                 VStack(alignment: .leading, spacing: 4) {
                     Text(book.name.isEmpty ? "未命名书籍" : book.name)
                         .font(.headline)
                         .foregroundStyle(theme.textPrimary)
                         .lineLimit(1)
-                    if !book.author.isEmpty {
-                        Text(book.author)
+                    HStack(spacing: 8) {
+                        if !book.author.isEmpty {
+                            Text(book.author)
+                                .font(.footnote)
+                                .foregroundStyle(theme.textSecondary)
+                                .lineLimit(1)
+                                .layoutPriority(1)
+                        }
+                        Spacer(minLength: 8)
+                        if let reading = book.durChapterTitle, !reading.isEmpty {
+                            HStack(spacing: 4) {
+                                Text("读到：\(reading)")
+                                    .lineLimit(1)
+                                Image(systemName: "bookmark.fill")
+                            }
                             .font(.footnote)
-                            .foregroundStyle(theme.textSecondary)
-                            .lineLimit(1)
-                    }
-                    if let reading = book.durChapterTitle, !reading.isEmpty {
-                        Label("读到：\(reading)", systemImage: "bookmark.fill")
-                            .font(.caption)
                             .foregroundStyle(theme.accent)
-                            .lineLimit(1)
-                    } else if let latest = book.latestChapterTitle, !latest.isEmpty {
-                        Label(latest, systemImage: "clock")
-                            .font(.caption)
-                            .foregroundStyle(theme.textSecondary)
-                            .lineLimit(1)
+                        } else if let latest = book.latestChapterTitle, !latest.isEmpty {
+                            Text(latest)
+                                .font(.footnote)
+                                .foregroundStyle(theme.textSecondary)
+                                .lineLimit(1)
+                        }
                     }
                     HStack(spacing: 6) {
                         if let percent = book.readingProgressPercent {
@@ -932,7 +944,12 @@ private struct BookRow: View {
                         }
                     }
                 }
-                Spacer(minLength: 0)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { _, newHeight in
+                    if newHeight > 0, abs(newHeight - textBlockHeight) > 0.1 {
+                        textBlockHeight = newHeight
+                    }
+                }
             }
             .padding(.vertical, 4)
             if showsSeparator {
