@@ -84,6 +84,32 @@ targets:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         CFBundleLocalizations:
           - zh-Hans
+        # 系统未内置 UTI 的电子书后缀在此导入声明，确保 UTType(filenameExtension:) 返回非动态 UTI，
+        # 文件选择器（.fileImporter）才能稳定只放行这些格式、其余文件置灰不可选。
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: app.legado.mobi
+            UTTypeDescription: MOBI 电子书
+            UTTypeConformsTo:
+              - public.data
+            UTTypeTagSpecification:
+              public.filename-extension:
+                - mobi
+                - prc
+          - UTTypeIdentifier: app.legado.azw3
+            UTTypeDescription: Kindle AZW3 电子书
+            UTTypeConformsTo:
+              - public.data
+            UTTypeTagSpecification:
+              public.filename-extension:
+                - azw3
+                - azw
+          - UTTypeIdentifier: app.legado.umd
+            UTTypeDescription: UMD 电子书
+            UTTypeConformsTo:
+              - public.data
+            UTTypeTagSpecification:
+              public.filename-extension:
+                - umd
         CFBundleIcons:
           CFBundlePrimaryIcon:
             CFBundleIconFiles:

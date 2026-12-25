@@ -86,12 +86,13 @@ struct BookshelfView: View {
         return args.contains("--uitest-reset") || args.contains("--uitest")
     }
 
+    /// 与导入解析器共享支持扩展名白名单（txt/text、epub、pdf、mobi/prc、azw3/azw、umd），不额外放行泛文本格式。
     private static let importTypes: [UTType] = {
-        var types: [UTType] = [.plainText, .text, .pdf]
-        for ext in ["epub", "mobi", "azw3", "azw", "prc", "umd"] {
-            if let type = UTType(filenameExtension: ext) { types.append(type) }
+        var seen = Set<String>()
+        return LocalBookImporter.supportedImportExtensions.compactMap { ext in
+            guard let type = UTType(filenameExtension: ext), seen.insert(type.identifier).inserted else { return nil }
+            return type
         }
-        return types
     }()
 
     // MARK: - Body
@@ -562,7 +563,7 @@ struct BookshelfView: View {
                 Button {
                     showFileImporter = true
                 } label: {
-                    Label("导入本地书籍（TXT/EPUB/PDF/MOBI/UMD）", systemImage: "square.and.arrow.down")
+                    Label("导入本地书籍", systemImage: "square.and.arrow.down")
                 }
                 if isUITestRun {
                     Button {

@@ -2,6 +2,7 @@ import Testing
 import Foundation
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 @testable import LegadoiOS
 import LegadoCore
 import LegadoStorage
@@ -242,6 +243,11 @@ extension AppSmokeTests {
     func sharedBookGridAndCardLayout() throws {
         #expect(abs(BookCoverView.aspectRatio - 0.75) < 1e-9)
         #expect(BookCoverView.listSize == CGSize(width: 48, height: 64))
+        // 文件选择器依赖非动态 UTI 才能稳定只放行支持的电子书后缀（防止 UTImportedTypeDeclarations 丢失导致灰掉）。
+        for ext in ["mobi", "prc", "azw3", "azw", "umd"] {
+            let type = UTType(filenameExtension: ext)
+            #expect(type != nil && type?.isDynamic == false, "\(ext) 未映射到已声明的非动态 UTI：\(String(describing: type))")
+        }
 
         final class Box { var frames: [Int: CGRect] = [:] }
         let box = Box()

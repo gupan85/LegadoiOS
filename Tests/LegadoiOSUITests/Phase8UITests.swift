@@ -135,6 +135,8 @@ final class Phase8UITests: XCTestCase {
         XCTAssertLessThan(app.frame.width, app.frame.height, "测试开始前未回到竖屏")
         // --uitest-reset 不清 UserDefaults，显式切到网格避免受前序测试布局影响。
         app.buttons["bookshelf.more"].tap()
+        XCTAssertTrue(app.buttons["导入本地书籍"].firstMatch.waitForExistence(timeout: 3), "更多菜单缺少「导入本地书籍」")
+        XCTAssertFalse(app.buttons["导入本地书籍（TXT/EPUB/PDF/MOBI/UMD）"].exists, "菜单「导入本地书籍」未去掉格式括号")
         let layoutItem = app.buttons["布局"].firstMatch
         XCTAssertTrue(layoutItem.waitForExistence(timeout: 5))
         layoutItem.tap()
