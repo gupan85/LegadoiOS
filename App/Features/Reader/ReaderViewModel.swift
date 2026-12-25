@@ -2049,7 +2049,9 @@ final class ReaderViewModel {
     func startReadAloudFromCurrentPosition(then: ((ReadAloudController) -> Void)? = nil) {
         guard state == .ready, !pages.isEmpty, chapters.indices.contains(chapterIndex) else { return }
         let currentChapterIndex = chapterIndex
-        let startPosition = pages[min(max(0, pageIndex), pages.count - 1)].chapterPosition
+        let currentPage = pages[min(max(0, pageIndex), pages.count - 1)]
+        // 纯图片页 TextPage.chapterPosition 会回退为 0，优先取首个非标题行（含图片行段落占位偏移）避免跳回章首。
+        let startPosition = currentPage.lines.first(where: { !$0.isTitle })?.chapterPosition ?? currentPage.chapterPosition
         let selection = app.selectedSpeechEngine()
         let engine = app.makeSpeechEngine(for: selection)
         let bookUrl = book.bookUrl

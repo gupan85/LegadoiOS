@@ -57,6 +57,8 @@ public final class ReadAloudController {
     public var onStateChange: (() -> Void)?
     /// 当前朗读片段变化通知（阅读器用于高亮与跟随翻页）。
     public var onHighlightChange: ((ReadAloudHighlight?) -> Void)?
+    /// 起播/恢复前激活音频会话的异步钩子（由 App 层系统桥注入；nil 时立即发声，便于纯逻辑单测）。
+    public var audioSessionActivator: (@MainActor () async -> Bool)?
 
     // MARK: Non-observed internals
 
@@ -68,6 +70,7 @@ public final class ReadAloudController {
     @ObservationIgnored private var runToken = 0
     @ObservationIgnored private var pauseDurationMs = 0
     @ObservationIgnored private var pauseTask: Task<Void, Never>?
+    @ObservationIgnored private var sessionPrepTask: Task<Void, Never>?
 
     public init() {}
 
@@ -169,10 +172,10 @@ public final class ReadAloudController {
         engine.onEvent = { [weak self] event in
             self?.handleEngineEvent(event)
         }
-        if wasPlaying, let item = currentItem {
+        if wasPlaying, currentItem != nil {
             state = .playing
             notifyState()
-            engine.speak(item.text, rate: playbackRate)
+            speakCurrent()
         } else {
             notifyState()
         }
@@ -182,6 +185,8 @@ public final class ReadAloudController {
 
     public func pause() {
         guard state == .playing || state == .loading else { return }
+        sessionPrepTask?.cancel()
+        sessionPrepTask = nil
         engine?.pause()
         state = .paused
         notifyState()
@@ -190,8 +195,25 @@ public final class ReadAloudController {
     public func resume() {
         guard state == .paused else { return }
         state = .playing
-        engine?.resume()
-        notifyState()
+        lastError = nil
+        if let activator = audioSessionActivator {
+            notifyState()
+            sessionPrepTask?.cancel()
+            let token = runToken
+            sessionPrepTask = Task { [weak self] in
+                let activated = await activator()
+                guard let self, !Task.isCancelled, self.runToken == token, self.state == .playing, let engine = self.engine else { return }
+                guard activated else {
+                    // 会话被其他音频 App 独占激活失败：落回暂停而不是无声假播放。
+                    self.handleSessionActivationFailure()
+                    return
+                }
+                engine.resume()
+            }
+        } else {
+            engine?.resume()
+            notifyState()
+        }
     }
 
     public func togglePlayPause() {
@@ -306,8 +328,8 @@ public final class ReadAloudController {
         let clamped = min(max(value, 0), 10)
         guard clamped != speechRate else { return }
         speechRate = clamped
-        if state == .playing, let item = currentItem {
-            engine?.speak(item.text, rate: playbackRate)
+        if state == .playing, currentItem != nil {
+            speakCurrent()
         }
         notifyState()
     }
@@ -399,6 +421,13 @@ public final class ReadAloudController {
             handleItemFinished()
         case .failed(let message):
             handleItemFailed(message)
+        case .interrupted:
+            // 底层被系统取消而非自然完成：停在当前句并转为暂停，绝不继续显示假「朗读中」。
+            guard state == .playing || state == .loading else { return }
+            sessionPrepTask?.cancel()
+            sessionPrepTask = nil
+            state = .paused
+            notifyState()
         }
     }
 
@@ -502,7 +531,14 @@ public final class ReadAloudController {
         )
         if let startPosition, !items.isEmpty {
             if let index = items.firstIndex(where: { $0.canonicalPosition + $0.utf16Length > startPosition }) {
-                currentIndex = index
+                if let trimmed = ParagraphSpeechQueue.slicingStart(items[index], atChapterOffset: startPosition) {
+                    // 页首在段中时只裁掉段首前缀，使朗读与高亮起点都落在页首，避免高亮把页码拉回上一页。
+                    items[index] = trimmed
+                    currentIndex = index
+                } else {
+                    // 页首落在该段末尾的标点/空白上，跳过已读完部分后顺延到下一条完整 item。
+                    currentIndex = min(index + 1, items.count - 1)
+                }
             } else {
                 currentIndex = items.count - 1
             }
@@ -528,6 +564,33 @@ public final class ReadAloudController {
     private func speakCurrent() {
         guard let item = currentItem, let engine else { return }
         state = .playing
+        if let activator = audioSessionActivator {
+            // 等待音频会话在后台串行队列真正 setActive(true) 后再起播，避免会话未激活时发声被吞或秒断。
+            sessionPrepTask?.cancel()
+            let token = runToken
+            let index = currentIndex
+            sessionPrepTask = Task { [weak self] in
+                let activated = await activator()
+                guard let self, !Task.isCancelled, self.runToken == token,
+                      self.currentIndex == index, self.state == .playing, let engine = self.engine else { return }
+                guard activated else {
+                    self.handleSessionActivationFailure()
+                    return
+                }
+                self.speakNow(item, with: engine)
+            }
+        } else {
+            speakNow(item, with: engine)
+        }
+    }
+
+    private func handleSessionActivationFailure() {
+        state = .paused
+        lastError = "音频会话被其他应用占用，请稍后重试"
+        notifyState()
+    }
+
+    private func speakNow(_ item: SpeechItem, with engine: any TTSEngine) {
         engine.speak(item.text, rate: playbackRate)
         if currentIndex + 1 < items.count, let httpEngine = engine as? HTTPTTSEngine {
             httpEngine.prefetch(items[currentIndex + 1].text, rate: playbackRate)
@@ -578,6 +641,8 @@ public final class ReadAloudController {
         playbackTask = nil
         pauseTask?.cancel()
         pauseTask = nil
+        sessionPrepTask?.cancel()
+        sessionPrepTask = nil
         minuteTimerTask?.cancel()
         minuteTimerTask = nil
         chapterStopTimer.clear()

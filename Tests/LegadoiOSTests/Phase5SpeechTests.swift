@@ -413,6 +413,7 @@ struct Phase5SpeechTests {
             selection: .system, engine: stub, provider: { _ in nil }
         )
         #expect(controller.state == .playing)
+        try await waitUntil { stub.spoken.count == 1 }
         #expect(stub.spoken.count == 1)
         let info = MPNowPlayingInfoCenter.default().nowPlayingInfo
         #expect((info?[MPMediaItemPropertyTitle] as? String) == "第一段正文。")
@@ -464,5 +465,79 @@ struct Phase5SpeechTests {
         // 新设备可用不暂停
         bridge.handleRouteChange(reason: .newDeviceAvailable)
         #expect(controller.state == .playing)
+    }
+
+    @Test("手动翻页跟随：页首在段中且带跨页标点残留时，从新页首字起读且不翻回前一页")
+    func manualPageFollowStartsAtExactPageTop() async throws {
+        let (app, _) = try await makeEnvironment()
+        defer { app.readAloud.stop() }
+        let book = try await sampleBook(in: app)
+        let model = ReaderViewModel(app: app, book: book)
+        await model.start()
+        try await waitUntil { !model.isPaginating && model.pages.count > 1 }
+        #expect(model.state == .ready)
+
+        // 独立计算本章正文段落区间，挑一个页首严格落在段内的页（跨页段）
+        let raw = try await app.readerContent(book: book, chapter: model.chapters[0], chapters: model.chapters)
+        let processed = ContentProcessor.processDetailed(
+            html: raw.content, title: raw.title,
+            options: ContentProcessor.Options(
+                reSegment: book.readConfig?.reSegment ?? false,
+                removeDuplicateTitle: true,
+                replaceRules: app.bookUsesReplaceRule(book) ? app.replaceRules(for: book) : [],
+                bookName: book.name, bookAuthor: book.author
+            )
+        ).content
+        let paras = processed.paragraphs.filter { $0.isText }
+        func paragraph(containing pos: Int) -> ContentParagraph? {
+            paras.first { p in
+                pos >= p.utf16Offset && pos < p.utf16Offset + (p.text as NSString).length
+            }
+        }
+        let targetIdx = model.pages.indices.dropFirst().first { i in
+            guard let p = paragraph(containing: model.pages[i].chapterPosition) else { return false }
+            return model.pages[i].chapterPosition > p.utf16Offset
+        }
+        let idx = try #require(targetIdx, "样书应存在页首落在段中的页面")
+
+        model.startReadAloudFromCurrentPosition()
+        try await waitUntil { model.isReadAloudActive && app.readAloud.state == .playing }
+        app.updateSettings { $0.ttsFollowManualPage = true }
+
+        // 模拟翻页容器手动翻到该跨页段所在的页
+        model.containerDidChangePage(idx)
+        let controller = app.readAloud
+        try await waitUntil {
+            guard let h = controller.highlight, controller.isActive else { return false }
+            let pageEnd = model.pages[idx].chapterPositionEnd
+            return h.chapterIndex == 0 && h.position >= model.pages[idx].chapterPosition
+                && (pageEnd <= model.pages[idx].chapterPosition || h.position < pageEnd)
+        }
+
+        let stub = StubTTSEngine()
+        controller.switchEngine(selection: .system, engine: stub)
+        #expect(stub.spoken.count == 1)
+        let spoken = stub.spoken[0].text
+        try? await Task.sleep(for: .milliseconds(250))
+        #expect(model.pageIndex == idx)
+        #expect(controller.followReadAloudPosition)
+
+        let item = try #require(controller.currentItem)
+        #expect(spoken == item.text)
+        #expect(!spoken.isEmpty)
+        let para = try #require(paragraph(containing: model.pages[idx].chapterPosition))
+        #expect(para.text.hasSuffix(spoken))
+        if let firstScalar = spoken.unicodeScalars.first {
+            #expect(!CharacterSet.punctuationCharacters.contains(firstScalar))
+            #expect(!CharacterSet.whitespacesAndNewlines.contains(firstScalar))
+        }
+
+        let h = try #require(controller.highlight)
+        let ns = processed.plainText as NSString
+        #expect(h.position >= model.pages[idx].chapterPosition)
+        #expect(h.position + h.length <= ns.length)
+        if h.position + h.length <= ns.length {
+            #expect(ns.substring(with: NSRange(location: h.position, length: h.length)) == spoken)
+        }
     }
 }

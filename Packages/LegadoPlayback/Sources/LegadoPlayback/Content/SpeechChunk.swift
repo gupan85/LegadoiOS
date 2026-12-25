@@ -134,6 +134,41 @@ public enum ParagraphSpeechQueue {
         return queue
     }
 
+    /// 页首定位用前缀裁剪：把 `item` 的起点推进到 `chapterOffset`（章节正文 UTF-16 偏移），
+    /// 并跳过随后的空白与标点（如跨页句末残留的 `。”`），只切掉头部，保留尾部边界与 `itemID`。
+    /// - 当 `chapterOffset <= item.canonicalPosition` 时不裁剪原样返回。
+    /// - 若跳过空白/标点后已到达 item 末尾（或剩余全是不可读字符），返回 nil，由调用方顺延到下一条 item。
+    public static func slicingStart(_ item: SpeechItem, atChapterOffset chapterOffset: Int) -> SpeechItem? {
+        let delta = max(0, chapterOffset - item.canonicalPosition)
+        let ns = item.text as NSString
+        guard delta < ns.length else { return nil }
+
+        let skipSet = CharacterSet.punctuationCharacters.union(.whitespacesAndNewlines)
+        var pos = delta
+        while pos < ns.length {
+            let unit = ns.character(at: pos)
+            guard let scalar = Unicode.Scalar(UInt32(unit)), skipSet.contains(scalar) else { break }
+            pos += 1
+        }
+        guard pos < ns.length else { return nil }
+        // 避免落在代理对（emoji 等）中间：回退到高代理起点
+        if pos > 0 {
+            let cur = ns.character(at: pos)
+            let prev = ns.character(at: pos - 1)
+            if (0xDC00...0xDFFF).contains(cur), (0xD800...0xDBFF).contains(prev) {
+                pos -= 1
+            }
+        }
+
+        let sub = ns.substring(from: pos)
+        guard !sub.isEmpty, !SpeechChunk.isSilent(sub) else { return nil }
+        return SpeechItem(
+            itemID: item.itemID, text: sub,
+            textStart: item.textStart + pos,
+            chapterPosition: item.chapterPosition, isTitle: item.isTitle
+        )
+    }
+
     /// 上一段/下一段的起始队列索引（跳过同段落的其余分片）：
     /// 找不到相邻段落时返回 nil。
     public static func adjacentItemStart(items: [SpeechItem], currentIndex: Int, next: Bool) -> Int? {

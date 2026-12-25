@@ -1,6 +1,7 @@
 import Foundation
 import AVFoundation
 import MediaPlayer
+import OSLog
 import UIKit
 import LegadoCore
 import LegadoPlayback
@@ -27,6 +28,9 @@ final class ReadAloudSystemBridge: NSObject, @unchecked Sendable {
     func activate() {
         controller.onStateChange = { [weak self] in
             self?.syncSystemState()
+        }
+        controller.audioSessionActivator = {
+            await AudioSessionCoordinator.activatePlaybackAsync()
         }
         let center = NotificationCenter.default
         interruptionObserver = center.addObserver(
@@ -61,6 +65,7 @@ final class ReadAloudSystemBridge: NSObject, @unchecked Sendable {
 
     func deactivate() {
         controller.onStateChange = nil
+        controller.audioSessionActivator = nil
         if let interruptionObserver { NotificationCenter.default.removeObserver(interruptionObserver) }
         if let routeObserver { NotificationCenter.default.removeObserver(routeObserver) }
         interruptionObserver = nil
@@ -71,11 +76,14 @@ final class ReadAloudSystemBridge: NSObject, @unchecked Sendable {
 
     // MARK: - Interruptions & route changes
 
+    private static let logger = Logger(subsystem: "app.legado.ios", category: "ReadAloudBridge")
+
     /// 来电/其他音频打断开始：暂停朗读，记录是否需要在打断结束后恢复。
     func handleInterruptionBegan() {
         let active = controller.state == .playing || controller.state == .loading
         wasPlayingBeforeInterruption = active
         lastInterruptionAction = active ? "paused" : "ignored"
+        Self.logger.log("interruption began: state=\(String(describing: self.controller.state), privacy: .public) active=\(active, privacy: .public)")
         if active {
             controller.pause()
         }
@@ -84,6 +92,7 @@ final class ReadAloudSystemBridge: NSObject, @unchecked Sendable {
     /// 打断结束：系统给出 shouldResume 且打断前正在播放时继续。
     func handleInterruptionEnded(shouldResume: Bool) {
         let target = wasPlayingBeforeInterruption && shouldResume && controller.state == .paused
+        Self.logger.log("interruption ended: shouldResume=\(shouldResume, privacy: .public) wasPlaying=\(self.wasPlayingBeforeInterruption, privacy: .public) state=\(String(describing: self.controller.state), privacy: .public) -> target=\(target, privacy: .public)")
         wasPlayingBeforeInterruption = false
         if target {
             lastInterruptionAction = "resumed"
@@ -194,23 +203,63 @@ final class ReadAloudSystemBridge: NSObject, @unchecked Sendable {
 /// 串行顺序保证快速连续播放/暂停/停止/切章时会话操作严格按序生效（先配 category，再 setActive）。
 private enum AudioSessionCoordinator {
     private static let queue = DispatchQueue(label: "legado.readaloud.audio-session", qos: .userInitiated)
+    private static let logger = Logger(subsystem: "app.legado.ios", category: "AudioSession")
 
     static func sync(activatePlayback: Bool) {
         queue.async {
             let session = AVAudioSession.sharedInstance()
-            // 仅在分类/模式不匹配时调用 setCategory：暂停等状态变化不会重复重配已激活的会话
-            if session.category != .playback || session.mode != .spokenAudio {
-                try? session.setCategory(.playback, mode: .spokenAudio, options: [])
-            }
-            if activatePlayback {
-                try? session.setActive(true)
+            do {
+                if session.category != .playback || session.mode != .spokenAudio || !session.categoryOptions.isEmpty {
+                    try session.setCategory(.playback, mode: .spokenAudio, options: [])
+                }
+                if activatePlayback {
+                    try session.setActive(true)
+                }
+            } catch {
+                logger.error("sync(activate=\(activatePlayback, privacy: .public)) audio session failed: \(error.localizedDescription, privacy: .public)")
             }
         }
     }
 
     static func release() {
         queue.async {
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            do {
+                try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            } catch {
+                logger.error("release audio session failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
+    /// 在当前后台串行队列上完成会话配置与激活后再返回（与 `sync`/`release` 严格排队，避免先发声后激活）。
+    static func activatePlaybackAsync() async -> Bool {
+        await withCheckedContinuation { continuation in
+            queue.async {
+                let session = AVAudioSession.sharedInstance()
+                do {
+                    // 强制确保非混音 .playback + spokenAudio（避免残留其他选项导致与 Apple Music 混音或被其回抢）。
+                    try session.setCategory(.playback, mode: .spokenAudio, options: [])
+                    try session.setActive(true)
+                    logger.log("activatePlaybackAsync succeeded")
+                    continuation.resume(returning: true)
+                    return
+                } catch {
+                    logger.error("activatePlaybackAsync attempt 1 failed: \(error.localizedDescription, privacy: .public)")
+                }
+                // 其他音频 App 让出会话可能需要短暂过渡，串行队列上退避重试（不阻塞主线程）。
+                for attempt in 2...3 {
+                    Thread.sleep(forTimeInterval: 0.2)
+                    do {
+                        try session.setActive(true)
+                        logger.log("activatePlaybackAsync succeeded on attempt \(attempt, privacy: .public)")
+                        continuation.resume(returning: true)
+                        return
+                    } catch {
+                        logger.error("activatePlaybackAsync attempt \(attempt, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+                    }
+                }
+                continuation.resume(returning: false)
+            }
         }
     }
 }

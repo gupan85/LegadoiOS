@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import AVFoundation
 @testable import LegadoPlayback
 import LegadoCore
 
@@ -205,15 +206,15 @@ struct ReadAloudControllerTests {
             bookName: "样书", chapter: ch, totalChapters: 1, startPosition: 5,
             selection: .system, engine: engine, provider: { _ in nil }
         )
-        // title [0,1)、p0 [0,4)、p1 [4,8)→位置 5 落在「第二段。」；跳过标题与前一段
+        // title [0,1)、p0 [0,4)、p1 [4,8)→位置 5 落在「第二段。」的第 2 个字「二」；从「二」起读而非回段首
         #expect(controller.currentIndex == 2)
         #expect(controller.highlight?.chapterIndex == 3)
         #expect(controller.highlight?.itemID == "p3-1")
-        #expect(controller.highlight?.position == 4)
-        #expect(controller.highlight?.length == 4)
-        #expect(controller.highlight?.text == "第二段。")
-        #expect(engine.spoken.first?.text == "第二段。")
-        #expect(changes.last??.text == "第二段。")
+        #expect(controller.highlight?.position == 5)
+        #expect(controller.highlight?.length == 3)
+        #expect(controller.highlight?.text == "二段。")
+        #expect(engine.spoken.first?.text == "二段。")
+        #expect(changes.last??.text == "二段。")
 
         // 超出末尾 → 最后一项
         let engine2 = StubTTSEngine()
@@ -437,4 +438,382 @@ struct ReadAloudControllerTests {
         #expect(controller.state == .playing)
         controller.stop()
     }
+}
+
+@Suite("朗读按页起播：页首裁剪与标点跳过")
+@MainActor
+struct ReadAloudPageStartSlicingTests {
+
+    private func makeChapter(paragraphs: [String]) -> SpeechChapter {
+        // 正文 plainText 用 \n 连接，段落偏移按 UTF-16 累加（与 ContentProcessor 一致）。
+        var paras: [SpeechParagraph] = []
+        var pos = 0
+        for (i, text) in paragraphs.enumerated() {
+            if i > 0 { pos += 1 } // \n
+            paras.append(SpeechParagraph(id: "p\(i)", text: text, chapterPosition: pos))
+            pos += text.utf16.count
+        }
+        return SpeechChapter(chapterIndex: 0, title: "", paragraphs: paras)
+    }
+
+    @Test("纯函数：段中定位裁掉前缀并跳过首标点，保留尾部与 itemID")
+    func sliceKeepsTailAndSkipsLeadingPunctuation() {
+        let para = "前页文字。”新页首字开始朗读，直到段末。"
+        let base = 120
+        let item = SpeechItem(itemID: "p0", text: para, textStart: 0, chapterPosition: base)
+        let ns = para as NSString
+        let periodOffset = ns.range(of: "。”").location
+
+        // 页首刚好落在上一句的句号上 → 句号和右引号都跳过，从新页首字开始
+        let trimmed = ParagraphSpeechQueue.slicingStart(item, atChapterOffset: base + periodOffset)
+        #expect(trimmed?.text == "新页首字开始朗读，直到段末。")
+        #expect(trimmed?.itemID == "p0")
+        #expect(trimmed?.chapterPosition == base)
+        let expectedTextStart = periodOffset + 2
+        #expect(trimmed?.textStart == expectedTextStart)
+        #expect(trimmed?.canonicalPosition == base + expectedTextStart)
+        #expect((trimmed?.canonicalPosition ?? 0) + (trimmed?.utf16Length ?? 0) == base + ns.length)
+
+        // 页首是普通汉字 → 严格从该字开始，不跳字
+        let normalOffset = ns.range(of: "新").location
+        let exact = ParagraphSpeechQueue.slicingStart(item, atChapterOffset: base + normalOffset)
+        #expect(exact?.text == "新页首字开始朗读，直到段末。")
+        #expect(exact?.canonicalPosition == base + normalOffset)
+
+        // startPosition 早于 item 起点 → 原样保留
+        let untouched = ParagraphSpeechQueue.slicingStart(item, atChapterOffset: base - 5)
+        #expect(untouched == item)
+
+        // 起点已在 item 之外 / 只剩标点 → nil
+        #expect(ParagraphSpeechQueue.slicingStart(item, atChapterOffset: base + ns.length) == nil)
+    }
+
+    @Test("纯函数：代理对 emoji 不被切坏")
+    func sliceSurrogateSafety() {
+        let para = "前文😀后续。"
+        let ns = para as NSString
+        let emojiOffset = ns.range(of: "😀").location
+        let item = SpeechItem(itemID: "p0", text: para, textStart: 0, chapterPosition: 50)
+        // 故意把 chapterOffset 指向 emoji 的低代理上，结果仍应完整保留 emoji
+        let sliced = ParagraphSpeechQueue.slicingStart(item, atChapterOffset: 50 + emojiOffset + 1)
+        #expect(sliced?.text == "😀后续。")
+        #expect(sliced?.canonicalPosition == 50 + emojiOffset)
+    }
+
+    @Test("控制器：页首在段中时从新页起读且高亮落在页首，播完顺接后续段落")
+    func controllerStartsAtPageTopWithoutRegressing() async throws {
+        let engine = StubTTSEngine()
+        let controller = ReadAloudController()
+        let paraA = "旧页结尾两句。前一句还在旧页。”新页第一行从这里读起。"
+        let paraB = "紧接着的第二段完整内容。"
+        let ch = makeChapter(paragraphs: [paraA, paraB])
+        let pageTop = 100 + (paraA as NSString).range(of: "。”新").location
+        // 让段落 chapterPosition 固定为 100，便于断言
+        let adjusted = SpeechChapter(
+            chapterIndex: 0, title: "",
+            paragraphs: [
+                SpeechParagraph(id: "p0", text: paraA, chapterPosition: 100),
+                SpeechParagraph(id: "p1", text: paraB, chapterPosition: 100 + paraA.utf16.count + 1)
+            ]
+        )
+        _ = ch
+        controller.start(
+            bookName: "书", chapter: adjusted, totalChapters: 1,
+            startPosition: pageTop, selection: .system, engine: engine, provider: { _ in nil }
+        )
+        #expect(engine.spoken.count == 1)
+        #expect(engine.spoken.first?.text == "新页第一行从这里读起。")
+        let expectedStart = 100 + (paraA as NSString).range(of: "新页第一行").location
+        #expect(controller.highlight?.position == expectedStart)
+        #expect(controller.highlight?.length == "新页第一行从这里读起。".utf16.count)
+        #expect(controller.followReadAloudPosition)
+        #expect(controller.currentIndex == 0)
+
+        // 播完裁剪后的首段 → 完整接第二段，不漏字不重字
+        engine.finish()
+        #expect(controller.currentIndex == 1)
+        #expect(engine.spoken.last?.text == paraB)
+        controller.stop()
+    }
+
+    @Test("控制器：页首落在段末最后一个句号上时顺延到下一段")
+    func controllerAdvancesWhenOnlyTrailingPunctuationLeft() {
+        let engine = StubTTSEngine()
+        let controller = ReadAloudController()
+        let paraA = "上一段最后一个字"
+        let period = "。"
+        let paraB = "下一段第一句从这里开始。"
+        let adjusted = SpeechChapter(
+            chapterIndex: 0, title: "",
+            paragraphs: [
+                SpeechParagraph(id: "p0", text: paraA + period, chapterPosition: 0),
+                SpeechParagraph(id: "p1", text: paraB, chapterPosition: (paraA + period).utf16.count + 1)
+            ]
+        )
+        let pageTop = paraA.utf16.count // 恰好是段末“。”的位置
+        controller.start(
+            bookName: "书", chapter: adjusted, totalChapters: 1,
+            startPosition: pageTop, selection: .system, engine: engine, provider: { _ in nil }
+        )
+        #expect(controller.currentIndex == 1)
+        #expect(engine.spoken.first?.text == paraB)
+        #expect(controller.highlight?.position == adjusted.paragraphs[1].chapterPosition)
+        controller.stop()
+    }
+}
+
+/// 可控假 AVSpeechSynthesizer：记录调用与模拟底层状态变化，不真正发声。
+private final class FakeSynthClient: SpeechSynthesizerClient {
+    var isSpeaking = false
+    var isPaused = false
+    var utterances: [AVSpeechUtterance] = []
+    var continueCount = 0
+    var stopCount = 0
+    var pauseCount = 0
+
+    func speak(_ utterance: AVSpeechUtterance) {
+        utterances.append(utterance)
+        isSpeaking = true
+        isPaused = false
+    }
+    func stopSpeaking(at boundary: AVSpeechBoundary) -> Bool {
+        stopCount += 1
+        isSpeaking = false
+        isPaused = false
+        return true
+    }
+    func pauseSpeaking(at boundary: AVSpeechBoundary) -> Bool {
+        pauseCount += 1
+        if isSpeaking { isPaused = true }
+        return true
+    }
+    func continueSpeaking() -> Bool {
+        continueCount += 1
+        if isPaused { isPaused = false }
+        return true
+    }
+}
+
+@Suite("听书音频中断与系统取消恢复")
+@MainActor
+struct AudioInterruptionRecoveryTests {
+
+    @Test("底层非主动 didCancel 上报 interrupted，resume 在底层非暂停态时重读本句而非空转")
+    func systemCancelDoesNotLeaveFakePlayingState() throws {
+        let fake = FakeSynthClient()
+        let engine = SystemTTSEngine(synthesizer: fake)
+        var events: [TTSEngineEvent] = []
+        engine.onEvent = { events.append($0) }
+
+        engine.speak("当前句正文。", rate: 1.2)
+        #expect(fake.utterances.count == 1)
+        guard let current = fake.utterances.last else { return }
+
+        // 模拟被 Apple Music / 系统打断后底层直接取消 utterance（isPaused=false, isSpeaking=false）
+        fake.isSpeaking = false
+        fake.isPaused = false
+        engine.speechSynthesizer(AVSpeechSynthesizer(), didCancel: current)
+        #expect(events.last == .interrupted)
+
+        engine.resume()
+        // 底层已不在 isPaused，走重读兜底：重新 speak 同一文本，而不是调 continueSpeaking 空转
+        #expect(fake.utterances.count == 2)
+        #expect(fake.utterances.last?.speechString == "当前句正文。")
+        #expect(fake.continueCount == 0)
+    }
+
+    @Test("暂停恢复不再走 continueSpeaking 而是新起 utterance；主动 stop/speak 的旧 didCancel 不触发中断")
+    func intentionalStopDoesNotEmitInterruption() {
+        let fake = FakeSynthClient()
+        let engine = SystemTTSEngine(synthesizer: fake)
+        var events: [TTSEngineEvent] = []
+        engine.onEvent = { events.append($0) }
+
+        engine.speak("第一句。", rate: 1.0)
+        engine.pause()
+        engine.resume()
+        #expect(fake.continueCount == 0)
+        #expect(fake.pauseCount == 0)
+        #expect(fake.utterances.count == 2)
+        #expect(fake.utterances.last?.speechString == "第一句。")
+
+        // 主动停掉第一句并立刻说第二句：旧 utterance 的迟到 didCancel 不应打断新句
+        let old = fake.utterances[0]
+        engine.stop()
+        let eventsBeforeCancel = events.count
+        engine.speechSynthesizer(AVSpeechSynthesizer(), didCancel: old)
+        #expect(events.count == eventsBeforeCancel)
+
+        engine.speak("第二句。", rate: 1.0)
+        engine.stop()
+        let eventsAfterStop = events.count
+        if let last = fake.utterances.last {
+            engine.speechSynthesizer(AVSpeechSynthesizer(), didCancel: last)
+        }
+        #expect(events.count == eventsAfterStop)
+    }
+
+    @Test("控制器收到引擎 interrupted 时停在当前句转为暂停，恢复后重读同一句")
+    func controllerHandlesEngineInterruptionByPausingCurrentItem() throws {
+        let fake = FakeSynthClient()
+        let sysEngine = SystemTTSEngine(synthesizer: fake)
+        let controller = ReadAloudController()
+        let chapter = SpeechChapter(
+            chapterIndex: 0, title: "",
+            paragraphs: [
+                SpeechParagraph(id: "p0", text: "第一句内容。", chapterPosition: 0),
+                SpeechParagraph(id: "p1", text: "第二句内容。", chapterPosition: 6)
+            ]
+        )
+        controller.start(
+            bookName: "书", chapter: chapter, totalChapters: 1,
+            selection: .system, engine: sysEngine, provider: { _ in nil }
+        )
+        #expect(controller.state == .playing)
+        #expect(controller.currentIndex == 0)
+        // 取消掉首句 item（测试模拟引擎被打断后的推进或当前句取消）
+        guard let u = fake.utterances.last else { return }
+        fake.isSpeaking = false
+        fake.isPaused = false
+        sysEngine.speechSynthesizer(AVSpeechSynthesizer(), didCancel: u)
+        #expect(controller.state == .paused)
+        #expect(controller.currentIndex == 0) // 不跳下一句
+        #expect(controller.lastError == nil)
+
+        controller.resume()
+        #expect(controller.state == .playing)
+        #expect(fake.utterances.last?.speechString == "第一句内容。")
+        #expect(fake.utterances.count == 2)
+        controller.stop()
+    }
+
+    @Test("注入音频会话激活钩子后，起播与恢复都等钩子完成才发声，中途暂停会取消待发任务")
+    func controllerGatesSpeechOnAudioSessionActivator() async throws {
+        let gateLog = GateLog()
+        let stub = StubTTSEngine()
+        let controller = ReadAloudController()
+        controller.audioSessionActivator = {
+            gateLog.begin += 1
+            do {
+                try await Task.sleep(for: .milliseconds(60))
+            } catch {
+                return false // 任务被取消：直接返回，不计入完成次数
+            }
+            gateLog.end += 1
+            return gateLog.shouldSucceed
+        }
+
+        let chapter = SpeechChapter(
+            chapterIndex: 0, title: "",
+            paragraphs: [
+                SpeechParagraph(id: "p0", text: "第一段正文。", chapterPosition: 0),
+                SpeechParagraph(id: "p1", text: "第二段正文。", chapterPosition: 6)
+            ]
+        )
+        controller.start(
+            bookName: "书", chapter: chapter, totalChapters: 1,
+            selection: .system, engine: stub, provider: { _ in nil }
+        )
+        // start 返回的瞬间，会话钩子尚未完成 → 引擎还没收到 speak
+        #expect(stub.spoken.isEmpty)
+        #expect(controller.state == .playing)
+
+        let deadline = Date().addingTimeInterval(2)
+        while stub.spoken.isEmpty, Date() < deadline {
+            try await Task.sleep(for: .milliseconds(15))
+        }
+        #expect(stub.spoken.count == 1)
+        #expect(gateLog.end >= 1)
+
+        // 恢复场景：暂停后 resume 同样等会话激活后再调用引擎 resume
+        controller.pause()
+        #expect(controller.state == .paused)
+        let stubResumeBefore = stub.resumeCount
+        controller.resume()
+        #expect(stub.resumeCount == stubResumeBefore) // 未立即 resume
+        #expect(controller.state == .playing)
+        try await Task.sleep(for: .milliseconds(120))
+        #expect(stub.resumeCount == stubResumeBefore + 1)
+
+        // 暂停打断等待中的激活：任务被取消，恢复暂停后绝不漏声或补发声
+        controller.pause()
+        controller.start(
+            bookName: "书", chapter: chapter, totalChapters: 1,
+            selection: .system, engine: stub, provider: { _ in nil }
+        )
+        controller.pause()
+        try await Task.sleep(for: .milliseconds(120))
+        #expect(controller.state == .paused)
+        #expect(gateLog.begin > gateLog.end) // 有任务被中途取消未完成
+        controller.stop()
+    }
+
+    @Test("被打断但未回调 didCancel（底层仍卡 isPaused）时，暂停恢复不用 continueSpeaking，而在新实例按字位续读")
+    func interruptedStuckPausedSynthResumesOnFreshInstanceFromSpokenOffset() {
+        let box = SynthListBox()
+        let engine = SystemTTSEngine(synthesizerFactory: {
+            let fake = FakeSynthClient()
+            box.items.append(fake)
+            return fake
+        })
+        #expect(box.items.count == 1)
+        let first = box.items[0]
+        let text = "前半句已经读过了，后半句从这里继续。"
+        engine.speak(text, rate: 1.0)
+        #expect(first.utterances.count == 1) // 干净未用实例直接复用
+        guard let utterance = first.utterances.first else { return }
+
+        // 模拟已经念到「后半句」起点
+        let resumeCharOffset = (text as NSString).range(of: "后").location
+        engine.speechSynthesizer(AVSpeechSynthesizer(), didStart: utterance)
+        engine.speechSynthesizer(AVSpeechSynthesizer(), willSpeakRangeOfSpeechString: NSRange(location: resumeCharOffset, length: 2), utterance: utterance)
+
+        // Apple Music 抢占打断：外部通知先走 pause（硬停），底层处于被抢占状态
+        engine.pause()
+        #expect(first.stopCount >= 1)
+        #expect(first.pauseCount == 0)
+        // 模拟部分系统版本中打断结束后合成器异常残留 isPaused = true 的竞态
+        first.isPaused = true
+
+        engine.resume()
+        #expect(first.continueCount == 0) // 绝不 continueSpeaking
+        #expect(box.items.count == 2) // 换了一个全新的底层合成器
+        let second = box.items[1]
+        #expect(second.utterances.count == 1)
+        #expect(second.utterances.first?.speechString == "后半句从这里继续。")
+    }
+
+    @Test("音频会话激活返回 false 时控制器落回暂停且不发声，不报假 playing")
+    func controllerPausesInsteadOfFakePlayingWhenSessionActivationFails() async throws {
+        let stub = StubTTSEngine()
+        let controller = ReadAloudController()
+        controller.audioSessionActivator = { false }
+        let chapter = SpeechChapter(
+            chapterIndex: 0, title: "",
+            paragraphs: [SpeechParagraph(id: "p0", text: "第一句正文内容。", chapterPosition: 0)]
+        )
+        controller.start(
+            bookName: "书", chapter: chapter, totalChapters: 1,
+            selection: .system, engine: stub, provider: { _ in nil }
+        )
+        let deadline = Date().addingTimeInterval(1)
+        while controller.state == .playing, Date() < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(controller.state == .paused)
+        #expect(stub.spoken.isEmpty)
+        #expect(controller.lastError != nil)
+    }
+}
+
+@MainActor
+private final class GateLog {
+    var shouldSucceed = true
+    var begin = 0
+    var end = 0
+}
+
+@MainActor
+private final class SynthListBox {
+    var items: [FakeSynthClient] = []
 }
