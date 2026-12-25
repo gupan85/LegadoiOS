@@ -353,14 +353,22 @@ private struct ReaderTipTemplateEditor: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                        .accessibilityIdentifier("settings.tip.editor.cancel")
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .accessibilityLabel("取消")
+                    .accessibilityIdentifier("settings.tip.editor.cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") {
+                    Button {
                         onSave(draft)
                         dismiss()
+                    } label: {
+                        Image(systemName: "checkmark")
                     }
+                    .accessibilityLabel("保存")
                     .accessibilityIdentifier("settings.tip.editor.save")
                 }
             }

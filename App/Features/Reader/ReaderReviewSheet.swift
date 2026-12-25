@@ -37,14 +37,20 @@ struct ReaderReviewSheet: View {
                             draft = ""
                             review.closeDetail()
                         } label: {
-                            Label("本章", systemImage: "chevron.left")
+                            Image(systemName: "chevron.left")
                         }
+                        .accessibilityLabel("本章")
                         .accessibilityIdentifier("review.backToOverview")
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
-                        .accessibilityIdentifier("reader.reviews.done")
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "checkmark")
+                    }
+                    .accessibilityLabel("完成")
+                    .accessibilityIdentifier("reader.reviews.done")
                 }
             }
         }

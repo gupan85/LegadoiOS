@@ -394,6 +394,8 @@ private struct ReaderChrome: View {
     let colors: ReaderColors
     let safeInsets: EdgeInsets
     let onClose: () -> Void
+    /// 拖动本章进度条时的预览页下标（未拖动为 nil）。
+    @State private var chapterPreviewPage: Int?
 
     var body: some View {
         ZStack {
@@ -500,23 +502,35 @@ private struct ReaderChrome: View {
     }
 
     private var bottomBar: some View {
-        VStack(spacing: 10) {
-            VStack(spacing: 5) {
+        let pageCount = max(1, model.pages.count)
+        let shownPage = min(max(0, chapterPreviewPage ?? model.pageIndex), pageCount - 1) + 1
+        return VStack(spacing: 10) {
+            VStack(spacing: 10) {
                 HStack(spacing: 8) {
                     Text(model.chapterTitle.isEmpty ? "第 \(model.chapterIndex + 1) 章" : model.chapterTitle)
-                        .font(.caption)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(colors.text)
                         .lineLimit(1)
                     Spacer(minLength: 8)
-                    Text("\(min(model.pageIndex, max(0, model.pages.count - 1)) + 1)/\(max(1, model.pages.count))")
-                        .font(.caption.monospacedDigit())
+                    Text("\(shownPage)/\(pageCount)")
+                        .font(.footnote.monospacedDigit())
+                        .foregroundStyle(chapterPreviewPage != nil ? colors.accent : colors.tip)
                 }
-                .foregroundStyle(colors.tip)
-                ProgressView(value: model.chapterProgress)
-                    .progressViewStyle(.linear)
-                    .tint(colors.accent)
+                ChapterScrubber(
+                    pageCount: pageCount,
+                    pageIndex: model.pageIndex,
+                    accent: colors.accent,
+                    trackColor: colors.tip.opacity(0.2),
+                    previewPage: $chapterPreviewPage,
+                    onSeek: { model.jumpToPage($0) }
+                )
             }
 
             playbackRow
+
+            Rectangle()
+                .fill(colors.tip.opacity(0.15))
+                .frame(height: 0.5)
 
             HStack(spacing: 4) {
                 barButton("目录", icon: "list.bullet", id: "reader.toc") { model.openSheet(.toc) }
@@ -527,43 +541,48 @@ private struct ReaderChrome: View {
                 barButton("替换", icon: "wand.and.stars", id: "reader.replace") { model.openSheet(.replace) }
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.top, 12)
-        .padding(.bottom, 10)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .padding(.horizontal, 16)
+        .padding(.top, 16)
+        .padding(.bottom, 14)
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
     }
 
-    /// 播放控制行：停止 — 上一章/上一句/播放暂停/下一句/下一章 — 朗读设置（纯图标，播放中强调色）。
+    /// 播放控制行：停止（左端弱化）— 上一章/上一句/播放暂停/下一句/下一章（居中成组）— 朗读设置。
     private var playbackRow: some View {
         let aloud = model.app.readAloud
         return HStack(spacing: 0) {
-            transportButton("stop.fill", label: "停止", id: "reader.aloud.stop", enabled: model.isReadAloudActive) {
+            transportButton("stop.fill", label: "停止", id: "reader.aloud.stop", enabled: model.isReadAloudActive, fontSize: 20, width: 40, muted: true) {
                 model.stopReadAloud()
             }
             Spacer(minLength: 4)
-            transportButton("backward.end.fill", label: "上一章", id: "reader.aloud.prevChapter", enabled: model.isReadAloudActive && aloud.canGoPrevChapter) {
-                aloud.previousChapter()
-            }
-            transportButton("backward.frame.fill", label: "上一句", id: "reader.aloud.prevSentence", enabled: model.isReadAloudActive && aloud.canGoPrevItem) {
-                _ = aloud.previousSentence()
-            }
-            transportButton(
-                model.isReadAloudPlaying ? "pause.fill" : "play.fill",
-                label: model.isReadAloudPlaying ? "暂停" : "播放",
-                id: "reader.aloud.playPause",
-                enabled: true,
-                prominent: true
-            ) {
-                model.handleReadAloudPlayPause()
-            }
-            transportButton("forward.frame.fill", label: "下一句", id: "reader.aloud.nextSentence", enabled: model.isReadAloudActive && aloud.canGoNextItem) {
-                _ = aloud.nextSentence()
-            }
-            transportButton("forward.end.fill", label: "下一章", id: "reader.aloud.nextChapter", enabled: model.isReadAloudActive && aloud.canGoNextChapter) {
-                aloud.nextChapter()
+            HStack(spacing: 2) {
+                transportButton("backward.end.fill", label: "上一章", id: "reader.aloud.prevChapter", enabled: model.isReadAloudActive && aloud.canGoPrevChapter, fontSize: 26, width: 42) {
+                    aloud.previousChapter()
+                }
+                transportButton("backward.frame.fill", label: "上一句", id: "reader.aloud.prevSentence", enabled: model.isReadAloudActive && aloud.canGoPrevItem, fontSize: 26, width: 42) {
+                    _ = aloud.previousSentence()
+                }
+                transportButton(
+                    model.isReadAloudPlaying ? "pause.fill" : "play.fill",
+                    label: model.isReadAloudPlaying ? "暂停" : "播放",
+                    id: "reader.aloud.playPause",
+                    enabled: true,
+                    fontSize: 35,
+                    weight: .semibold,
+                    width: 52,
+                    height: 52
+                ) {
+                    model.handleReadAloudPlayPause()
+                }
+                transportButton("forward.frame.fill", label: "下一句", id: "reader.aloud.nextSentence", enabled: model.isReadAloudActive && aloud.canGoNextItem, fontSize: 26, width: 42) {
+                    _ = aloud.nextSentence()
+                }
+                transportButton("forward.end.fill", label: "下一章", id: "reader.aloud.nextChapter", enabled: model.isReadAloudActive && aloud.canGoNextChapter, fontSize: 26, width: 42) {
+                    aloud.nextChapter()
+                }
             }
             Spacer(minLength: 4)
-            transportButton("waveform", label: "朗读", id: "reader.readAloud", enabled: true, active: model.isReadAloudPlaying) {
+            transportButton("waveform", label: "朗读", id: "reader.readAloud", enabled: true, fontSize: 20, width: 40, active: model.isReadAloudPlaying) {
                 model.openSheet(.readAloud)
             }
         }
@@ -574,15 +593,19 @@ private struct ReaderChrome: View {
         label: String,
         id: String,
         enabled: Bool,
-        prominent: Bool = false,
+        fontSize: CGFloat,
+        weight: Font.Weight = .medium,
+        width: CGFloat = 44,
+        height: CGFloat = 48,
         active: Bool = false,
+        muted: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(prominent ? .title3.weight(.semibold) : .body)
-                .foregroundStyle(active ? colors.accent : (enabled ? colors.text : colors.tip.opacity(0.45)))
-                .frame(width: 40, height: 44)
+                .font(.system(size: fontSize, weight: weight))
+                .foregroundStyle(active ? colors.accent : (enabled ? (muted ? colors.tip : colors.text) : colors.tip.opacity(0.45)))
+                .frame(width: width, height: height)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -593,21 +616,80 @@ private struct ReaderChrome: View {
 
     private func barButton(_ title: String, icon: String, id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(spacing: 4) {
+            VStack(spacing: 3) {
                 Image(systemName: icon)
                     .font(.body.weight(.medium))
-                    .frame(height: 22)
+                    .frame(height: 20)
                 Text(title)
-                    .font(.caption2)
+                    .font(.caption)
             }
             .foregroundStyle(colors.text)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 6)
+            .padding(.vertical, 5)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
         .accessibilityIdentifier(id)
+    }
+}
+
+/// Apple Music 风格胶囊本章进度条：常态 8pt、拖动 12pt，点按或拖动在本章内跳页，松手才提交跳页。
+private struct ChapterScrubber: View {
+    let pageCount: Int
+    let pageIndex: Int
+    let accent: Color
+    let trackColor: Color
+    @Binding var previewPage: Int?
+    let onSeek: (Int) -> Void
+
+    private var isDragging: Bool { previewPage != nil }
+    private var trackHeight: CGFloat { isDragging ? 12 : 8 }
+    private var displayedIndex: Int { min(max(0, previewPage ?? pageIndex), pageCount - 1) }
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(trackColor)
+                Capsule()
+                    .fill(accent)
+                    .frame(width: min(proxy.size.width, max(trackHeight, proxy.size.width * CGFloat(displayedIndex + 1) / CGFloat(pageCount))))
+            }
+            .frame(width: proxy.size.width, height: trackHeight)
+            .frame(height: 28)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        previewPage = targetPage(x: value.location.x, width: proxy.size.width)
+                    }
+                    .onEnded { value in
+                        let target = targetPage(x: value.location.x, width: proxy.size.width)
+                        previewPage = nil
+                        onSeek(target)
+                    }
+            )
+        }
+        .frame(height: 28)
+        .animation(.snappy(duration: 0.15), value: isDragging)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("本章进度")
+        .accessibilityValue("\(displayedIndex + 1)/\(pageCount)")
+        .accessibilityAdjustableAction { direction in
+            let current = min(max(0, pageIndex), pageCount - 1)
+            switch direction {
+            case .increment: onSeek(min(pageCount - 1, current + 1))
+            case .decrement: onSeek(max(0, current - 1))
+            @unknown default: break
+            }
+        }
+        .accessibilityIdentifier("reader.chapterProgress")
+    }
+
+    private func targetPage(x: CGFloat, width: CGFloat) -> Int {
+        guard pageCount > 1, width > 0 else { return 0 }
+        let fraction = min(1, max(0, x / width))
+        return min(pageCount - 1, Int(fraction * CGFloat(pageCount)))
     }
 }
 

@@ -455,8 +455,13 @@ private struct PdfOutlineSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
-                        .accessibilityIdentifier("pdf.outline.done")
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "checkmark")
+                    }
+                    .accessibilityLabel("完成")
+                    .accessibilityIdentifier("pdf.outline.done")
                 }
             }
         }
@@ -492,10 +497,13 @@ private struct PdfPageJumpSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") {
+                    Button {
                         model.jumpPageText = ""
                         model.showPageJump = false
+                    } label: {
+                        Image(systemName: "xmark")
                     }
+                    .accessibilityLabel("取消")
                     .accessibilityIdentifier("pdf.pageCancel")
                 }
             }

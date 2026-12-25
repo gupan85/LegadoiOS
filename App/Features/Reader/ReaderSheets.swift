@@ -88,11 +88,14 @@ struct ReaderTocSheet: View {
                 }
                 .toolbar {
                     ToolbarItemGroup(placement: .topBarLeading) {
-                        Button("当前") {
+                        Button {
                             withAnimation(.easeOut(duration: 0.2)) {
                                 scrollToCurrentRow(using: proxy)
                             }
+                        } label: {
+                            Image(systemName: "location")
                         }
+                        .accessibilityLabel("当前")
                         .accessibilityHint("定位到当前章节")
                         .accessibilityIdentifier("toc.locate")
                         Button {
@@ -113,7 +116,13 @@ struct ReaderTocSheet: View {
             .searchable(text: $filter, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索章节")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "checkmark")
+                    }
+                    .accessibilityLabel("完成")
+                    .accessibilityIdentifier("toc.done")
                 }
             }
         }
@@ -211,7 +220,13 @@ struct ReaderBookmarksSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "checkmark")
+                    }
+                    .accessibilityLabel("完成")
+                    .accessibilityIdentifier("bookmarks.done")
                 }
             }
         }
@@ -306,7 +321,13 @@ struct ReaderProgressSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "checkmark")
+                    }
+                    .accessibilityLabel("完成")
+                    .accessibilityIdentifier("progress.done")
                 }
             }
             .onAppear { chapterSlider = Double(model.chapterIndex) }
@@ -364,7 +385,7 @@ struct ReaderProgressSheet: View {
                     get: { Double(min(model.pageIndex, pageCount - 1)) },
                     set: { newValue in model.jumpToPage(Int(newValue.rounded())) }
                 ),
-                in: 0...Double(pageCount - 1),
+                in: 0...Double(max(1, pageCount - 1)),
                 step: 1
             )
             .tint(colors.accent)
@@ -386,7 +407,7 @@ struct ReaderProgressSheet: View {
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(colors.tip)
             }
-            Slider(value: $chapterSlider, in: 0...Double(chapterCount - 1), step: 1) { editing in
+            Slider(value: $chapterSlider, in: 0...Double(max(1, chapterCount - 1)), step: 1) { editing in
                 if !editing {
                     model.jumpToChapter(Int(chapterSlider.rounded()))
                 }
@@ -459,7 +480,13 @@ struct ReaderSettingsSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "checkmark")
+                    }
+                    .accessibilityLabel("完成")
+                    .accessibilityIdentifier("settings.done")
                 }
             }
             .tint(colors.accent)
@@ -923,7 +950,13 @@ struct ReaderReplaceSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "checkmark")
+                    }
+                    .accessibilityLabel("完成")
+                    .accessibilityIdentifier("replace.done")
                 }
             }
             .task(id: taskKey) { await reloadPreview() }
@@ -1292,8 +1325,13 @@ struct ReaderHighlightsSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
-                        .accessibilityIdentifier("reader.highlights.done")
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "checkmark")
+                    }
+                    .accessibilityLabel("完成")
+                    .accessibilityIdentifier("reader.highlights.done")
                 }
             }
         }
@@ -1445,13 +1483,23 @@ struct ReaderSearchSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     if model.searchPhase.isSearching {
-                        Button("停止") { model.cancelSearch() }
-                            .accessibilityIdentifier("reader.search.stop")
+                        Button {
+                            model.cancelSearch()
+                        } label: {
+                            Image(systemName: "xmark")
+                        }
+                        .accessibilityLabel("停止")
+                        .accessibilityIdentifier("reader.search.stop")
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
-                        .accessibilityIdentifier("reader.search.done")
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "checkmark")
+                    }
+                    .accessibilityLabel("完成")
+                    .accessibilityIdentifier("reader.search.done")
                 }
             }
         }
@@ -1664,8 +1712,13 @@ struct ReaderReadAloudSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
-                        .accessibilityIdentifier("reader.aloud.done")
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "checkmark")
+                    }
+                    .accessibilityLabel("完成")
+                    .accessibilityIdentifier("reader.aloud.done")
                 }
             }
         }
