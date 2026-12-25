@@ -90,9 +90,12 @@ struct ExploreView: View {
     private var toolbarContent: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
             if model.submittedQuery.isEmpty, !exploreSources.isEmpty {
-                Button(isBatchSelecting ? "完成" : "批量") {
+                Button {
                     isBatchSelecting.toggle()
                     selectedBookIDs.removeAll()
+                } label: {
+                    // 用图标形式：在 iPhone Duo 右侧竖向栏中图标项才会迁入；Label 保留「批量/完成」无障碍名称供测试与读屏使用。
+                    Label(isBatchSelecting ? "完成" : "批量", systemImage: isBatchSelecting ? "checkmark" : "checklist")
                 }
             }
         }

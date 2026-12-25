@@ -218,8 +218,10 @@ struct HTTPLogListView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("刷新") {
+                Button {
                     Task { @MainActor in snapshots = await app.httpLogSnapshots() }
+                } label: {
+                    Label("刷新", systemImage: "arrow.clockwise")
                 }
                 .accessibilityIdentifier("httpLogs.refresh")
             }

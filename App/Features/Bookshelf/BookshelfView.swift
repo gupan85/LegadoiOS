@@ -549,11 +549,14 @@ struct BookshelfView: View {
     private var toolbarContent: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
             if !app.books.isEmpty {
-                Button(editMode.isEditing ? "完成" : "编辑") {
+                Button {
                     withAnimation(.snappy) {
                         editMode = editMode.isEditing ? .inactive : .active
                         if !editMode.isEditing { selection.removeAll() }
                     }
+                } label: {
+                    // 用图标形式：在 iPhone Duo 右侧竖向栏中图标项才会迁入，纯文本会留在顶部横向栏。
+                    Label(editMode.isEditing ? "完成" : "编辑", systemImage: editMode.isEditing ? "checkmark" : "pencil")
                 }
                 .accessibilityIdentifier("bookshelf.edit")
             }
