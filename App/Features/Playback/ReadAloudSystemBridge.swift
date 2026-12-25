@@ -160,19 +160,12 @@ final class ReadAloudSystemBridge: NSObject, @unchecked Sendable {
 
     // MARK: - Audio session & Now Playing
 
-    /// 控制器状态变化时同步：播放时激活 `.playback` 会话并刷新锁屏信息；空闲时清理并释放会话。
+    /// 控制器状态变化时同步：锁屏信息与远程控制事件在主线程即时刷新；
+    /// 音频会话配置与激活/释放放到专用后台串行队列，避免主线程在会话激活时调用 `setCategory` 阻塞。
     func syncSystemState() {
         let center = MPNowPlayingInfoCenter.default()
-        let session = AVAudioSession.sharedInstance()
         if controller.isActive {
-            do {
-                try session.setCategory(.playback, mode: .spokenAudio, options: [])
-                if controller.state == .playing || controller.state == .loading {
-                    Self.activateSession(session)
-                }
-            } catch {
-                // 模拟器/音频会话不可用时忽略，不影响逻辑状态
-            }
+            AudioSessionCoordinator.sync(activatePlayback: controller.state == .playing || controller.state == .loading)
             let rate: Double = controller.playbackRate
             let playbackRate: Double = controller.state == .playing ? rate : 0.0
             let isPlaying = controller.state == .playing
@@ -192,29 +185,32 @@ final class ReadAloudSystemBridge: NSObject, @unchecked Sendable {
             center.nowPlayingInfo = nil
             center.playbackState = .stopped
             UIApplication.shared.endReceivingRemoteControlEvents()
-            Self.deactivateSession(session)
+            AudioSessionCoordinator.release()
         }
     }
+}
 
-    /// 激活音频会话：iOS 27+ 使用异步 API 避免阻塞主线程；旧系统放到后台队列。
-    private static func activateSession(_ session: AVAudioSession) {
-        if #available(iOS 27.0, *) {
-            session.activate(options: []) { _, _ in }
-        } else {
-            DispatchQueue.global(qos: .userInitiated).async {
+/// 音频会话串行配置器：所有 `setCategory`/`setActive` 都在专用后台队列执行，主线程零阻塞；
+/// 串行顺序保证快速连续播放/暂停/停止/切章时会话操作严格按序生效（先配 category，再 setActive）。
+private enum AudioSessionCoordinator {
+    private static let queue = DispatchQueue(label: "legado.readaloud.audio-session", qos: .userInitiated)
+
+    static func sync(activatePlayback: Bool) {
+        queue.async {
+            let session = AVAudioSession.sharedInstance()
+            // 仅在分类/模式不匹配时调用 setCategory：暂停等状态变化不会重复重配已激活的会话
+            if session.category != .playback || session.mode != .spokenAudio {
+                try? session.setCategory(.playback, mode: .spokenAudio, options: [])
+            }
+            if activatePlayback {
                 try? session.setActive(true)
             }
         }
     }
 
-    /// 释放音频会话：iOS 27+ 使用异步 API；旧系统放到后台队列，不卡主线程。
-    private static func deactivateSession(_ session: AVAudioSession) {
-        if #available(iOS 27.0, *) {
-            session.deactivate(options: [.notifyOthersOnDeactivation]) { _, _ in }
-        } else {
-            DispatchQueue.global(qos: .utility).async {
-                try? session.setActive(false, options: .notifyOthersOnDeactivation)
-            }
+    static func release() {
+        queue.async {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         }
     }
 }
