@@ -26,11 +26,11 @@ public struct ThemeConfig: Codable, Sendable, Hashable, Identifiable {
     public static let defaults: [ThemeConfig] = [
         ThemeConfig(themeName: "默认", primaryColor: "#795548", accentColor: "#E53935", backgroundColor: "#F5F5F5", bottomBackground: "#EEEEEE"),
         ThemeConfig(themeName: "典雅蓝", primaryColor: "#03A9F4", accentColor: "#03A9F4", backgroundColor: "#F5F5F5", bottomBackground: "#EEEEEE"),
+        ThemeConfig(themeName: "勃艮第红", primaryColor: "#AD1457", accentColor: "#AD1457", backgroundColor: "#FAF6F7", bottomBackground: "#F3ECEE"),
         ThemeConfig(themeName: "黑白", isNightTheme: true, primaryColor: "#303030", accentColor: "#E0E0E0", backgroundColor: "#424242", bottomBackground: "#424242"),
         ThemeConfig(themeName: "A屏黑", isNightTheme: true, primaryColor: "#000000", accentColor: "#FFFFFF", backgroundColor: "#000000", bottomBackground: "#000000"),
         ThemeConfig(themeName: "莫奈亮光", primaryColor: "#5B6C8F", accentColor: "#C96F5B", backgroundColor: "#F4F1EA", bottomBackground: "#E9E4D8"),
-        ThemeConfig(themeName: "莫奈柔光", isNightTheme: true, primaryColor: "#8C9BB8", accentColor: "#E2A08F", backgroundColor: "#1C1E24", bottomBackground: "#262932"),
-        ThemeConfig(themeName: "典雅玫红", primaryColor: "#AD1457", accentColor: "#AD1457", backgroundColor: "#FAF6F7", bottomBackground: "#F3ECEE")
+        ThemeConfig(themeName: "莫奈柔光", isNightTheme: true, primaryColor: "#8C9BB8", accentColor: "#E2A08F", backgroundColor: "#1C1E24", bottomBackground: "#262932")
     ]
 }
 

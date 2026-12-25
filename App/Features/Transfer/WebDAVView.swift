@@ -53,6 +53,7 @@ struct WebDAVView: View {
                         } label: {
                             Label("删除", systemImage: "trash")
                         }
+                        .legadoDestructiveAction()
                     }
                 }
                 Button {

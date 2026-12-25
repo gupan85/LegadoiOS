@@ -66,6 +66,7 @@ struct RssSourceListView: View {
                                 } label: {
                                     Label("删除", systemImage: "trash")
                                 }
+                                .legadoDestructiveAction()
                                 Button {
                                     editingSource = source
                                 } label: {
@@ -108,6 +109,7 @@ struct RssSourceListView: View {
                                 } label: {
                                     Label("删除", systemImage: "trash")
                                 }
+                                .legadoDestructiveAction()
                             }
                     }
                 } footer: {

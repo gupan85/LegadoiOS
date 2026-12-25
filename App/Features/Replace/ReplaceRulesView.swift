@@ -113,6 +113,7 @@ struct ReplaceRulesView: View {
             } label: {
                 Label("删除", systemImage: "trash")
             }
+            .legadoDestructiveAction()
             .accessibilityIdentifier("replaceRules.delete.\(rule.id)")
             Button {
                 editingRule = rule

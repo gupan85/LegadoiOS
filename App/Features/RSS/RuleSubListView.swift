@@ -212,6 +212,7 @@ struct RuleSubListView: View {
             } label: {
                 Label("删除", systemImage: "trash")
             }
+            .legadoDestructiveAction()
             Button {
                 editingSub = sub
             } label: {
@@ -241,6 +242,7 @@ struct RuleSubListView: View {
             } label: {
                 Label("删除", systemImage: "trash")
             }
+            .legadoDestructiveAction()
         }
     }
 

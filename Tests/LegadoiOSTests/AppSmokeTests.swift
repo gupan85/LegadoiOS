@@ -62,7 +62,7 @@ struct AppSmokeTests {
         app.selectTheme(named: "黑白")
         #expect(app.settings.appearanceMode == .system)
         app.updateSettings { $0.appearanceMode = .eink }
-        app.selectTheme(named: "典雅玫红")
+        app.selectTheme(named: "勃艮第红")
         #expect(app.settings.appearanceMode == .eink)
     }
 

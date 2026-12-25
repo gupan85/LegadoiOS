@@ -167,6 +167,7 @@ struct TxtTocRulesView: View {
             } label: {
                 Label("删除", systemImage: "trash")
             }
+            .legadoDestructiveAction()
             Button {
                 editingRule = rule
             } label: {
@@ -191,6 +192,7 @@ struct TxtTocRulesView: View {
             } label: {
                 Label("删除", systemImage: "trash")
             }
+            .legadoDestructiveAction()
         }
     }
 

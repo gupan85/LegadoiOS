@@ -198,6 +198,7 @@ struct HighlightRulesView: View {
             } label: {
                 Label("删除", systemImage: "trash")
             }
+            .legadoDestructiveAction()
             .accessibilityIdentifier("highlightRules.delete.\(rule.id)")
             Button {
                 editingRule = rule

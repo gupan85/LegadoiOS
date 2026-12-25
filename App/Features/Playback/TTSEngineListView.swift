@@ -206,6 +206,7 @@ struct TTSEngineListView: View {
             } label: {
                 Label("删除", systemImage: "trash")
             }
+            .legadoDestructiveAction()
             .accessibilityIdentifier("ttsEngines.delete.\(engine.id)")
             Button {
                 editorTarget = EditorTarget(engine: engine)

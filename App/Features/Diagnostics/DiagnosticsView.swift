@@ -56,6 +56,7 @@ struct DiagnosticsView: View {
             } label: {
                 Label("清空 HTTP 日志", systemImage: "trash")
             }
+            .legadoDestructiveAction()
             .accessibilityIdentifier("diagnostics.httpLogClear")
             .disabled(httpLogCount == 0)
         } header: {
@@ -161,6 +162,7 @@ struct DiagnosticsView: View {
             } label: {
                 Label("清空诊断日志", systemImage: "trash")
             }
+            .legadoDestructiveAction()
             .accessibilityIdentifier("diagnostics.crashClear")
             .disabled(crashEntries.isEmpty)
         } header: {

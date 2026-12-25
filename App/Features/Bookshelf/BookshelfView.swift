@@ -260,6 +260,7 @@ struct BookshelfView: View {
                             } label: {
                                 Label("删除分组", systemImage: "trash")
                             }
+                            .legadoDestructiveAction()
                         }
                     }
                 }
@@ -377,6 +378,7 @@ struct BookshelfView: View {
                         } label: {
                             Label("移除", systemImage: "trash")
                         }
+                        .legadoDestructiveAction()
                         Button {
                             path.append(AppRoute.toc(book))
                         } label: {
@@ -696,6 +698,7 @@ struct BookshelfView: View {
         } label: {
             Label("移出书架", systemImage: "trash")
         }
+        .legadoDestructiveAction()
     }
 
     // MARK: - Actions

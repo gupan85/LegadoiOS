@@ -172,6 +172,7 @@ struct KeyboardAssistView: View {
                             } label: {
                                 Label("删除", systemImage: "trash")
                             }
+                            .legadoDestructiveAction()
                             .accessibilityIdentifier("keyboardAssist.delete.\(assist.id)")
                         }
                     }
@@ -181,6 +182,7 @@ struct KeyboardAssistView: View {
                 } label: {
                     Label("恢复默认辅助按键", systemImage: "arrow.counterclockwise")
                 }
+                .legadoDestructiveAction()
                 .accessibilityIdentifier("keyboardAssist.reset")
             } header: {
                 Text("按键列表")

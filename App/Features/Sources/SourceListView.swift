@@ -64,6 +64,7 @@ struct SourceListView: View {
                                 } label: {
                                     Label("删除", systemImage: "trash")
                                 }
+                                .legadoDestructiveAction()
                                 Button {
                                     debugSource = source
                                 } label: {
@@ -94,6 +95,7 @@ struct SourceListView: View {
                                 } label: {
                                     Label("删除", systemImage: "trash")
                                 }
+                                .legadoDestructiveAction()
                             }
                     }
                     .onMove(perform: moveSources)
@@ -288,6 +290,7 @@ struct SourceListView: View {
             } label: {
                 Label("删除", systemImage: "trash")
             }
+            .legadoDestructiveAction()
         }
         .font(.subheadline)
         .padding(.horizontal, 20)

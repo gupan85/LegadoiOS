@@ -104,14 +104,14 @@ struct ThemeContrastTests {
         }
     }
 
-    @Test("典雅蓝使用蓝色 accent 且新增典雅玫红主题")
+    @Test("典雅蓝使用蓝色 accent 且新增勃艮第红主题")
     func blueAndRoseThemes() {
         let blue = ThemeConfig.defaults.first { $0.themeName == "典雅蓝" }!
         #expect(blue.accentColor == "#03A9F4")
         let blueLight = LegadoTheme.resolve(theme: blue, mode: .light, systemIsDark: false)
         #expect(contrast(blueLight.accent, blueLight.surface) >= 3.7)
-        let rose = ThemeConfig.defaults.first { $0.themeName == "典雅玫红" }
+        let rose = ThemeConfig.defaults.first { $0.themeName == "勃艮第红" }
         #expect(rose?.accentColor == "#AD1457")
-        #expect(ThemeConfig.defaults.filter { $0.themeName == "典雅玫红" }.count == 1)
+        #expect(ThemeConfig.defaults.filter { $0.themeName == "勃艮第红" }.count == 1)
     }
 }

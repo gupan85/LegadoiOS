@@ -224,6 +224,7 @@ struct RSSView: View {
                         } label: {
                             Label("取消收藏", systemImage: "star.slash")
                         }
+                        .legadoDestructiveAction()
                     }
                     .contextMenu {
                         Button {
@@ -236,6 +237,7 @@ struct RSSView: View {
                         } label: {
                             Label("取消收藏", systemImage: "star.slash")
                         }
+                        .legadoDestructiveAction()
                     }
                 }
             } header: {
@@ -276,6 +278,7 @@ struct RSSView: View {
                         } label: {
                             Label("删除", systemImage: "trash")
                         }
+                        .legadoDestructiveAction()
                     }
                     .contextMenu {
                         Button {
@@ -288,6 +291,7 @@ struct RSSView: View {
                         } label: {
                             Label("删除记录", systemImage: "trash")
                         }
+                        .legadoDestructiveAction()
                     }
                 }
             } header: {
@@ -405,6 +409,7 @@ struct RSSView: View {
             } label: {
                 Label("删除缓存", systemImage: "trash")
             }
+            .legadoDestructiveAction()
             Button {
                 Task { await toggleRead(article) }
             } label: {
@@ -440,6 +445,7 @@ struct RSSView: View {
             } label: {
                 Label("删除缓存", systemImage: "trash")
             }
+            .legadoDestructiveAction()
         }
         .accessibilityIdentifier("rss.article.\(article.link)")
     }
