@@ -27,7 +27,7 @@ struct LayoutArchiveView: View {
                 Button {
                     exportArchive()
                 } label: {
-                    Label("生成排版包（zip）", systemImage: "square.and.arrow.down")
+                    Label("生成排版包（zip）", systemImage: "zipper.page")
                 }
                 .accessibilityIdentifier("layoutArchive.export")
                 if let exportURL {
@@ -45,7 +45,7 @@ struct LayoutArchiveView: View {
                 Button {
                     showImporter = true
                 } label: {
-                    Label("从文件导入排版 zip", systemImage: "square.and.arrow.up.on.square")
+                    Label("从文件导入排版 zip", systemImage: "square.and.arrow.down.on.square")
                 }
                 .accessibilityIdentifier("layoutArchive.import")
             } header: {

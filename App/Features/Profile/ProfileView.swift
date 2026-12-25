@@ -95,7 +95,7 @@ struct ProfileView: View {
                     .accessibilityIdentifier("profile.rssSources")
                     NavigationLink(value: AppRoute.ruleSubs) {
                         HStack {
-                            Label("规则订阅", systemImage: "arrow.triangle.2.circlepath")
+                            Label("规则订阅", systemImage: "clock.arrow.trianglehead.2.counterclockwise.rotate.90")
                             Spacer()
                             Text("\(app.ruleSubs.count) 条")
                                 .font(.footnote)
@@ -180,7 +180,7 @@ struct ProfileView: View {
                     }
                     .pickerStyle(.segmented)
 
-                    Picker("界面主题", selection: themeBinding) {
+                    Picker(selection: themeBinding) {
                         ForEach(app.availableThemes) { item in
                             HStack {
                                 Circle()
@@ -190,6 +190,8 @@ struct ProfileView: View {
                             }
                             .tag(item.themeName)
                         }
+                    } label: {
+                        Label("界面主题", systemImage: "paintpalette")
                     }
                     NavigationLink(value: AppRoute.themeArchive) {
                         Label("主题导入导出", systemImage: "paintpalette")
@@ -218,9 +220,9 @@ struct ProfileView: View {
                 }
 
                 Section("数据") {
-                    LabeledContent("藏书", value: "\(app.bookCount) 本")
-                    LabeledContent("书源", value: "\(app.bookSourceCount) 个")
-                    LabeledContent("数据库", value: app.store == nil ? (app.storeError == nil ? "打开中…" : "不可用") : "已连接")
+                    infoRow("藏书", icon: "books.vertical", value: "\(app.bookCount) 本")
+                    infoRow("书源", icon: "link", value: "\(app.bookSourceCount) 个")
+                    infoRow("数据库", icon: "cylinder.split.1x2", value: app.store == nil ? (app.storeError == nil ? "打开中…" : "不可用") : "已连接")
                     NavigationLink(value: AppRoute.cacheManagement) {
                         HStack {
                             Label("缓存管理", systemImage: "internaldrive")
@@ -264,14 +266,16 @@ struct ProfileView: View {
                 }
 
                 Section("关于") {
-                    LabeledContent("版本", value: appVersion)
-                    LabeledContent("开源许可", value: "GPL-3.0")
+                    infoRow("版本", icon: "info.app", value: appVersion)
+                    infoRow("开源许可", icon: "text.rectangle.page", value: "GPL-3.0")
                     NavigationLink(value: AppRoute.welcome) {
                         Label("欢迎页", systemImage: "hand.wave")
                     }
                     .accessibilityIdentifier("profile.welcome")
-                    NavigationLink("免责声明、隐私与开源许可") {
+                    NavigationLink {
                         DisclaimerView()
+                    } label: {
+                        Label("免责声明、隐私与开源许可", systemImage: "exclamationmark.triangle.text.page")
                     }
                     .accessibilityIdentifier("profile.disclaimer")
                 }
@@ -281,6 +285,16 @@ struct ProfileView: View {
             .navigationTitle("我的")
             .appRoutes()
             .task { await app.refreshTransferState(); await app.refreshAudioCacheState() }
+        }
+    }
+
+    private func infoRow(_ title: String, icon: String, value: String) -> some View {
+        HStack {
+            Label(title, systemImage: icon)
+            Spacer()
+            Text(value)
+                .font(.footnote)
+                .foregroundStyle(theme.textSecondary)
         }
     }
 

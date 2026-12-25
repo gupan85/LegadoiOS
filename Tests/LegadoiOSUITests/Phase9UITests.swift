@@ -92,6 +92,20 @@ final class Phase9UITests: XCTestCase {
         attachScreenshot(named: "phase9-09-welcome-bottom")
         start.tap()
         XCTAssertTrue(app.navigationBars["我的"].waitForExistence(timeout: 8), "欢迎页确认后未返回我的页")
+
+        // 数据与关于分组：只读统计行与免责声明带图标，且免责声明仍可正常进入合规页
+        let disclaimerEntry = anyElement(in: app, id: "profile.disclaimer")
+        scrollTo(disclaimerEntry, in: app, maxSwipes: 6)
+        XCTAssertTrue(disclaimerEntry.waitForExistence(timeout: 5), "我的页缺少免责声明入口")
+        XCTAssertEqual(disclaimerEntry.label, "免责声明、隐私与开源许可", "免责声明菜单文案应保持不变")
+        for label in ["藏书", "书源", "数据库", "版本", "开源许可"] {
+            XCTAssertTrue(app.staticTexts[label].firstMatch.exists, "缺少信息行：\(label)")
+        }
+        attachScreenshot(named: "phase9-10-profile-info-icons")
+        disclaimerEntry.tap()
+        XCTAssertTrue(app.navigationBars["免责声明与开源许可"].waitForExistence(timeout: 8), "免责声明页未出现")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["我的"].waitForExistence(timeout: 8), "免责声明页未返回我的页")
     }
 
     @MainActor

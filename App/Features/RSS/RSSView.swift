@@ -510,7 +510,7 @@ struct RSSView: View {
                 Button {
                     path.append(AppRoute.ruleSubs)
                 } label: {
-                    Label("规则订阅", systemImage: "arrow.triangle.2.circlepath")
+                    Label("规则订阅", systemImage: "clock.arrow.trianglehead.2.counterclockwise.rotate.90")
                 }
                 Button {
                     path.append(AppRoute.rssCache)

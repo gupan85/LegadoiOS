@@ -81,7 +81,7 @@ struct ThemeArchiveView: View {
             Button {
                 exportArchive()
             } label: {
-                Label("生成主题包（JSON）", systemImage: "square.and.arrow.down")
+                Label("生成主题包（JSON）", systemImage: "document.badge.plus")
             }
             .accessibilityIdentifier("themeArchive.export")
             if let exportText {
@@ -108,7 +108,7 @@ struct ThemeArchiveView: View {
             Button {
                 showImporter = true
             } label: {
-                Label("从文件导入主题 JSON", systemImage: "square.and.arrow.up.on.square")
+                Label("从文件导入主题 JSON", systemImage: "square.and.arrow.down.on.square")
             }
             .accessibilityIdentifier("themeArchive.import")
         } header: {
