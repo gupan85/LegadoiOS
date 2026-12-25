@@ -3,7 +3,7 @@ import LegadoCore
 import LegadoUI
 
 /// 根导航：iOS 26 原生 TabView + Liquid Glass 悬浮底栏。
-/// 四个 Tab 均为独立 NavigationStack，后续 Phase 在各自目录内扩展。
+/// 各 Tab 均为独立 NavigationStack，书源管理从「我的」或书架菜单进入。
 struct RootTabView: View {
     @Environment(AppEnvironment.self) private var app
     @Environment(\.colorScheme) private var colorScheme
@@ -25,11 +25,6 @@ struct RootTabView: View {
             if app.settings.showExploreTab {
                 Tab(AppTab.explore.title, systemImage: AppTab.explore.systemImage, value: AppTab.explore) {
                     ExploreView()
-                }
-            }
-            Tab(AppTab.source.title, systemImage: AppTab.source.systemImage, value: AppTab.source) {
-                NavigationStack {
-                    SourceListView()
                 }
             }
             Tab(AppTab.profile.title, systemImage: AppTab.profile.systemImage, value: AppTab.profile) {
@@ -99,13 +94,12 @@ struct RootTabView: View {
 }
 
 enum AppTab: Hashable {
-    case bookshelf, explore, source, profile
+    case bookshelf, explore, profile
 
     var title: String {
         switch self {
         case .bookshelf: "书架"
         case .explore: "发现"
-        case .source: "书源"
         case .profile: "我的"
         }
     }
@@ -114,7 +108,6 @@ enum AppTab: Hashable {
         switch self {
         case .bookshelf: "books.vertical"
         case .explore: "safari"
-        case .source: "list.bullet.rectangle"
         case .profile: "person.crop.circle"
         }
     }

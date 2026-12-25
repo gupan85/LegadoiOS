@@ -1,6 +1,6 @@
 import XCTest
 
-/// Phase 0 UI 冒烟：四 Tab 可切换 + 外观模式切换（白天 / 夜间 / 墨水屏 / 跟随系统）。
+/// Phase 0 UI 冒烟：底部 Tab 可切换 + 外观模式切换（白天 / 夜间 / 墨水屏 / 跟随系统）。
 /// 截图以 XCTAttachment 形式附在 xcresult 中，便于人工复核 Liquid Glass 底栏与主题效果。
 final class TabAndThemeUITests: XCTestCase {
 
@@ -13,12 +13,13 @@ final class TabAndThemeUITests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
 
-        // 1. 四个 Tab 均存在
+        // 1. 书架 / 发现 / 我的三个 Tab 存在，书源不在底部 Tab 栏
         let tabBar = app.tabBars.firstMatch
         XCTAssertTrue(tabBar.waitForExistence(timeout: 10), "底部 Tab 栏未出现")
-        for title in ["书架", "发现", "书源", "我的"] {
+        for title in ["书架", "发现", "我的"] {
             XCTAssertTrue(tabButton(title, in: app).waitForExistence(timeout: 5), "缺少 Tab：\(title)")
         }
+        XCTAssertFalse(tabBar.buttons["书源"].exists, "底部 Tab 栏不应包含书源")
         attachScreenshot(named: "01-bookshelf")
 
         // 2. 发现
@@ -36,12 +37,7 @@ final class TabAndThemeUITests: XCTestCase {
         XCTAssertTrue(exploreEmpty.exists || exploreBatch.exists || exploreHistory.exists, "发现页内容未出现")
         attachScreenshot(named: "02-explore")
 
-        // 3. 书源（原「订阅」tab 改为常驻的书源 tab；订阅文章入口移到「我的」）
-        tabButton("书源", in: app).tap()
-        XCTAssertTrue(app.navigationBars["书源管理"].waitForExistence(timeout: 5), "书源页未出现")
-        attachScreenshot(named: "03-sources")
-
-        // 4. 我的 + 外观模式切换
+        // 3. 我的 + 外观模式切换
         tabButton("我的", in: app).tap()
         // Phase 10 在「我的」顶部新增了「工具与帮助」区块，List 懒加载下「外观」不再出现在首屏层级里；
         // 向上滚动直到它被渲染出来。
@@ -64,7 +60,7 @@ final class TabAndThemeUITests: XCTestCase {
             attachScreenshot(named: shot)
         }
 
-        // 5. 回到书架（确认切换后仍可正常导航）
+        // 4. 回到书架（确认切换后仍可正常导航）
         // 上滚会让悬浮 TabBar 按 onScrollDown 最小化；先滚回顶部让它恢复，再切回书架。
         var restoreSwipes = 0
         while restoreSwipes < 4 && !tabButton("书架", in: app).exists {
