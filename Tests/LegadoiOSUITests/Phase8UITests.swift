@@ -124,6 +124,81 @@ final class Phase8UITests: XCTestCase {
     // MARK: - Helpers
 
     @MainActor
+    func testBookshelfAdaptiveGridMarginsAndColumns() throws {
+        XCUIDevice.shared.orientation = .portrait
+        let app = launchFreshImportingFormats()
+        let portraitDeadline = Date().addingTimeInterval(8)
+        while Date() < portraitDeadline, app.frame.width >= app.frame.height {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        RunLoop.current.run(until: Date().addingTimeInterval(1.0))
+        XCTAssertLessThan(app.frame.width, app.frame.height, "测试开始前未回到竖屏")
+        // --uitest-reset 不清 UserDefaults，显式切到网格避免受前序测试布局影响。
+        app.buttons["bookshelf.more"].tap()
+        let layoutItem = app.buttons["布局"].firstMatch
+        XCTAssertTrue(layoutItem.waitForExistence(timeout: 5))
+        layoutItem.tap()
+        let gridItem = app.buttons["网格"].firstMatch
+        XCTAssertTrue(gridItem.waitForExistence(timeout: 5))
+        gridItem.tap()
+
+        let names = ["灯塔与海", "多级目录样书", "雾中山城", "山海旧事"]
+        func frames() -> [CGRect] {
+            names.compactMap { name in
+                let b = app.buttons["bookshelf.book.\(name)"].firstMatch
+                return b.exists ? b.frame : nil
+            }
+        }
+        func row(_ rects: [CGRect], around y: CGFloat) -> [CGRect] {
+            rects.filter { abs($0.minY - y) < 2 }.sorted { $0.minX < $1.minX }
+        }
+
+        // 竖屏：4 本书按 3+1 排布，左边距 = 列间距 = 右边距 = 16。
+        let portrait = frames()
+        XCTAssertEqual(portrait.count, 4)
+        let topRow = row(portrait, around: portrait.map(\.minY).min() ?? 0)
+        XCTAssertEqual(topRow.count, 3, "竖屏网格不是 3 列：\(topRow.map { $0.minX })")
+        XCTAssertGreaterThan(portrait.map(\.minY).max() ?? 0, topRow[0].minY + 10, "第 4 本书未换行")
+        XCTAssertEqual(topRow[0].minX, 16, accuracy: 1.5)
+        for i in 0..<(topRow.count - 1) {
+            XCTAssertEqual(topRow[i + 1].minX - topRow[i].maxX, 16, accuracy: 1.5, "第 \(i) 处列间距不等于 16")
+        }
+        XCTAssertEqual(app.frame.width - topRow[2].maxX, 16, accuracy: 1.5)
+        attachScreenshot(named: "phase8-grid-portrait")
+
+        // 横屏：自适应增列（4 本书落在同一行）且边距/间距仍一致；轮询跳过系统旋转动画中间帧。
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer {
+            XCUIDevice.shared.orientation = .portrait
+            RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        }
+        let deadline = Date().addingTimeInterval(10)
+        var landscapeRow: [CGRect] = []
+        while Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+            let landscape = frames()
+            guard app.frame.width > app.frame.height, landscape.count == 4 else { continue }
+            let candidate = row(landscape, around: landscape.map(\.minY).min() ?? 0)
+            if candidate.count == 4, abs((candidate[1].minX - candidate[0].maxX) - 16) < 1.5 {
+                landscapeRow = candidate
+                break
+            }
+        }
+        XCTAssertEqual(landscapeRow.count, 4, "横屏未增列到至少 4 列：\(landscapeRow.map { $0.minX })")
+        if landscapeRow.count == 4 {
+            for i in 0..<(landscapeRow.count - 1) {
+                XCTAssertEqual(landscapeRow[i + 1].minX - landscapeRow[i].maxX, 16, accuracy: 1.5, "横屏列间距不等于 16")
+            }
+            // 横屏刘海安全区使首卡绝对 minX = safeArea + 16；用满 7 列网格的右端校核左右外边距对称。
+            let pitch = landscapeRow[1].minX - landscapeRow[0].minX
+            let fullGridRight = landscapeRow[0].minX + 7 * pitch - 16
+            XCTAssertEqual(landscapeRow[0].minX, app.frame.width - fullGridRight, accuracy: 2.5, "横屏网格左右外边距不对称")
+            XCTAssertLessThan(landscapeRow[0].width, 120, "横屏封面被过度拉伸")
+        }
+        attachScreenshot(named: "phase8-grid-landscape")
+    }
+
+    @MainActor
     private func launchFreshImportingFormats() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["--uitest-reset"]

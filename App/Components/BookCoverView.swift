@@ -4,6 +4,10 @@ import LegadoUI
 
 /// 书籍封面：异步加载 + 占位图标；支持固定尺寸或自适应填满容器。
 struct BookCoverView: View {
+    /// 全局统一封面宽高比（宽:高 = 3:4）与列表行封面尺寸。
+    static let aspectRatio: CGFloat = 3.0 / 4.0
+    static let listSize = CGSize(width: 48, height: 64)
+
     @Environment(\.legadoTheme) private var theme
 
     let urlString: String?
@@ -81,5 +85,93 @@ struct BookCoverView: View {
             return nil
         }
         return url
+    }
+}
+
+// MARK: - Shared book grid
+
+/// 书架与发现页共用的网格参数：自适应最小列宽 100、左右边距 = 列间距 16、纵向行距 18。
+enum BookGridMetrics {
+    static let minColumnWidth: CGFloat = 100
+    static let spacing: CGFloat = 16
+    static let rowSpacing: CGFloat = 18
+
+    static var columns: [GridItem] {
+        [GridItem(.adaptive(minimum: minColumnWidth), spacing: spacing, alignment: .top)]
+    }
+}
+
+/// 共享网格容器（不自带水平内边距，由调用方或外层容器统一施加 `BookGridMetrics.spacing`）。
+struct BookGridView<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        LazyVGrid(columns: BookGridMetrics.columns, spacing: BookGridMetrics.rowSpacing) {
+            content
+        }
+    }
+}
+
+/// 共享网格卡片外壳：3:4 封面、选择勾选圈与选中描边、左上角角标插槽 + 调用方提供的卡片文字（footer）。
+struct BookGridCard<Footer: View, Badge: View>: View {
+    @Environment(\.legadoTheme) private var theme
+
+    let urlString: String?
+    var isSelecting: Bool = false
+    var isSelected: Bool = false
+    @ViewBuilder var badge: () -> Badge
+    @ViewBuilder var footer: () -> Footer
+
+    init(
+        urlString: String?,
+        isSelecting: Bool = false,
+        isSelected: Bool = false,
+        @ViewBuilder badge: @escaping () -> Badge,
+        @ViewBuilder footer: @escaping () -> Footer
+    ) {
+        self.urlString = urlString
+        self.isSelecting = isSelecting
+        self.isSelected = isSelected
+        self.badge = badge
+        self.footer = footer
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            BookCoverView(urlString: urlString, cornerRadius: 10)
+                .aspectRatio(BookCoverView.aspectRatio, contentMode: .fit)
+                .overlay(alignment: .topTrailing) {
+                    if isSelecting {
+                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                            .font(.title3)
+                            .foregroundStyle(
+                                isSelected ? theme.accent : Color.white.opacity(0.9),
+                                isSelected ? Color.white : Color.black.opacity(0.35)
+                            )
+                            .padding(6)
+                            .background(Circle().fill(isSelected ? theme.accent : Color.black.opacity(0.25)).padding(4))
+                            .padding(4)
+                    }
+                }
+                .overlay(alignment: .topLeading) {
+                    badge()
+                }
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(isSelected ? theme.accent : Color.clear, lineWidth: 2)
+                )
+            footer()
+        }
+    }
+}
+
+extension BookGridCard where Badge == EmptyView {
+    init(
+        urlString: String?,
+        isSelecting: Bool = false,
+        isSelected: Bool = false,
+        @ViewBuilder footer: @escaping () -> Footer
+    ) {
+        self.init(urlString: urlString, isSelecting: isSelecting, isSelected: isSelected, badge: { EmptyView() }, footer: footer)
     }
 }

@@ -19,8 +19,6 @@ struct ExploreView: View {
     /// 避免 1 万+ 条结果每次 5 秒批刷新都让 LazyVStack 做一次全量 diff。
     @State private var resultDisplayLimit = 80
 
-    private let gridColumns = Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: 3)
-
     var body: some View {
         @Bindable var model = model
         NavigationStack(path: $path) {
@@ -283,7 +281,12 @@ struct ExploreView: View {
         HStack(alignment: .center, spacing: 10) {
             NavigationLink(value: AppRoute.bookDetail(book.asBook(sourceType: sourceType(for: book)))) {
                 HStack(alignment: .top, spacing: 12) {
-                    BookCoverView(urlString: book.coverUrl, width: 56, height: 76, cornerRadius: 6)
+                    BookCoverView(
+                        urlString: book.coverUrl,
+                        width: BookCoverView.listSize.width,
+                        height: BookCoverView.listSize.height,
+                        cornerRadius: 6
+                    )
                     VStack(alignment: .leading, spacing: 4) {
                         Text(book.name.isEmpty ? "未命名" : book.name)
                             .font(.headline)
@@ -559,7 +562,7 @@ struct ExploreView: View {
             }
             .padding(.top, 32)
         } else {
-            LazyVGrid(columns: gridColumns, spacing: 16) {
+            BookGridView {
                 ForEach(model.books) { book in
                     exploreCard(book)
                 }
@@ -571,24 +574,45 @@ struct ExploreView: View {
     @ViewBuilder
     private func exploreCard(_ book: SearchBook) -> some View {
         let onShelf = app.isOnBookshelf(book)
+        let card = BookGridCard(
+            urlString: book.coverUrl,
+            isSelecting: isBatchSelecting,
+            isSelected: isBatchSelecting && selectedBookIDs.contains(book.id),
+            badge: {
+                if onShelf {
+                    Text("在架")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(theme.accent.opacity(0.92), in: .capsule)
+                        .padding(5)
+                }
+            },
+            footer: {
+                Text(book.name.isEmpty ? "未命名" : book.name)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(theme.textPrimary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                if !book.author.isEmpty {
+                    Text(book.author)
+                        .font(.caption2)
+                        .foregroundStyle(theme.textSecondary)
+                        .lineLimit(1)
+                }
+            }
+        )
         if isBatchSelecting {
-            let isSelected = selectedBookIDs.contains(book.id)
             Button {
                 toggleSelection(book)
             } label: {
-                cardBody(book, onShelf: onShelf)
-                    .overlay(alignment: .topTrailing) {
-                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                            .font(.title3)
-                            .symbolRenderingMode(.palette)
-                            .foregroundStyle(isSelected ? Color.white : theme.textSecondary, isSelected ? theme.accent : theme.background)
-                            .padding(4)
-                    }
+                card
             }
             .buttonStyle(.plain)
         } else {
             NavigationLink(value: AppRoute.bookDetail(book.asBook(sourceType: sourceType(for: book)))) {
-                cardBody(book, onShelf: onShelf)
+                card
             }
             .buttonStyle(.plain)
             .contextMenu {
@@ -602,35 +626,6 @@ struct ExploreView: View {
                 } label: {
                     Label("查看详情", systemImage: "info.circle")
                 }
-            }
-        }
-    }
-
-    private func cardBody(_ book: SearchBook, onShelf: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            BookCoverView(urlString: book.coverUrl, cornerRadius: 10)
-                .aspectRatio(3.0 / 4.0, contentMode: .fit)
-                .overlay(alignment: .topLeading) {
-                    if onShelf {
-                        Text("在架")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(theme.accent.opacity(0.92), in: .capsule)
-                            .padding(5)
-                    }
-                }
-            Text(book.name.isEmpty ? "未命名" : book.name)
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(theme.textPrimary)
-                .lineLimit(2)
-                .multilineTextAlignment(.leading)
-            if !book.author.isEmpty {
-                Text(book.author)
-                    .font(.caption2)
-                    .foregroundStyle(theme.textSecondary)
-                    .lineLimit(1)
             }
         }
     }

@@ -1,5 +1,7 @@
 import Testing
 import Foundation
+import SwiftUI
+import UIKit
 @testable import LegadoiOS
 import LegadoCore
 import LegadoStorage
@@ -224,5 +226,110 @@ struct AppSmokeTests {
         #expect(makeBook(totalChapterNum: 50, durChapterIndex: 999, durChapterTime: 1).readingProgressPercent == "100%")
         let fraction = try #require(makeBook(totalChapterNum: 50, durChapterIndex: 7, durChapterTime: 1).readingProgressFraction)
         #expect(abs(fraction - 0.16) < 1e-9)
+    }
+}
+
+private struct GridCardFrameKey: PreferenceKey {
+    static let defaultValue: [Int: CGRect] = [:]
+    static func reduce(value: inout [Int: CGRect], nextValue: () -> [Int: CGRect]) {
+        value.merge(nextValue()) { $1 }
+    }
+}
+
+extension AppSmokeTests {
+    @MainActor
+    @Test("共享网格与卡片外壳：3:4 常量、竖屏三列等距与双端卡片渲染")
+    func sharedBookGridAndCardLayout() throws {
+        #expect(abs(BookCoverView.aspectRatio - 0.75) < 1e-9)
+        #expect(BookCoverView.listSize == CGSize(width: 48, height: 64))
+
+        final class Box { var frames: [Int: CGRect] = [:] }
+        let box = Box()
+        let grid = BookGridView {
+            ForEach(0..<4, id: \.self) { i in
+                BookGridCard(urlString: nil, isSelecting: i == 0, isSelected: i == 0) {
+                    Text("测试书名 \(i)")
+                        .font(.footnote.weight(.medium))
+                        .lineLimit(2)
+                    Text("作者 \(i)")
+                        .font(.caption2)
+                }
+                .background(GeometryReader { geo in
+                    Color.clear.preference(key: GridCardFrameKey.self, value: [i: geo.frame(in: .named("gridRoot"))])
+                })
+            }
+        }
+        .padding(.horizontal, BookGridMetrics.spacing)
+        .coordinateSpace(name: "gridRoot")
+        .frame(width: 393, alignment: .topLeading)
+        .legadoTheme(.light)
+        .onPreferenceChange(GridCardFrameKey.self) { box.frames = $0 }
+
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 1000))
+        let host = UIHostingController(rootView: grid)
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        host.view.frame = window.bounds
+        host.view.backgroundColor = .systemBackground
+        host.view.layoutIfNeeded()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+
+        let y0 = try #require(box.frames[0]?.minY)
+        let row0 = [0, 1, 2, 3].compactMap { box.frames[$0] }.filter { abs($0.minY - y0) < 1 }.sorted { $0.minX < $1.minX }
+        #expect(row0.count == 3, "393pt 竖屏应为 3 列：\(row0.map { $0.minX })")
+        #expect(abs(row0[0].minX - 16) < 1.0)
+        #expect(abs((row0[1].minX - row0[0].maxX) - 16) < 1.0)
+        #expect(abs((row0[2].minX - row0[1].maxX) - 16) < 1.0)
+        #expect(abs((393 - row0[2].maxX) - 16) < 1.0)
+        if let row2 = box.frames[3] {
+            #expect(row2.minY > row0[0].minY + 20, "第 4 项应换到第二行")
+        }
+
+        // 渲染三类卡片样张（书架带进度 / 发现在架 / 发现批量选中+在架）导出 PNG 供视觉核对。
+        let sample = HStack(alignment: .top, spacing: 16) {
+            BookGridCard(urlString: nil) {
+                Text("书架书名的长度测试").font(.footnote.weight(.medium)).lineLimit(2)
+                HStack {
+                    Text("TXT · 作者").font(.caption2)
+                    Spacer(minLength: 0)
+                    Text("已读 42%").font(.caption2).fixedSize(horizontal: true, vertical: false)
+                }
+            }
+            BookGridCard(
+                urlString: nil,
+                badge: {
+                    Text("在架").font(.caption2.weight(.semibold)).foregroundStyle(.white)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Color.blue.opacity(0.92), in: .capsule).padding(5)
+                },
+                footer: {
+                    Text("发现页书名示例").font(.footnote.weight(.medium)).lineLimit(2)
+                    Text("发现页作者").font(.caption2)
+                }
+            )
+            BookGridCard(
+                urlString: nil, isSelecting: true, isSelected: true,
+                badge: {
+                    Text("在架").font(.caption2.weight(.semibold)).foregroundStyle(.white)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Color.blue.opacity(0.92), in: .capsule).padding(5)
+                },
+                footer: {
+                    Text("批量选中书名").font(.footnote.weight(.medium)).lineLimit(2)
+                    Text("作者名").font(.caption2)
+                }
+            )
+        }
+        .padding(16)
+        .frame(width: 393)
+        .background(Color(red: 0.96, green: 0.96, blue: 0.96))
+        .legadoTheme(.light)
+
+        let renderer = ImageRenderer(content: sample)
+        renderer.scale = 3
+        let image = try #require(renderer.uiImage)
+        let out = FileManager.default.temporaryDirectory.appendingPathComponent("book-grid-card-sample.png")
+        try #require(image.pngData()).write(to: out)
+        print("SAMPLE_PNG=\(out.path)")
     }
 }

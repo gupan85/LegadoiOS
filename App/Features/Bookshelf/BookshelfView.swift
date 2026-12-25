@@ -4,33 +4,23 @@ import LegadoCore
 import LegadoReader
 import LegadoUI
 
-/// 书架布局：网格（2/3 列）与列表。
+/// 书架布局：网格（按可用宽度自适应列数）与列表。
 enum BookshelfLayout: String, CaseIterable, Identifiable {
-    case grid3, grid2, list
+    case grid, list
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .grid3: "网格 3 列"
-        case .grid2: "网格 2 列"
+        case .grid: "网格"
         case .list: "列表"
         }
     }
 
     var icon: String {
         switch self {
-        case .grid3: "square.grid.3x3"
-        case .grid2: "square.grid.2x2"
+        case .grid: "square.grid.3x3"
         case .list: "list.bullet"
-        }
-    }
-
-    var columns: Int {
-        switch self {
-        case .grid3: 3
-        case .grid2: 2
-        case .list: 1
         }
     }
 }
@@ -65,7 +55,7 @@ struct BookshelfView: View {
 
     @Binding var path: NavigationPath
 
-    @AppStorage("legado.bookshelf.layout") private var layoutRaw = BookshelfLayout.grid3.rawValue
+    @AppStorage("legado.bookshelf.layout") private var layoutRaw = BookshelfLayout.grid.rawValue
     @AppStorage("legado.bookshelf.sort") private var sortRaw = BookshelfSort.manual.rawValue
 
     @State private var filter: BookshelfGroupFilter = .all
@@ -86,16 +76,15 @@ struct BookshelfView: View {
     @ScaledMetric(relativeTo: .footnote) private var summaryTopSpacing: CGFloat = 4
     @ScaledMetric(relativeTo: .footnote) private var summaryBottomSpacing: CGFloat = 4
 
-    private var layout: BookshelfLayout { BookshelfLayout(rawValue: layoutRaw) ?? .grid3 }
+    /// 兼容历史存储值 grid2/grid3：除 list 外均按网格渲染，切换布局后即写回标准 rawValue。
+    private var layout: BookshelfLayout {
+        layoutRaw == BookshelfLayout.list.rawValue ? .list : .grid
+    }
     private var sort: BookshelfSort { BookshelfSort(rawValue: sortRaw) ?? .manual }
     private var isUITestRun: Bool {
         let args = ProcessInfo.processInfo.arguments
         return args.contains("--uitest-reset") || args.contains("--uitest")
     }
-
-    /// 书架封面统一宽高比（与列表行 48×66 一致）。
-    fileprivate static let listCoverSize = CGSize(width: 48, height: 66)
-    private static let coverAspectRatio = listCoverSize.width / listCoverSize.height
 
     private static let importTypes: [UTType] = {
         var types: [UTType] = [.plainText, .text, .pdf]
@@ -339,15 +328,12 @@ struct BookshelfView: View {
 
     private var gridContent: some View {
         ScrollView {
-            LazyVGrid(
-                columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top), count: layout.columns),
-                spacing: 18
-            ) {
+            BookGridView {
                 ForEach(visibleBooks) { book in
                     bookCard(book)
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, BookGridMetrics.spacing)
             .padding(.bottom, 28)
         }
         .refreshable { await app.refreshBooks() }
@@ -400,47 +386,33 @@ struct BookshelfView: View {
 
     private func bookCard(_ book: Book) -> some View {
         let selected = selection.contains(book.bookUrl)
-        let coverHeight: CGFloat = layout == .grid2 ? 220 : 146
-        let coverWidth = coverHeight * Self.coverAspectRatio
         return Button {
             handleBookTap(book)
         } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                ZStack(alignment: .topTrailing) {
-                    BookCoverView(
-                        urlString: book.displayCover,
-                        width: coverWidth,
-                        height: coverHeight,
-                        cornerRadius: 10
-                    )
-                    if editMode.isEditing {
-                        Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                            .font(.title3)
-                            .foregroundStyle(selected ? theme.accent : Color.white.opacity(0.9), selected ? Color.white : Color.black.opacity(0.35))
-                            .padding(6)
-                            .background(Circle().fill(selected ? theme.accent : Color.black.opacity(0.25)).padding(4))
-                            .padding(4)
-                    }
-                }
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(selected ? theme.accent : Color.clear, lineWidth: 2)
-                )
+            BookGridCard(
+                urlString: book.displayCover,
+                isSelecting: editMode.isEditing,
+                isSelected: selected
+            ) {
                 Text(book.name.isEmpty ? "未命名书籍" : book.name)
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(theme.textPrimary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Text(cardSubtitle(book))
-                    .font(.caption2)
-                    .foregroundStyle(theme.textSecondary)
-                    .lineLimit(1)
-                if let line = progressText(book) {
-                    Text(line)
+                HStack(spacing: 6) {
+                    Text(cardSubtitle(book))
                         .font(.caption2)
-                        .foregroundStyle(book.durChapterTitle?.isEmpty == false ? theme.accent : theme.textSecondary)
+                        .foregroundStyle(theme.textSecondary)
                         .lineLimit(1)
+                    Spacer(minLength: 0)
+                    if let percent = book.readingProgressPercent {
+                        Text("已读 \(percent)")
+                            .font(.caption2)
+                            .foregroundStyle(book.durChapterTitle?.isEmpty == false ? theme.accent : theme.textSecondary)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
                 }
             }
             .contentShape(Rectangle())
@@ -462,16 +434,6 @@ struct BookshelfView: View {
         case (nil, false): return author
         case (nil, true): return book.originName.isEmpty ? "未知来源" : book.originName
         }
-    }
-
-    private func progressText(_ book: Book) -> String? {
-        if let percent = book.readingProgressPercent {
-            return "已读 \(percent)"
-        }
-        if let latest = book.latestChapterTitle, !latest.isEmpty {
-            return latest
-        }
-        return nil
     }
 
     // MARK: - Empty state
@@ -926,12 +888,12 @@ private struct BookRow: View {
                     Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                         .font(.title3)
                         .foregroundStyle(isSelected ? theme.accent : theme.textSecondary)
-                        .frame(width: 24, height: BookshelfView.listCoverSize.height)
+                        .frame(width: 24, height: BookCoverView.listSize.height)
                 }
                 BookCoverView(
                     urlString: book.displayCover,
-                    width: BookshelfView.listCoverSize.width,
-                    height: BookshelfView.listCoverSize.height,
+                    width: BookCoverView.listSize.width,
+                    height: BookCoverView.listSize.height,
                     cornerRadius: 6
                 )
                 VStack(alignment: .leading, spacing: 4) {

@@ -304,8 +304,12 @@ final class Phase3FlowUITests: XCTestCase {
         let layoutItem = app.buttons["布局"].firstMatch
         XCTAssertTrue(layoutItem.waitForExistence(timeout: 5), "更多菜单未出现布局项")
         layoutItem.tap()
+        let gridItem = app.buttons["网格"].firstMatch
         let listItem = app.buttons["列表"].firstMatch
+        XCTAssertTrue(gridItem.waitForExistence(timeout: 5), "布局子菜单未出现网格项")
         XCTAssertTrue(listItem.waitForExistence(timeout: 5), "布局子菜单未出现列表项")
+        XCTAssertFalse(app.buttons["网格 2 列"].exists, "布局子菜单仍保留网格 2 列")
+        XCTAssertFalse(app.buttons["网格 3 列"].exists, "布局子菜单仍保留网格 3 列")
         listItem.tap()
         XCTAssertTrue(app.staticTexts["测试作者"].waitForExistence(timeout: 5), "列表布局未显示作者")
         attachScreenshot(named: "25-bookshelf-list-layout")
