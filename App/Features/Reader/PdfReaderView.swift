@@ -25,9 +25,9 @@ struct PdfReaderView: View {
         ZStack {
             theme.background.ignoresSafeArea()
             content(theme: theme)
-            // 底栏常驻显示；加载/失败态不叠遮罩，仅保留顶栏返回入口。
+            // 底栏常驻显示；不叠全屏遮罩，避免常驻压暗 PDF 页面。
             ReaderBarsScaffold(
-                showsScrim: model.state == .ready,
+                showsScrim: false,
                 topBar: { topBar(theme: theme) },
                 bottomBar: {
                     if model.state == .ready {

@@ -48,7 +48,7 @@ struct ReaderBarsScaffold<TopBar: View, BottomBar: View>: View {
                 base.onTapGesture { onScrimTap() }
             }
         } else {
-            // PDF 遮罩只负责统一压暗视觉，不拦截翻页、缩放与链接点击。
+            // 无点击回调时仅作纯视觉压暗，不拦截底层交互。
             base.allowsHitTesting(false)
         }
     }
