@@ -25,6 +25,26 @@
           "id": "newbook",
           "title": "新书榜",
           "url": "https://m.qidian.com/rank/newbook/"
+        },
+        {
+          "id": "newfans",
+          "title": "书友榜",
+          "url": "https://m.qidian.com/rank/newfans/"
+        },
+        {
+          "id": "update",
+          "title": "更新榜",
+          "url": "https://m.qidian.com/rank/update/"
+        },
+        {
+          "id": "sign",
+          "title": "签约榜",
+          "url": "https://m.qidian.com/rank/sign/"
+        },
+        {
+          "id": "newauthor",
+          "title": "新人榜",
+          "url": "https://m.qidian.com/rank/newauthor/"
         }
       ],
       "ruleExplore": {
@@ -61,6 +81,51 @@
           "id": "overall",
           "title": "总分榜单",
           "url": "https://www.jjwxc.net/topten.php?orderstr=7&t=0"
+        },
+        {
+          "id": "wordcount",
+          "title": "字数榜",
+          "url": "https://www.jjwxc.net/topten.php?orderstr=8&t=0"
+        },
+        {
+          "id": "changshengdian",
+          "title": "长生殿",
+          "url": "https://www.jjwxc.net/topten.php?orderstr=9&t=0"
+        },
+        {
+          "id": "bazhuangpiao",
+          "title": "霸王票总榜",
+          "url": "https://www.jjwxc.net/topten.php?orderstr=13&t=0"
+        },
+        {
+          "id": "qinfen",
+          "title": "勤奋指数榜",
+          "url": "https://www.jjwxc.net/topten.php?orderstr=15&t=0"
+        },
+        {
+          "id": "yingyangye",
+          "title": "营养液灌溉榜",
+          "url": "https://www.jjwxc.net/topten.php?orderstr=18&t=0"
+        },
+        {
+          "id": "zhuzhanxinwen",
+          "title": "驻站新文榜",
+          "url": "https://www.jjwxc.net/topten.php?orderstr=19&t=0"
+        },
+        {
+          "id": "wanjiegaofen",
+          "title": "完结高分榜",
+          "url": "https://www.jjwxc.net/topten.php?orderstr=20&t=0"
+        },
+        {
+          "id": "qianzi",
+          "title": "千字金榜",
+          "url": "https://www.jjwxc.net/topten.php?orderstr=21&t=0"
+        },
+        {
+          "id": "wanjiequanding",
+          "title": "完结全订榜",
+          "url": "https://www.jjwxc.net/topten.php?orderstr=22&t=0"
         }
       ],
       "ruleExplore": {

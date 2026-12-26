@@ -21,6 +21,8 @@ final class RankingsModel {
     }
 
     static let cacheTTL: TimeInterval = 15 * 60
+    /// 各平台榜单统一只保留前 20 名；晋江榜单页一次返回 200 条，展示与缓存都截断。
+    static let topLimit = 20
 
     let catalog: PlatformRankingCatalog
 
@@ -170,10 +172,10 @@ final class RankingsModel {
         isRefreshing = false
         switch outcome {
         case .success(let books):
-            let deduped = Self.dedupe(books)
-            self.books = deduped
+            let top = Array(Self.dedupe(books).prefix(Self.topLimit))
+            self.books = top
             errorMessage = nil
-            cache[key] = CacheEntry(books: deduped, fetchedAt: now())
+            cache[key] = CacheEntry(books: top, fetchedAt: now())
         case .failure(let message):
             errorMessage = message
         case .cancelled:

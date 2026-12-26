@@ -227,12 +227,6 @@ private struct RankingBookRow: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-
-            Image(systemName: "magnifyingglass")
-                .font(.footnote)
-                .foregroundStyle(theme.textSecondary)
-                .padding(.top, 2)
-                .accessibilityHidden(true)
         }
         .padding(.vertical, 8)
         .contentShape(Rectangle())

@@ -198,6 +198,23 @@ struct RankingsTests {
         #expect(model.books.map(\.name) == ["书r2"])
     }
 
+    @Test("榜单结果统一截断为前 20 条")
+    func truncatesToTop20() async throws {
+        let loader: RankingsModel.Loader = { _, url in
+            (1...30).map { index in
+                SearchBook(
+                    bookUrl: "\(url)/\(index)", origin: "https://stub.test", originName: "stub",
+                    name: "第\(index)名", author: "作者"
+                )
+            }
+        }
+        let model = RankingsModel(catalog: sampleCatalog())
+        await model.loadIfNeeded(using: loader)?.value
+        #expect(model.books.count == RankingsModel.topLimit)
+        #expect(model.books.first?.name == "第1名")
+        #expect(model.books.last?.name == "第20名")
+    }
+
     @Test("加载失败进入错误态，重试成功后恢复")
     func failureThenRetry() async throws {
         let counter = AttemptCounter()
