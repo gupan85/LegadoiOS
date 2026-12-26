@@ -28,6 +28,8 @@ struct ReaderView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var model: ReaderViewModel
     @State private var safeInsets = EdgeInsets(top: 59, leading: 0, bottom: 34, trailing: 0)
+    /// 换源面板展示的数据快照；与 `model.activeSheet` 分开，避免换源后重建 model 时打断面板自身的 dismiss。
+    @State private var changeSourceBook: Book?
 
     init(
         app: AppEnvironment,
@@ -66,7 +68,7 @@ struct ReaderView: View {
                     ReaderKeyboardShortcuts(model: model)
                 }
                 if model.menuVisible, model.state == .ready {
-                    ReaderChrome(model: model, onClose: closeReader)
+                    ReaderChrome(model: model, onClose: closeReader, onChangeSource: openChangeSource)
                         .transition(.opacity)
                 }
                 if let selection = model.highlightSelection {
@@ -161,7 +163,7 @@ struct ReaderView: View {
         .preferredColorScheme(statusBarScheme)
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
-        .task {
+        .task(id: ObjectIdentifier(model)) {
             PerfProbe.shared.attach(model: model)
             await model.start()
         }
@@ -202,6 +204,19 @@ struct ReaderView: View {
             .tint(theme.accent)
             .legadoTheme(theme)
             .preferredColorScheme(theme.isDark ? .dark : .light)
+        }
+        // 换源面板挂在独立背景视图上：换源成功后 ReaderView 的 model 会被整体替换，
+        // 面板自身的 dismiss 不应依赖旧 model 的 activeSheet 绑定。
+        .background {
+            Color.clear
+                .sheet(item: $changeSourceBook) { book in
+                    ChangeBookSourceView(book: book) { changed in
+                        applyBookSourceChange(changed)
+                    }
+                    .tint(theme.accent)
+                    .legadoTheme(theme)
+                    .preferredColorScheme(theme.isDark ? .dark : .light)
+                }
         }
         .alert("标注笔记", isPresented: Binding(
             get: { model.noteEditingHighlight != nil },
@@ -379,6 +394,23 @@ struct ReaderView: View {
         dismiss()
     }
 
+    /// 打开换源面板前先落盘当前进度，并传入书架上的最新书籍快照（换源迁移按它换算章节）。
+    private func openChangeSource() {
+        Task { @MainActor in
+            await model.persistProgressNow()
+            changeSourceBook = app.books.first { $0.bookUrl == model.book.bookUrl } ?? model.book
+        }
+    }
+
+    /// 换源成功后用新书整体重建阅读器模型：旧模型的缓存、分页、朗读绑定都按旧书 URL 建立，不能复用。
+    private func applyBookSourceChange(_ changed: Book) {
+        guard changed.bookUrl != model.book.bookUrl else { return }
+        let previous = model
+        previous.suspendForDismiss()
+        model = ReaderViewModel(app: app, book: changed)
+        app.readerPresentation?.book = changed
+    }
+
     private func syncSafeArea(size: CGSize) {
         safeInsets = Self.edgeInsets(from: ReaderViewModel.currentSafeAreaInsets())
         model.updateViewport(size: size)
@@ -395,6 +427,7 @@ private struct ReaderChrome: View {
     @Environment(\.legadoTheme) private var theme
     let model: ReaderViewModel
     let onClose: () -> Void
+    let onChangeSource: () -> Void
 
     var body: some View {
         ReaderBarsScaffold(
@@ -456,24 +489,21 @@ private struct ReaderChrome: View {
                     Label("段落模式", systemImage: "list.bullet.below.rectangle")
                 }
                 .accessibilityIdentifier("reader.paragraphMode")
-                Button {
-                    model.startMemoEditing()
-                } label: {
-                    Label("本书备忘", systemImage: "note.text")
-                }
-                .accessibilityIdentifier("reader.memo")
-                Button {
-                    model.openReviewOverview()
-                } label: {
-                    Label("段落评论", systemImage: "text.bubble")
-                }
-                .accessibilityIdentifier("reader.reviews")
+                // 「本书备忘」「段落评论」的菜单入口暂时隐藏，相关状态、面板与持久化实现均保留。
                 Button {
                     model.openSheet(.replace)
                 } label: {
                     Label("替换净化", systemImage: "wand.and.stars")
                 }
                 .accessibilityIdentifier("reader.replace")
+                if !model.book.isLocal {
+                    Button {
+                        onChangeSource()
+                    } label: {
+                        Label("更换书源", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                    .accessibilityIdentifier("reader.changeSource")
+                }
             } label: {
                 Image(systemName: "ellipsis.circle")
                     .font(.body.weight(.medium))

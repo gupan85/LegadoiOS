@@ -1,6 +1,6 @@
 import XCTest
 
-/// Phase 4 收尾 UI：自动翻页/段落模式/本书备忘/段评占位/中文排版/本书独立配置/目录反转/排版包导出。
+/// Phase 4 收尾 UI：自动翻页/段落模式/中文排版/本书独立配置/目录反转/排版包导出。
 final class Phase4FinishUITests: XCTestCase {
 
     override func setUpWithError() throws {
@@ -8,7 +8,7 @@ final class Phase4FinishUITests: XCTestCase {
     }
 
     @MainActor
-    func testReaderAutoPageParagraphModeMemoAndReviewPlaceholder() throws {
+    func testReaderAutoPageAndParagraphMode() throws {
         let app = launchFresh()
         importSampleBook(in: app)
         let card = app.buttons["bookshelf.book.测试样书"].firstMatch
@@ -76,46 +76,7 @@ final class Phase4FinishUITests: XCTestCase {
         XCTAssertTrue(waitForStatusContains(in: app, ".pm0", timeout: 6), "退出段落模式后探针应为 pm0")
         XCTAssertTrue(waitForStatus(in: app, prefix: "ch2.p", timeout: 10), "退出段落模式后应回到第 2 章阅读页")
 
-        // 本书备忘
-        openMenu(in: app)
-        more.tap()
-        let memoButton = anyElement(in: app, id: "reader.memo")
-        XCTAssertTrue(memoButton.waitForExistence(timeout: 5), "缺少本书备忘入口")
-        memoButton.tap()
-        let memoAlert = app.alerts["本书备忘"].firstMatch
-        XCTAssertTrue(memoAlert.waitForExistence(timeout: 5), "备忘弹窗未出现")
-        let memoField = memoAlert.textFields.firstMatch
-        XCTAssertTrue(memoField.waitForExistence(timeout: 4), "备忘输入框未出现")
-        memoField.tap()
-        memoField.typeText("这是本书备忘内容")
-        memoAlert.buttons["保存"].firstMatch.tap()
-        XCTAssertTrue(memoAlert.waitForNonExistence(timeout: 5), "备忘弹窗未关闭")
-        openMenu(in: app)
-        more.tap()
-        memoButton.waitForExistence(timeout: 4)
-        memoButton.tap()
-        XCTAssertTrue(memoAlert.waitForExistence(timeout: 5), "备忘弹窗未再次出现")
-        XCTAssertTrue(waitForValue(memoAlert.textFields.firstMatch, contains: "这是本书备忘内容", timeout: 5), "备忘内容未持久化")
-        attachScreenshot(named: "70-reader-book-memo")
-        memoAlert.buttons["取消"].firstMatch.tap()
-        XCTAssertTrue(memoAlert.waitForNonExistence(timeout: 5), "备忘弹窗未关闭")
-
-        // 段评面板（Phase 9 起为真实段评面板：本地测试书无书源 → 显示未配置提示）
-        openMenu(in: app)
-        more.tap()
-        let reviewButton = anyElement(in: app, id: "reader.reviews")
-        XCTAssertTrue(reviewButton.waitForExistence(timeout: 5), "缺少段落评论入口")
-        XCTAssertEqual(reviewButton.label, "段落评论", "更多菜单中应保持四字「段落评论」文案")
-        reviewButton.tap()
-        XCTAssertTrue(app.navigationBars["段评"].waitForExistence(timeout: 6), "段评面板未出现")
-        XCTAssertTrue(
-            anyElement(in: app, id: "review.empty.unconfigured").waitForExistence(timeout: 5)
-                || app.staticTexts["本章还没有段评"].waitForExistence(timeout: 2),
-            "段评面板空态说明缺失"
-        )
-        attachScreenshot(named: "71-reader-reviews-panel")
-        anyElement(in: app, id: "reader.reviews.done").tap()
-        XCTAssertTrue(app.navigationBars["段评"].waitForNonExistence(timeout: 5), "段评面板未关闭")
+        // 「本书备忘」「段落评论」的更多菜单入口已暂时隐藏，此处不再校验入口。
     }
 
     @MainActor

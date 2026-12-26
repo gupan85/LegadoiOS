@@ -339,7 +339,9 @@ struct ChangeBookSourceView: View {
         applyingURL = candidate.bookUrl
         Task { @MainActor in
             do {
-                let updated = try await app.changeBookSource(book, to: candidate)
+                // 取书架上最新记录：调用方持有的 book 可能是进入页面时的快照，缺少之后保存的阅读进度。
+                let latest = app.books.first(where: { $0.bookUrl == book.bookUrl }) ?? book
+                let updated = try await app.changeBookSource(latest, to: candidate)
                 applyingURL = nil
                 onChanged(updated)
                 dismiss()

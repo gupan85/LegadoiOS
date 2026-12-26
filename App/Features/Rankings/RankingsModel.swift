@@ -3,7 +3,7 @@ import Observation
 import LegadoCore
 import LegadoRuleEngine
 
-/// 榜单页状态机：平台/榜单选择、加载状态、失败重试与按榜单的内存缓存（TTL 15 分钟）。
+/// 榜单页状态机：平台/榜单选择、加载状态、失败重试与按榜单的内存缓存（TTL 1 天）。
 @MainActor
 @Observable
 final class RankingsModel {
@@ -20,7 +20,7 @@ final class RankingsModel {
         let fetchedAt: Date
     }
 
-    static let cacheTTL: TimeInterval = 15 * 60
+    static let cacheTTL: TimeInterval = 24 * 60 * 60
     /// 各平台榜单统一只保留前 20 名；晋江榜单页一次返回 200 条，展示与缓存都截断。
     static let topLimit = 20
 
