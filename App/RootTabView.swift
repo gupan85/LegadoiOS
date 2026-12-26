@@ -11,6 +11,7 @@ struct RootTabView: View {
     @State private var selection: AppTab = .bookshelf
     @State private var bookshelfPath = NavigationPath()
     @State private var exploreBatch = ExploreBatchBridge()
+    @State private var exploreSearch = ExploreSearchBridge()
     @State private var shelfBatch = BookshelfBatchBridge()
     @Environment(\.scenePhase) private var scenePhase
 
@@ -24,7 +25,13 @@ struct RootTabView: View {
             }
             if app.settings.showExploreTab {
                 Tab(AppTab.explore.title, systemImage: AppTab.explore.systemImage, value: AppTab.explore) {
-                    ExploreView(batchBridge: exploreBatch)
+                    ExploreView(batchBridge: exploreBatch, searchBridge: exploreSearch)
+                }
+                Tab(AppTab.rankings.title, systemImage: AppTab.rankings.systemImage, value: AppTab.rankings) {
+                    RankingsView { keyword in
+                        exploreSearch.requestSearch(keyword: keyword)
+                        selection = .explore
+                    }
                 }
             }
             Tab(AppTab.profile.title, systemImage: AppTab.profile.systemImage, value: AppTab.profile) {
@@ -97,12 +104,13 @@ struct RootTabView: View {
 }
 
 enum AppTab: Hashable {
-    case bookshelf, explore, profile
+    case bookshelf, explore, rankings, profile
 
     var title: String {
         switch self {
         case .bookshelf: "书架"
         case .explore: "发现"
+        case .rankings: "榜单"
         case .profile: "我的"
         }
     }
@@ -111,6 +119,7 @@ enum AppTab: Hashable {
         switch self {
         case .bookshelf: "books.vertical"
         case .explore: "safari"
+        case .rankings: "chart.bar.xaxis"
         case .profile: "person.crop.circle"
         }
     }

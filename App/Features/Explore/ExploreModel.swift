@@ -191,7 +191,7 @@ final class ExploreModel {
 
     // MARK: - 搜索
 
-    func submitSearch(_ keyword: String, app: AppEnvironment) {
+    func submitSearch(_ keyword: String, app: AppEnvironment, recordsHistory: Bool = true) {
         let key = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty else { return }
         query = key
@@ -203,9 +203,11 @@ final class ExploreModel {
         searchNotice = nil
         submittedQuery = key
         searchFilter = .results
-        Task { [self] in
-            try? await app.store?.addSearchHistory(key)
-            await self.loadHistory(app: app)
+        if recordsHistory {
+            Task { [self] in
+                try? await app.store?.addSearchHistory(key)
+                await self.loadHistory(app: app)
+            }
         }
         runSearch(keyword: key, sources: sources, app: app, mode: .replace)
     }

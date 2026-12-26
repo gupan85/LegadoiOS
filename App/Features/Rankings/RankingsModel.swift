@@ -1,0 +1,188 @@
+import Foundation
+import Observation
+import LegadoCore
+import LegadoRuleEngine
+
+/// 榜单页状态机：平台/榜单选择、加载状态、失败重试与按榜单的内存缓存（TTL 15 分钟）。
+@MainActor
+@Observable
+final class RankingsModel {
+    typealias Loader = @Sendable (BookSource, String) async throws -> [SearchBook]
+
+    private enum LoadOutcome: Sendable {
+        case success([SearchBook])
+        case failure(String)
+        case cancelled
+    }
+
+    struct CacheEntry {
+        let books: [SearchBook]
+        let fetchedAt: Date
+    }
+
+    static let cacheTTL: TimeInterval = 15 * 60
+
+    let catalog: PlatformRankingCatalog
+
+    private(set) var selectedPlatformID: String
+    private(set) var selectedRankingID: String
+    private(set) var books: [SearchBook] = []
+    /// 当前榜单没有可展示内容、正在首次加载/切换加载。
+    private(set) var isLoading = false
+    /// 已有内容时的强制刷新（下拉刷新/刷新按钮）。
+    private(set) var isRefreshing = false
+    private(set) var errorMessage: String?
+
+    @ObservationIgnored private let now: @Sendable () -> Date
+    @ObservationIgnored private var cache: [String: CacheEntry] = [:]
+    @ObservationIgnored private var loadTask: Task<Void, Never>?
+    @ObservationIgnored private var generation = 0
+
+    init(catalog: PlatformRankingCatalog = .bundled, now: @escaping @Sendable () -> Date = { Date() }) {
+        self.catalog = catalog
+        self.now = now
+        let platform = catalog.platforms.first
+        selectedPlatformID = platform?.id ?? ""
+        selectedRankingID = platform?.rankings.first?.id ?? ""
+    }
+
+    var platforms: [PlatformRankingPlatform] { catalog.platforms }
+
+    var rankings: [PlatformRanking] { selectedPlatform?.rankings ?? [] }
+
+    var selectedPlatform: PlatformRankingPlatform? {
+        catalog.platforms.first { $0.id == selectedPlatformID }
+    }
+
+    var selectedRanking: PlatformRanking? {
+        selectedPlatform?.rankings.first { $0.id == selectedRankingID }
+    }
+
+    private var cacheKey: String { "\(selectedPlatformID)|\(selectedRankingID)" }
+
+    /// 首次进入页面：命中新鲜缓存直接展示，否则拉取当前榜单。
+    /// 返回加载任务仅供测试等待；界面侧按 `@discardableResult` 忽略。
+    @discardableResult
+    func loadIfNeeded(using loader: @escaping Loader) -> Task<Void, Never>? {
+        guard !platforms.isEmpty, !isLoading, !isRefreshing else { return nil }
+        if let cached = freshCache() {
+            books = cached.books
+            errorMessage = nil
+            return nil
+        }
+        return startLoad(loader: loader)
+    }
+
+    @discardableResult
+    func selectPlatform(_ id: String, using loader: @escaping Loader) -> Task<Void, Never>? {
+        guard id != selectedPlatformID, let platform = catalog.platforms.first(where: { $0.id == id }) else { return nil }
+        selectedPlatformID = id
+        selectedRankingID = platform.rankings.first?.id ?? ""
+        return switchSelection(loader: loader)
+    }
+
+    @discardableResult
+    func selectRanking(_ id: String, using loader: @escaping Loader) -> Task<Void, Never>? {
+        guard id != selectedRankingID, rankings.contains(where: { $0.id == id }) else { return nil }
+        selectedRankingID = id
+        return switchSelection(loader: loader)
+    }
+
+    @discardableResult
+    func retry(using loader: @escaping Loader) -> Task<Void, Never>? {
+        startLoad(loader: loader)
+    }
+
+    /// 下拉刷新 / 刷新按钮：绕过缓存强制重拉当前榜单，失败时保留已有内容并给错误提示。
+    func refresh(using loader: Loader) async {
+        guard let platform = selectedPlatform, let ranking = selectedRanking else { return }
+        loadTask?.cancel()
+        loadTask = nil
+        generation += 1
+        let gen = generation
+        let key = cacheKey
+        errorMessage = nil
+        if books.isEmpty { isLoading = true } else { isRefreshing = true }
+        let outcome = await Self.fetch(loader, source: platform.bookSource, url: ranking.url)
+        // 刷新期间切走榜单/再次刷新时，旧结果不得覆盖当前状态。
+        guard generation == gen else { return }
+        finish(outcome, key: key)
+    }
+
+    private func switchSelection(loader: @escaping Loader) -> Task<Void, Never>? {
+        // 作废在途请求，避免旧榜单结果覆盖新选择。
+        loadTask?.cancel()
+        loadTask = nil
+        generation += 1
+        books = []
+        errorMessage = nil
+        isLoading = false
+        isRefreshing = false
+        if let cached = freshCache() {
+            books = cached.books
+            return nil
+        }
+        return startLoad(loader: loader)
+    }
+
+    private func freshCache() -> CacheEntry? {
+        guard let entry = cache[cacheKey], now().timeIntervalSince(entry.fetchedAt) < Self.cacheTTL else { return nil }
+        return entry
+    }
+
+    @discardableResult
+    private func startLoad(loader: @escaping Loader) -> Task<Void, Never>? {
+        guard let platform = selectedPlatform, let ranking = selectedRanking else { return nil }
+        loadTask?.cancel()
+        generation += 1
+        let gen = generation
+        let key = cacheKey
+        errorMessage = nil
+        isLoading = true
+        isRefreshing = false
+        let source = platform.bookSource
+        let url = ranking.url
+        let task = Task { [weak self] in
+            let outcome = await Self.fetch(loader, source: source, url: url)
+            guard let self, !Task.isCancelled, self.generation == gen else { return }
+            self.finish(outcome, key: key)
+        }
+        loadTask = task
+        return task
+    }
+
+    nonisolated private static func fetch(
+        _ loader: Loader, source: BookSource, url: String
+    ) async -> LoadOutcome {
+        do {
+            return .success(try await loader(source, url))
+        } catch is CancellationError {
+            return .cancelled
+        } catch {
+            if (error as? URLError)?.code == .cancelled { return .cancelled }
+            let message = (error as? LegadoError)?.userMessage ?? error.localizedDescription
+            return .failure(message)
+        }
+    }
+
+    private func finish(_ outcome: LoadOutcome, key: String) {
+        isLoading = false
+        isRefreshing = false
+        switch outcome {
+        case .success(let books):
+            let deduped = Self.dedupe(books)
+            self.books = deduped
+            errorMessage = nil
+            cache[key] = CacheEntry(books: deduped, fetchedAt: now())
+        case .failure(let message):
+            errorMessage = message
+        case .cancelled:
+            break
+        }
+    }
+
+    private static func dedupe(_ books: [SearchBook]) -> [SearchBook] {
+        var seen = Set<String>()
+        return books.filter { seen.insert($0.bookUrl).inserted }
+    }
+}

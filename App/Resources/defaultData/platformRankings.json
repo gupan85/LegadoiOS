@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "platforms": [
+    {
+      "id": "qidian",
+      "name": "起点",
+      "baseUrl": "https://m.qidian.com",
+      "rankings": [
+        {
+          "id": "yuepiao",
+          "title": "月票榜",
+          "url": "https://m.qidian.com/rank/yuepiao/"
+        },
+        {
+          "id": "hotsales",
+          "title": "畅销榜",
+          "url": "https://m.qidian.com/rank/hotsales/"
+        },
+        {
+          "id": "readindex",
+          "title": "阅读榜",
+          "url": "https://m.qidian.com/rank/readindex/"
+        },
+        {
+          "id": "newbook",
+          "title": "新书榜",
+          "url": "https://m.qidian.com/rank/newbook/"
+        }
+      ],
+      "ruleExplore": {
+        "bookList": "div.y-list__item",
+        "name": "h2@text",
+        "author": "p.-1@text##^(.+?)\\s*·.*$##$1",
+        "kind": "p.-1@text##^[^·]+·\\s*([^·]+?)\\s*·.*$##$1",
+        "bookUrl": "a@href",
+        "coverUrl": "img@data-src",
+        "wordCount": "p.-1@text##.*·\\s*([^·]+?)\\s*$##$1"
+      }
+    },
+    {
+      "id": "jjwxc",
+      "name": "晋江",
+      "baseUrl": "https://www.jjwxc.net",
+      "rankings": [
+        {
+          "id": "monthly",
+          "title": "月度排行",
+          "url": "https://www.jjwxc.net/topten.php?orderstr=5&t=0"
+        },
+        {
+          "id": "quarterly",
+          "title": "季度排行",
+          "url": "https://www.jjwxc.net/topten.php?orderstr=4&t=0"
+        },
+        {
+          "id": "halfyear",
+          "title": "半年榜单",
+          "url": "https://www.jjwxc.net/topten.php?orderstr=6&t=0"
+        },
+        {
+          "id": "overall",
+          "title": "总分榜单",
+          "url": "https://www.jjwxc.net/topten.php?orderstr=7&t=0"
+        }
+      ],
+      "ruleExplore": {
+        "bookList": "tr[bgcolor=\"#eefaee\"]",
+        "name": "td.2@text",
+        "author": "td.1@text",
+        "kind": "td.3@text##^原创-",
+        "bookUrl": "td.2@tag.a@href",
+        "wordCount": "td.5@text##$##字"
+      }
+    }
+  ]
+}

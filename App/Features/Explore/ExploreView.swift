@@ -12,6 +12,7 @@ struct ExploreView: View {
     @State private var model = ExploreModel()
     @State private var path = NavigationPath()
     let batchBridge: ExploreBatchBridge
+    let searchBridge: ExploreSearchBridge
     @State private var isBatchSelecting = false
     @State private var selectedBookIDs = Set<String>()
     @State private var isAddingBatch = false
@@ -40,10 +41,14 @@ struct ExploreView: View {
             .onChange(of: model.submittedQuery) { _, _ in
                 resultDisplayLimit = 80
             }
+            .onChange(of: searchBridge.pendingKeyword) { _, _ in
+                consumePendingSearch()
+            }
             .appRoutes()
             .toolbar { toolbarContent }
             .task {
                 wireBatchBridge()
+                consumePendingSearch()
             }
             .onChange(of: isBatchSelecting, initial: true) { _, _ in syncBatchBridge() }
             .onChange(of: selectedBookIDs) { _, _ in syncBatchBridge() }
@@ -107,6 +112,15 @@ struct ExploreView: View {
     }
 
     // MARK: - Bottom accessory bridge
+
+    /// 消费榜单页发来的搜书请求：回到发现页根并沿用现有全源搜索（不写入搜索历史）。
+    private func consumePendingSearch() {
+        guard let keyword = searchBridge.consumePendingKeyword() else { return }
+        path = NavigationPath()
+        isBatchSelecting = false
+        selectedBookIDs.removeAll()
+        model.submitSearch(keyword, app: app, recordsHistory: false)
+    }
 
     private func wireBatchBridge() {
         batchBridge.onToggleSelectAll = {
@@ -481,20 +495,17 @@ struct ExploreView: View {
     }
 
     private var sourceChips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            // 源可达上千个：用 LazyHStack 只构建可见 chip，避免整排 eager 视图拖慢首屏与刷新。
-            LazyHStack(spacing: 8) {
-                ForEach(exploreSources) { source in
-                    chip(title: source.bookSourceName.isEmpty ? "未命名书源" : source.bookSourceName,
-                         selected: model.selectedSourceUrl == source.bookSourceUrl) {
-                        guard model.selectedSourceUrl != source.bookSourceUrl else { return }
-                        isBatchSelecting = false
-                        selectedBookIDs.removeAll()
-                        model.selectSource(source, app: app)
-                    }
-                }
+        ChipRow(
+            items: exploreSources,
+            title: { $0.bookSourceName.isEmpty ? "未命名书源" : $0.bookSourceName },
+            isSelected: { model.selectedSourceUrl == $0.bookSourceUrl },
+            onSelect: { source in
+                guard model.selectedSourceUrl != source.bookSourceUrl else { return }
+                isBatchSelecting = false
+                selectedBookIDs.removeAll()
+                model.selectSource(source, app: app)
             }
-        }
+        )
     }
 
     private var selectableKinds: [ExploreKind] {
@@ -502,30 +513,16 @@ struct ExploreView: View {
     }
 
     private var kindChips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(spacing: 8) {
-                ForEach(selectableKinds) { kind in
-                    chip(title: kind.title, selected: model.selectedKind?.id == kind.id) {
-                        isBatchSelecting = false
-                        selectedBookIDs.removeAll()
-                        model.selectKind(kind, app: app)
-                    }
-                }
+        ChipRow(
+            items: selectableKinds,
+            title: \.title,
+            isSelected: { model.selectedKind?.id == $0.id },
+            onSelect: { kind in
+                isBatchSelecting = false
+                selectedBookIDs.removeAll()
+                model.selectKind(kind, app: app)
             }
-        }
-    }
-
-    private func chip(title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.footnote.weight(selected ? .semibold : .regular))
-                .foregroundStyle(selected ? Color.white : theme.textPrimary)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(selected ? theme.accent : theme.surfaceElevated, in: .capsule)
-                .overlay(Capsule().strokeBorder(theme.separator, lineWidth: selected ? 0 : 0.5))
-        }
-        .buttonStyle(.plain)
+        )
     }
 
     @ViewBuilder
@@ -791,7 +788,7 @@ struct ExploreBatchBarContent: View {
 }
 
 #Preview {
-    ExploreView(batchBridge: ExploreBatchBridge()).environment(AppEnvironment()).legadoTheme(.light)
+    ExploreView(batchBridge: ExploreBatchBridge(), searchBridge: ExploreSearchBridge()).environment(AppEnvironment()).legadoTheme(.light)
 }
 
 /// 独立子视图：只有它观察 `model.query`，输入时不会把含书源 chips / 结果列表的 ExploreView body 一起标脏。
