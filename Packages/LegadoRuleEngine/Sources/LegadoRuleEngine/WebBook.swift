@@ -515,14 +515,9 @@ public struct WebBook: Sendable {
         page: Int? = nil, key: String? = nil, nextChapterUrl: String? = nil,
         locals: [String: String] = [:]
     ) async throws -> FetchedPage {
-        let runtime = context.runtime(for: source)
-        let rule = AnalyzeRule(
-            source: source, book: book, chapter: chapter, baseUrl: baseUrl ?? source.bookSourceUrl,
-            jsRuntime: runtime, variables: runtime.variables
-        )
+        let rule = makeRule(source: source, book: book, chapter: chapter, baseUrl: baseUrl)
         rule.page = page
         rule.nextChapterUrl = nextChapterUrl
-        rule.webJsExecutor = context.webJsExecutor
         if let key { rule.setLocal("key", key) }
         for (name, value) in locals { rule.setLocal(name, value) }
         let jsEval: (String) -> String = { code in AnalyzeRule.stringify(rule.evalJS(code)) }
@@ -713,10 +708,10 @@ public struct WebBook: Sendable {
     // MARK: - Helpers
 
     private func makeRule(source: BookSource, book: Book? = nil, chapter: BookChapter? = nil, baseUrl: String?) -> AnalyzeRule {
-        let runtime = context.runtime(for: source)
         let rule = AnalyzeRule(
             source: source, book: book, chapter: chapter, baseUrl: baseUrl ?? source.bookSourceUrl,
-            jsRuntime: runtime, variables: runtime.variables
+            variables: context.variableStore(for: source),
+            jsRuntimeProvider: { [context, source] in context.runtime(for: source) }
         )
         rule.webJsExecutor = context.webJsExecutor
         return rule

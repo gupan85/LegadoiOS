@@ -238,6 +238,21 @@ struct ExploreModelTests {
         #expect(model.searchFilter == .results)
     }
 
+    @Test("清空搜索词才退出搜索态，非空输入不重置")
+    func queryDidChangeResetsOnlyWhenCleared() {
+        let model = ExploreModel()
+        model.query = "斗破"
+        model.submittedQuery = "斗破"
+        model.queryDidChange()
+        #expect(model.submittedQuery == "斗破")
+
+        model.query = "   "
+        model.queryDidChange()
+        #expect(model.submittedQuery.isEmpty)
+        #expect(model.outcomes.isEmpty)
+        #expect(!model.isSearching)
+    }
+
     @Test("与安卓对齐：精准搜分四档排序并跨源合并同名同作者")
     func androidAlignedBucketsSortAndMerge() {
         let a = "https://a.test"

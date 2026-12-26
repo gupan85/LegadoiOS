@@ -31,15 +31,11 @@ struct ExploreView: View {
                 }
             }
             .background(theme.background)
+            .background { SearchQueryResetObserver(model: model) }
             .navigationTitle("发现")
             .searchable(text: $model.query, placement: .navigationBarDrawer(displayMode: .always), prompt: "书名 / 作者")
             .onSubmit(of: .search) {
                 model.submitSearch(model.query, app: app)
-            }
-            .onChange(of: model.query) { _, newValue in
-                if newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !model.submittedQuery.isEmpty {
-                    model.resetSearch()
-                }
             }
             .onChange(of: model.submittedQuery) { _, _ in
                 resultDisplayLimit = 80
@@ -65,6 +61,12 @@ struct ExploreView: View {
                     model.renewSearchBackgroundTaskIfNeeded()
                 }
             }
+            .onChange(of: app.readerPresentation) { _, presentation in
+                // 进入阅读器时结束仍在后台跑的全源搜索，避免与阅读加载争抢网络/CPU/内存。
+                if presentation != nil, model.isSearching {
+                    model.cancelSearch()
+                }
+            }
             .alert("提示", isPresented: Binding(get: { alertMessage != nil }, set: { if !$0 { alertMessage = nil } })) {
                 Button("好", role: .cancel) {}
             } message: {
@@ -76,7 +78,7 @@ struct ExploreView: View {
     // MARK: - Computed
 
     private var exploreSources: [BookSource] {
-        ExploreModel.exploreSources(from: app.bookSources)
+        app.exploreSources
     }
 
     private var searchFilterBinding: Binding<ExploreModel.SearchFilter> {
@@ -478,7 +480,8 @@ struct ExploreView: View {
 
     private var sourceChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            // 源可达上千个：用 LazyHStack 只构建可见 chip，避免整排 eager 视图拖慢首屏与刷新。
+            LazyHStack(spacing: 8) {
                 ForEach(exploreSources) { source in
                     chip(title: source.bookSourceName.isEmpty ? "未命名书源" : source.bookSourceName,
                          selected: model.selectedSourceUrl == source.bookSourceUrl) {
@@ -498,7 +501,7 @@ struct ExploreView: View {
 
     private var kindChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            LazyHStack(spacing: 8) {
                 ForEach(selectableKinds) { kind in
                     chip(title: kind.title, selected: model.selectedKind?.id == kind.id) {
                         isBatchSelecting = false
@@ -785,6 +788,18 @@ struct ExploreBatchBarContent: View {
 
 #Preview {
     ExploreView(batchBridge: ExploreBatchBridge()).environment(AppEnvironment()).legadoTheme(.light)
+}
+
+/// 独立子视图：只有它观察 `model.query`，输入时不会把含书源 chips / 结果列表的 ExploreView body 一起标脏。
+private struct SearchQueryResetObserver: View {
+    let model: ExploreModel
+
+    var body: some View {
+        Color.clear
+            .onChange(of: model.query) { _, _ in
+                model.queryDidChange()
+            }
+    }
 }
 
 /// 独立子视图：只有它读取 `model.progress`，因此每秒 4 次的进度更新只重算这张卡片，

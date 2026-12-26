@@ -11,6 +11,8 @@ public final class AnalyzeRule: @unchecked Sendable {
     public var baseUrl: String?
     public var content: Any?
     public var jsRuntime: JSRuntime?
+    /// 按需解析 JS 运行时：只有真正执行 JS 规则时才创建/复用，声明式书源不常驻 JSContext。
+    private let jsRuntimeProvider: (@Sendable () -> JSRuntime)?
     public var variables: JSVariableStore
     public var localBindings: [String: String] = [:]
     public var nextChapterUrl: String?
@@ -29,7 +31,8 @@ public final class AnalyzeRule: @unchecked Sendable {
         baseUrl: String? = nil,
         jsRuntime: JSRuntime? = nil,
         variables: JSVariableStore = JSVariableStore(),
-        rssSource: RssSource? = nil
+        rssSource: RssSource? = nil,
+        jsRuntimeProvider: (@Sendable () -> JSRuntime)? = nil
     ) {
         self.source = source
         self.book = book
@@ -38,6 +41,7 @@ public final class AnalyzeRule: @unchecked Sendable {
         self.jsRuntime = jsRuntime
         self.variables = variables
         self.rssSource = rssSource
+        self.jsRuntimeProvider = jsRuntimeProvider
     }
 
     @discardableResult
@@ -614,7 +618,7 @@ public final class AnalyzeRule: @unchecked Sendable {
     // MARK: - JS
 
     public func evalJS(_ script: String, result: Any? = nil) -> Any? {
-        guard let runtime = jsRuntime else { return nil }
+        guard let runtime = resolveRuntime() else { return nil }
         var bindings: [String: Any] = [:]
         bindings["java"] = NSNull() // 已由 prelude 提供，占位避免未定义
         bindings["result"] = result ?? NSNull()
@@ -637,6 +641,13 @@ public final class AnalyzeRule: @unchecked Sendable {
         // java 不能覆盖 prelude 的全局对象
         bindings.removeValue(forKey: "java")
         return runtime.evaluateSync(script, bindings: bindings)
+    }
+
+    private func resolveRuntime() -> JSRuntime? {
+        if let jsRuntime { return jsRuntime }
+        guard let runtime = jsRuntimeProvider?() else { return nil }
+        jsRuntime = runtime
+        return runtime
     }
 
     static func sourceDictionary(_ s: BookSource) -> [String: Any] {

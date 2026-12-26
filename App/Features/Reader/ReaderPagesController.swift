@@ -25,7 +25,9 @@ struct ReaderPagesContainer: UIViewControllerRepresentable {
 /// - 每个单元一个 `ReaderPageViewController`，承载预渲染整页位图（双页模式下为整幅双栏跨页图）。
 /// - 数据源提供前/后单元；用户卷曲完成后回调 `didFinishAnimating` 同步页码。
 /// - 程序化翻页（点击左右区域/目录/书签/进度）统一走 `setViewControllers`。
-/// - 锁定（加载/重排/菜单打开）时置空 `dataSource` 禁用用户手势。
+/// - 锁定（加载/重排/菜单打开）时禁用系统卷曲 pan 与边界 pan 手势。
+///   不能靠置空 `dataSource` 锁手势：UIPageViewController 的 pan 仍会进入转场校验，
+///   0 个目标控制器会抛 NSInvalidArgumentException 使 App 崩溃。
 @MainActor
 final class ReaderPagesController: UIViewController, UIPageViewControllerDataSource, UIPageViewControllerDelegate, UIGestureRecognizerDelegate {
     private var pageController = UIPageViewController(transitionStyle: .pageCurl, navigationOrientation: .horizontal, options: nil)
@@ -51,6 +53,7 @@ final class ReaderPagesController: UIViewController, UIPageViewControllerDataSou
     private var pendingLocked: Bool?
     private var didTriggerPullBookmark = false
     private weak var pullDownRecognizer: UIPanGestureRecognizer?
+    private weak var boundarySwipeRecognizer: UIPanGestureRecognizer?
 
     // MARK: - Lifecycle
 
@@ -75,6 +78,7 @@ final class ReaderPagesController: UIViewController, UIPageViewControllerDataSou
         boundarySwipe.maximumNumberOfTouches = 1
         boundarySwipe.cancelsTouchesInView = false
         boundarySwipe.delegate = self
+        boundarySwipeRecognizer = boundarySwipe
         view.addGestureRecognizer(boundarySwipe)
         // 长按选段：用于手动标注（段落级选区），弹出高亮/笔记/复制操作条。
         let longPress = UILongPressGestureRecognizer(target: self, action: #selector(handleLongPress(_:)))
@@ -89,7 +93,7 @@ final class ReaderPagesController: UIViewController, UIPageViewControllerDataSou
     /// 安装（或重建）系统仿真翻页容器。旋转/尺寸变化后重建，避免卷曲容器沿用旧尺寸快照。
     private func installPageController() {
         pageController.view.backgroundColor = .clear
-        pageController.dataSource = isLocked ? nil : self
+        pageController.dataSource = self
         pageController.delegate = self
         addChild(pageController)
         pageController.view.frame = view.bounds
@@ -97,10 +101,11 @@ final class ReaderPagesController: UIViewController, UIPageViewControllerDataSou
         view.insertSubview(pageController.view, at: 0)
         pageController.didMove(toParent: self)
         lastPageSize = view.bounds.size
-        // 关闭系统内置点击翻页，由自定义九宫格点击接管；保留 pan 作为卷曲手势。
+        // 关闭系统内置点击翻页（由自定义九宫格点击接管），并按当前锁定态启停卷曲 pan。
         for recognizer in pageController.gestureRecognizers where recognizer is UITapGestureRecognizer {
             recognizer.isEnabled = false
         }
+        updateGestureLock()
     }
 
     private func rebuildPageController() {
@@ -184,9 +189,18 @@ final class ReaderPagesController: UIViewController, UIPageViewControllerDataSou
             pendingLocked = locked
             return
         }
-        let dataSource: UIPageViewControllerDataSource? = locked ? nil : self
-        if pageController.dataSource !== dataSource {
-            pageController.dataSource = dataSource
+        updateGestureLock()
+    }
+
+    /// 启停用户翻页手势。`dataSource` 始终保持有效，避免 pan 结束时向空数据源取目标页触发 UIKit 异常。
+    private func updateGestureLock() {
+        let unlocked = !isLocked
+        for recognizer in pageController.gestureRecognizers {
+            guard recognizer is UIPanGestureRecognizer, recognizer.isEnabled != unlocked else { continue }
+            recognizer.isEnabled = unlocked
+        }
+        if let boundarySwipeRecognizer, boundarySwipeRecognizer.isEnabled != unlocked {
+            boundarySwipeRecognizer.isEnabled = unlocked
         }
     }
 

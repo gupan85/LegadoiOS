@@ -91,13 +91,8 @@ public struct RssWebBook: Sendable {
     public func fetch(
         ruleUrl: String, baseUrl: String?, source: RssSource, key: String? = nil, page: Int? = nil
     ) async throws -> FetchedPage {
-        let runtime = context.runtime(for: source)
-        let rule = AnalyzeRule(
-            baseUrl: baseUrl ?? source.sourceUrl, jsRuntime: runtime, variables: runtime.variables,
-            rssSource: source
-        )
+        let rule = makeRule(source: source, baseUrl: baseUrl)
         rule.page = page
-        rule.webJsExecutor = context.webJsExecutor
         if let key { rule.setLocal("key", key) }
         let jsEval: (String) -> String = { code in AnalyzeRule.stringify(rule.evalJS(code)) }
         let built = try AnalyzeUrl.build(
@@ -302,9 +297,11 @@ public struct RssWebBook: Sendable {
     // MARK: - Helpers
 
     private func makeRule(source: RssSource, baseUrl: String?) -> AnalyzeRule {
-        let runtime = context.runtime(for: source)
         let rule = AnalyzeRule(
-            baseUrl: baseUrl ?? source.sourceUrl, jsRuntime: runtime, variables: runtime.variables, rssSource: source
+            baseUrl: baseUrl ?? source.sourceUrl,
+            variables: context.variableStore(for: source),
+            rssSource: source,
+            jsRuntimeProvider: { [context, source] in context.runtime(for: source) }
         )
         rule.webJsExecutor = context.webJsExecutor
         return rule

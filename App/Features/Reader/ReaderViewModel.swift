@@ -290,7 +290,7 @@ final class ReaderViewModel {
     /// 当前单元序号（供翻页容器定位）。
     var currentUnit: Int { pageIndex / max(1, unitStride) }
 
-    /// 翻页容器是否应锁定用户手势（加载/重排/菜单打开时置空 dataSource）。
+    /// 翻页容器是否应锁定用户手势（加载/重排/菜单打开时禁用卷曲与边界翻页手势）。
     var isCurlLocked: Bool { state != .ready || isPaginating || menuVisible || pages.isEmpty }
 
     /// 交给翻页容器的页面：双页模式下若页数为奇数，补一张空白页使左右成对。

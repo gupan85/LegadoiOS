@@ -56,6 +56,18 @@ struct WebBookFixtureTests {
         #expect(request?.value(forHTTPHeaderField: "X-Source") == "legado")
     }
 
+    @Test("完全声明式的搜索不创建 JS 运行时（按需才加载 JSContext）")
+    func declarativeSearchDoesNotCreateRuntime() async throws {
+        let client = await Fixtures.mockClient()
+        let context = RuleEngineContext(http: client)
+        let web = WebBook(context: context)
+        var source = try Fixtures.source("sources/fixture_source.json")
+        source.searchUrl = "https://fixture.test/search?q=fixed&page=1"
+        let results = try await web.search(source: source, key: "斗破苍穹", page: 1)
+        #expect(results.count == 2)
+        #expect(context.cachedRuntimeCount == 0)
+    }
+
     @Test("搜索：filter 过滤与 shouldBreak 提前结束")
     func searchFilter() async throws {
         let (web, _, source) = try await makeWebBook()

@@ -238,6 +238,12 @@ final class ExploreModel {
         }
     }
 
+    /// 搜索框内容变化：清空输入即退出搜索态回到发现页（观察由独立子视图触发，避免整页随按键重算）。
+    func queryDidChange() {
+        guard query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !submittedQuery.isEmpty else { return }
+        resetSearch()
+    }
+
     func resetSearch() {
         searchTask?.cancel()
         searchTask = nil
@@ -394,7 +400,7 @@ final class ExploreModel {
 
     /// 书源列表变化后同步发现状态：保持仍有效的选择，否则自动选第一个可用书源。
     func syncExploreSources(app: AppEnvironment) {
-        let sources = Self.exploreSources(from: app.bookSources)
+        let sources = app.exploreSources
         if let selected = selectedSourceUrl, let source = sources.first(where: { $0.bookSourceUrl == selected }) {
             if kinds.isEmpty && !isLoading {
                 selectSource(source, app: app)

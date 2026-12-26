@@ -21,6 +21,8 @@ final class AppEnvironment {
     private(set) var bookSourceCount: Int = 0
     private(set) var isBootstrapping: Bool = false
     private(set) var bookSources: [BookSource] = []
+    /// 可用的发现书源（启用 + 允许发现 + 配置 exploreUrl），随书源列表一次性派生缓存。
+    private(set) var exploreSources: [BookSource] = []
     /// 书源列表的轻量版本号：发现页用它触发源列表同步，避免每次按键都遍历全部 1800+ 源拼签名。
     private(set) var bookSourceRevision = 0
     @ObservationIgnored private var bookSourceLookup: [String: BookSource] = [:]
@@ -229,9 +231,14 @@ final class AppEnvironment {
 
     func refreshSources() async {
         guard let store else { return }
-        let loaded = (try? await store.bookSources()) ?? []
+        applyBookSources((try? await store.bookSources()) ?? [])
+    }
+
+    /// 同步内存书源列表及其派生数据（发现源、url 查找表），统一维护版本号。
+    private func applyBookSources(_ loaded: [BookSource]) {
         bookSources = loaded
         bookSourceLookup = Dictionary(loaded.map { ($0.bookSourceUrl, $0) }, uniquingKeysWith: { first, _ in first })
+        exploreSources = loaded.filter { $0.enabled && $0.enabledExplore && $0.hasExplore }
         bookSourceRevision &+= 1
         bookSourceCount = loaded.count
     }
@@ -301,9 +308,7 @@ final class AppEnvironment {
         }
         guard !changedOrders.isEmpty else { return }
         try await store.updateBookSourceOrders(changedOrders)
-        bookSources = normalized
-        bookSourceLookup = Dictionary(normalized.map { ($0.bookSourceUrl, $0) }, uniquingKeysWith: { first, _ in first })
-        bookSourceRevision &+= 1
+        applyBookSources(normalized)
     }
 
     func deleteSources(_ urls: [String]) async throws {

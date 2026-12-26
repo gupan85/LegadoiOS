@@ -191,6 +191,23 @@ struct JSRuntimeTests {
         #expect(ctx.runtime(for: a) !== rtA1)
     }
 
+    @Test("RuleEngineContext：运行时缓存有上限并按 LRU 淘汰最久未用项")
+    func contextRuntimeCacheIsBounded() {
+        let ctx = RuleEngineContext(http: MockHTTPClient())
+        let capacity = RuleEngineContext.runtimeCacheCapacity
+        var first: JSRuntime?
+        for index in 0...capacity {
+            let source = BookSource(bookSourceUrl: "https://lru\(index).test", bookSourceName: "S\(index)")
+            let runtime = ctx.runtime(for: source)
+            if index == 0 { first = runtime }
+        }
+        #expect(ctx.cachedRuntimeCount == capacity)
+        // 最早创建的运行时已被淘汰，重新请求会得到新实例。
+        let firstSource = BookSource(bookSourceUrl: "https://lru0.test", bookSourceName: "S0")
+        #expect(ctx.runtime(for: firstSource) !== first)
+        #expect(ctx.cachedRuntimeCount == capacity)
+    }
+
     @Test("扩展桥：字节数组、GET/POST/HEAD、getCookie、toNumChapter、androidId")
     func extendedBridge() async {
         let client = MockHTTPClient()

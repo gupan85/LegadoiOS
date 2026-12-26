@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import UIKit
 @testable import LegadoiOS
 import LegadoCore
 import LegadoStorage
@@ -226,5 +227,37 @@ struct Phase4FinishTests {
         }
         #expect(contents.joined().contains("清晨的薄雾还没有散去"))
         #expect(contents.joined().filter { !$0.isWhitespace }.count >= 800 * 25)
+    }
+
+    @Test("卷曲翻页锁定时只禁用 pan 手势，dataSource 始终保持有效")
+    func curlLockKeepsDataSourceAndDisablesPan() async throws {
+        let (app, path) = try await makeEnvironment()
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        let book = try await sampleBook(in: app)
+        let model = ReaderViewModel(app: app, book: book)
+        await model.start()
+        #expect(model.state == .ready)
+        #expect(!model.pages.isEmpty)
+
+        let controller = ReaderPagesController()
+        controller.loadViewIfNeeded()
+        let pageController = try #require(controller.children.compactMap { $0 as? UIPageViewController }.first)
+        let pans = pageController.gestureRecognizers.compactMap { $0 as? UIPanGestureRecognizer }
+        #expect(!pans.isEmpty)
+        let unit = model.currentUnit
+        let token = model.renderToken(scheme: .light)
+
+        controller.apply(model: model, unit: unit, scheme: .light, token: token, locked: false)
+        #expect(pageController.dataSource === controller)
+        #expect(pans.allSatisfy { $0.isEnabled })
+
+        // 加载/重排/菜单打开等锁定态：不置空 dataSource，仅禁用卷曲 pan；
+        // 否则 UIPageViewController 翻页会拿 0 个目标控制器触发 NSInvalidArgumentException。
+        controller.apply(model: model, unit: unit, scheme: .light, token: token, locked: true)
+        #expect(pageController.dataSource === controller)
+        #expect(pans.allSatisfy { !$0.isEnabled })
+
+        controller.apply(model: model, unit: unit, scheme: .light, token: token, locked: false)
+        #expect(pans.allSatisfy { $0.isEnabled })
     }
 }
