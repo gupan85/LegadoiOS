@@ -58,8 +58,11 @@ struct BookshelfView: View {
 
     @AppStorage("legado.bookshelf.layout") private var layoutRaw = BookshelfLayout.grid.rawValue
     @AppStorage("legado.bookshelf.sort") private var sortRaw = BookshelfSort.manual.rawValue
+    /// 冷启动书架默认显示的分组：-1 表示「全部」，0 表示默认分组，>0 为自定义分组 groupId。
+    @AppStorage("legado.bookshelf.defaultGroup") private var defaultGroupRaw = -1
 
     @State private var filter: BookshelfGroupFilter = .all
+    @State private var didApplyDefaultGroup = false
     @State private var editMode: EditMode = .inactive
     @State private var selection = Set<String>()
     @State private var pendingDelete: [String] = []
@@ -183,11 +186,43 @@ struct BookshelfView: View {
                 if case .group(let id) = filter, id != 0, !groups.contains(where: { $0.groupId == id }) {
                     filter = .all
                 }
+                if defaultGroupRaw > 0, !groups.contains(where: { $0.groupId == Int64(defaultGroupRaw) }) {
+                    defaultGroupRaw = -1
+                }
+                applyDefaultGroupIfNeeded()
+            }
+            .onChange(of: app.hasBootstrapped, initial: true) { _, _ in
+                applyDefaultGroupIfNeeded()
             }
             .task { await app.bootstrap() }
             .task { await app.refreshBooks() }
         }
         .environment(\.editMode, $editMode)
+    }
+
+    // MARK: - Default group on cold launch
+
+    /// 冷启动只应用一次默认显示分组；本次会话内用户手动切分组后，切 Tab/返回均保留当前选择。
+    private func applyDefaultGroupIfNeeded() {
+        guard !didApplyDefaultGroup else { return }
+        if defaultGroupRaw == -1 {
+            didApplyDefaultGroup = true
+            return
+        }
+        if defaultGroupRaw == 0 {
+            filter = .group(0)
+            didApplyDefaultGroup = true
+            return
+        }
+        // 自定义分组要等首屏数据加载完成后再判定，避免启动瞬间把尚未加载的分组误判为已删除。
+        guard app.hasBootstrapped else { return }
+        let id = Int64(defaultGroupRaw)
+        if app.bookGroups.contains(where: { $0.groupId == id }) {
+            filter = .group(id)
+        } else {
+            defaultGroupRaw = -1
+        }
+        didApplyDefaultGroup = true
     }
 
     // MARK: - Derived data
@@ -614,6 +649,27 @@ struct BookshelfView: View {
                     }
                 } label: {
                     Label("排序", systemImage: "arrow.up.arrow.down")
+                }
+                Menu {
+                    Button {
+                        defaultGroupRaw = -1
+                    } label: {
+                        Label("全部", systemImage: defaultGroupRaw == -1 ? "checkmark" : "books.vertical")
+                    }
+                    Button {
+                        defaultGroupRaw = 0
+                    } label: {
+                        Label("默认分组", systemImage: defaultGroupRaw == 0 ? "checkmark" : "folder")
+                    }
+                    ForEach(sortedGroups) { group in
+                        Button {
+                            defaultGroupRaw = Int(group.groupId)
+                        } label: {
+                            Label(group.groupName, systemImage: defaultGroupRaw == Int(group.groupId) ? "checkmark" : "folder")
+                        }
+                    }
+                } label: {
+                    Label("默认显示分组", systemImage: "house")
                 }
                 Divider()
                 Button {

@@ -20,6 +20,8 @@ final class AppEnvironment {
     private(set) var bookCount: Int = 0
     private(set) var bookSourceCount: Int = 0
     private(set) var isBootstrapping: Bool = false
+    /// 首次启动引导（含首屏分组数据加载）是否已结束；供书架页在冷启动时应用默认显示分组。
+    private(set) var hasBootstrapped: Bool = false
     private(set) var bookSources: [BookSource] = []
     /// 可用的发现书源（启用 + 允许发现 + 配置 exploreUrl），随书源列表一次性派生缓存。
     private(set) var exploreSources: [BookSource] = []
@@ -145,7 +147,10 @@ final class AppEnvironment {
     func bootstrap() async {
         guard store == nil, !isBootstrapping else { return }
         isBootstrapping = true
-        defer { isBootstrapping = false }
+        defer {
+            isBootstrapping = false
+            hasBootstrapped = true
+        }
         applyLaunchArgumentsIfNeeded()
         let bootStart = CFAbsoluteTimeGetCurrent()
         func trace(_ label: String) {
@@ -217,6 +222,7 @@ final class AppEnvironment {
         UserDefaults.standard.removeObject(forKey: Self.bottomJustifyDefaultOffMigrationKey)
         UserDefaults.standard.removeObject(forKey: Self.systemStatusBarHeaderMigrationKey)
         UserDefaults.standard.removeObject(forKey: Self.bookSystemStatusBarHeaderMigrationKey)
+        UserDefaults.standard.removeObject(forKey: "legado.bookshelf.defaultGroup")
         UserDefaults.standard.removeObject(forKey: WebServicePreferences.storageKey)
         crashReporter.clear()
         settings = Self.loadSettings()
