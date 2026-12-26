@@ -449,4 +449,15 @@ extension AppSmokeTests {
         try #require(image.pngData()).write(to: out)
         print("SAMPLE_PNG=\(out.path)")
     }
+
+    @Test("默认封面选款：同一本书稳定同款，8 款模板均可达")
+    func defaultCoverStyleSelectionIsStable() {
+        // 锁定 FNV-1a 的选款结果，防止误换 Swift Hasher（进程间随机化）导致封面每次启动变样。
+        #expect(DefaultCoverStyle.styleIndex(forSeed: "山河故人|陈平") == 0)
+        #expect(DefaultCoverStyle.styleIndex(forSeed: "深海来信|林晚") == 5)
+        #expect(DefaultCoverStyle.styleIndex(forSeed: "测试样书|测试作者") == 1)
+
+        let reached = Set((0..<400).map { DefaultCoverStyle.styleIndex(forSeed: "书名\($0)|作者") })
+        #expect(reached.count == DefaultCoverStyle.all.count)
+    }
 }

@@ -82,7 +82,14 @@ struct BookDetailView: View {
 
     private var headerCard: some View {
         HStack(alignment: .top, spacing: 14) {
-            BookCoverView(urlString: book.displayCover, width: 96, height: 128, cornerRadius: 10)
+            BookCoverView(
+                urlString: book.displayCover,
+                title: book.name,
+                author: book.author,
+                width: 96,
+                height: 128,
+                cornerRadius: 10
+            )
             VStack(alignment: .leading, spacing: 6) {
                 Text(book.name.isEmpty ? "未命名书籍" : book.name)
                     .font(.title3.weight(.semibold))

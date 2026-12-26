@@ -11,12 +11,23 @@ struct BookCoverView: View {
     @Environment(\.legadoTheme) private var theme
 
     let urlString: String?
+    var title: String?
+    var author: String?
     var width: CGFloat?
     var height: CGFloat?
     var cornerRadius: CGFloat = 8
 
-    init(urlString: String?, width: CGFloat? = nil, height: CGFloat? = nil, cornerRadius: CGFloat = 8) {
+    init(
+        urlString: String?,
+        title: String? = nil,
+        author: String? = nil,
+        width: CGFloat? = nil,
+        height: CGFloat? = nil,
+        cornerRadius: CGFloat = 8
+    ) {
         self.urlString = urlString
+        self.title = title
+        self.author = author
         self.width = width
         self.height = height
         self.cornerRadius = cornerRadius
@@ -72,13 +83,9 @@ struct BookCoverView: View {
         return UIImage(contentsOfFile: path)
     }
 
+    /// 无封面 / 加载中 / 加载失败时的默认封面：按书名+作者确定性选款，同一本书始终同一款。
     private var placeholder: some View {
-        ZStack {
-            theme.surfaceElevated
-            Image(systemName: "book.closed.fill")
-                .font(.title3)
-                .foregroundStyle(theme.textSecondary.opacity(0.7))
-        }
+        DefaultBookCover(title: title, author: author)
     }
 
     static func resolve(_ raw: String?) -> URL? {
@@ -120,6 +127,8 @@ struct BookGridCard<Footer: View, Badge: View>: View {
     @Environment(\.legadoTheme) private var theme
 
     let urlString: String?
+    var title: String?
+    var author: String?
     var isSelecting: Bool = false
     var isSelected: Bool = false
     @ViewBuilder var badge: () -> Badge
@@ -127,12 +136,16 @@ struct BookGridCard<Footer: View, Badge: View>: View {
 
     init(
         urlString: String?,
+        title: String? = nil,
+        author: String? = nil,
         isSelecting: Bool = false,
         isSelected: Bool = false,
         @ViewBuilder badge: @escaping () -> Badge,
         @ViewBuilder footer: @escaping () -> Footer
     ) {
         self.urlString = urlString
+        self.title = title
+        self.author = author
         self.isSelecting = isSelecting
         self.isSelected = isSelected
         self.badge = badge
@@ -141,7 +154,7 @@ struct BookGridCard<Footer: View, Badge: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            BookCoverView(urlString: urlString, cornerRadius: 10)
+            BookCoverView(urlString: urlString, title: title, author: author, cornerRadius: 10)
                 .overlay(alignment: .topTrailing) {
                     if isSelecting {
                         Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
@@ -170,10 +183,20 @@ struct BookGridCard<Footer: View, Badge: View>: View {
 extension BookGridCard where Badge == EmptyView {
     init(
         urlString: String?,
+        title: String? = nil,
+        author: String? = nil,
         isSelecting: Bool = false,
         isSelected: Bool = false,
         @ViewBuilder footer: @escaping () -> Footer
     ) {
-        self.init(urlString: urlString, isSelecting: isSelecting, isSelected: isSelected, badge: { EmptyView() }, footer: footer)
+        self.init(
+            urlString: urlString,
+            title: title,
+            author: author,
+            isSelecting: isSelecting,
+            isSelected: isSelected,
+            badge: { EmptyView() },
+            footer: footer
+        )
     }
 }

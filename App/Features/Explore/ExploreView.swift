@@ -282,6 +282,8 @@ struct ExploreView: View {
                 HStack(alignment: .top, spacing: 12) {
                     BookCoverView(
                         urlString: book.coverUrl,
+                        title: book.name,
+                        author: book.author,
                         width: BookCoverView.listSize.width,
                         height: BookCoverView.listSize.height,
                         cornerRadius: 6
@@ -576,6 +578,8 @@ struct ExploreView: View {
         let onShelf = app.isOnBookshelf(book)
         let card = BookGridCard(
             urlString: book.coverUrl,
+            title: book.name,
+            author: book.author,
             isSelecting: isBatchSelecting,
             isSelected: isBatchSelecting && selectedBookIDs.contains(book.id),
             badge: {

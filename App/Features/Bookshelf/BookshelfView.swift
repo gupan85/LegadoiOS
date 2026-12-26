@@ -439,6 +439,8 @@ struct BookshelfView: View {
         } label: {
             BookGridCard(
                 urlString: book.displayCover,
+                title: book.name,
+                author: book.author,
                 isSelecting: editMode.isEditing,
                 isSelected: selected
             ) {
@@ -950,6 +952,8 @@ private struct BookRow: View {
                 }
                 BookCoverView(
                     urlString: book.displayCover,
+                    title: book.name,
+                    author: book.author,
                     width: coverWidth,
                     height: textBlockHeight,
                     cornerRadius: 6
