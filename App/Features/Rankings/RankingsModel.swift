@@ -96,19 +96,24 @@ final class RankingsModel {
     }
 
     /// 下拉刷新 / 刷新按钮：绕过缓存强制重拉当前榜单，失败时保留已有内容并给错误提示。
-    func refresh(using loader: Loader) async {
+    /// 与切换榜单共用同一个可取消任务：刷新途中切榜或再次刷新会取消旧请求，不留下垃圾流量。
+    func refresh(using loader: @escaping Loader) async {
         guard let platform = selectedPlatform, let ranking = selectedRanking else { return }
         loadTask?.cancel()
-        loadTask = nil
         generation += 1
         let gen = generation
         let key = cacheKey
         errorMessage = nil
         if books.isEmpty { isLoading = true } else { isRefreshing = true }
-        let outcome = await Self.fetch(loader, source: platform.bookSource, url: ranking.url)
-        // 刷新期间切走榜单/再次刷新时，旧结果不得覆盖当前状态。
-        guard generation == gen else { return }
-        finish(outcome, key: key)
+        let source = platform.bookSource
+        let url = ranking.url
+        let task = Task { [weak self] in
+            let outcome = await Self.fetch(loader, source: source, url: url)
+            guard let self, !Task.isCancelled, self.generation == gen else { return }
+            self.finish(outcome, key: key)
+        }
+        loadTask = task
+        await task.value
     }
 
     private func switchSelection(loader: @escaping Loader) -> Task<Void, Never>? {
