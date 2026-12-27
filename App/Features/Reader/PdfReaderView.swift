@@ -141,14 +141,13 @@ struct PdfReaderView: View {
                 .multilineTextAlignment(.center)
                 .foregroundStyle(theme.textSecondary)
                 .padding(.horizontal, 28)
-            HStack(spacing: 12) {
-                Button("返回") { closeReader() }
-                    .buttonStyle(.bordered)
-                    .accessibilityIdentifier("pdf.fail.back")
-                Button("重试") { model.retry() }
-                    .buttonStyle(.borderedProminent)
-                    .tint(theme.accent)
-                    .accessibilityIdentifier("pdf.fail.retry")
+            ReaderFailureActions(
+                backID: "pdf.fail.back",
+                retryID: "pdf.fail.retry",
+                onBack: closeReader,
+                onRetry: { model.retry() }
+            ) {
+                EmptyView()
             }
         }
         .padding(.vertical, 24)

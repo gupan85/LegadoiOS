@@ -451,3 +451,52 @@ extension ReaderBottomToolButton where TopSlot == Image {
         }
     }
 }
+
+// MARK: - 打开失败操作区
+
+/// 阅读器打开失败页的统一操作区：返回/重试等宽平分一行，可选在下方追加与上行外缘对齐的附加操作。
+struct ReaderFailureActions<Extra: View>: View {
+    @Environment(\.legadoTheme) private var theme
+
+    let backID: String
+    let retryID: String
+    let onBack: () -> Void
+    let onRetry: () -> Void
+    let extra: Extra
+
+    init(
+        backID: String,
+        retryID: String,
+        onBack: @escaping () -> Void,
+        onRetry: @escaping () -> Void,
+        @ViewBuilder extra: () -> Extra
+    ) {
+        self.backID = backID
+        self.retryID = retryID
+        self.onBack = onBack
+        self.onRetry = onRetry
+        self.extra = extra()
+    }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 12) {
+                Button(action: onBack) {
+                    Text("返回").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .tint(theme.textSecondary)
+                .accessibilityIdentifier(backID)
+                Button(action: onRetry) {
+                    Text("重试").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(theme.accent)
+                .accessibilityIdentifier(retryID)
+            }
+            extra
+        }
+        .frame(maxWidth: 320)
+        .padding(.horizontal, 28)
+    }
+}

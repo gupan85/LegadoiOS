@@ -29,6 +29,8 @@ struct ReaderView: View {
     @Environment(DevicePosture.self) private var posture
     @State private var model: ReaderViewModel
     @State private var safeInsets = EdgeInsets(top: 59, leading: 0, bottom: 34, trailing: 0)
+    /// 最近一次布局视口尺寸：换源重建 model 后据此恢复 Duo 内外屏视口策略。
+    @State private var viewportSize: CGSize = .zero
     /// 换源面板展示的数据快照；与 `model.activeSheet` 分开，避免换源后重建 model 时打断面板自身的 dismiss。
     @State private var changeSourceBook: Book?
 
@@ -316,6 +318,7 @@ struct ReaderView: View {
                         Spacer()
                     }
                     .allowsHitTesting(false)
+                    .environment(\.colorScheme, theme.isDark ? .dark : .light)
                 }
             }
         }
@@ -367,21 +370,12 @@ struct ReaderView: View {
 
     /// 打开失败操作区：返回/重试等宽平分一行；非本地书在下方追加与上行外缘严格对齐的「更换书源」。
     private var failureActions: some View {
-        VStack(spacing: 12) {
-            HStack(spacing: 12) {
-                Button(action: closeReader) {
-                    Text("返回").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .tint(theme.textSecondary)
-                .accessibilityIdentifier("reader.fail.back")
-                Button(action: { model.retry() }) {
-                    Text("重试").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(theme.accent)
-                .accessibilityIdentifier("reader.fail.retry")
-            }
+        ReaderFailureActions(
+            backID: "reader.fail.back",
+            retryID: "reader.fail.retry",
+            onBack: closeReader,
+            onRetry: { model.retry() }
+        ) {
             if !model.book.isLocal {
                 Button(action: openChangeSource) {
                     Text("更换书源").frame(maxWidth: .infinity)
@@ -391,8 +385,6 @@ struct ReaderView: View {
                 .accessibilityIdentifier("reader.fail.changeSource")
             }
         }
-        .frame(maxWidth: 320)
-        .padding(.horizontal, 28)
     }
 
     // MARK: - Native toolbar
@@ -497,9 +489,15 @@ struct ReaderView: View {
         previous.suspendForDismiss()
         model = ReaderViewModel(app: app, book: changed)
         app.readerPresentation?.book = changed
+        // 新模型需要立刻同步当前视口与 Duo 姿态策略，避免沿用直板安全区。
+        if viewportSize.width > 1, viewportSize.height > 1 {
+            syncSafeArea(size: viewportSize)
+        }
     }
 
     private func syncSafeArea(size: CGSize) {
+        guard size.width > 1, size.height > 1 else { return }
+        viewportSize = size
         let insets = ReaderViewModel.currentSafeAreaInsets()
         safeInsets = Self.edgeInsets(from: insets)
         model.updateViewport(

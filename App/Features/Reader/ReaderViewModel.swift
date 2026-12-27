@@ -723,7 +723,8 @@ final class ReaderViewModel {
                 doublePage: doublePage,
                 scheme: scheme,
                 alignsHeaderFooterToBody: isImmersiveReading,
-                symmetricHeaderFooter: isHingedDeviceReading && !isOuterDisplayReading
+                symmetricHeaderFooter: isHingedDeviceReading && !isOuterDisplayReading,
+                requiresSystemHeader: isImmersiveReading
             )
         }
         plans = resolved
@@ -1887,6 +1888,8 @@ final class ReaderViewModel {
     /// 退出阅读器时停止自动翻页、释放音量键监听，并停止本书朗读。
     func suspendForDismiss() {
         isDismissed = true
+        networkRefreshTask?.cancel()
+        networkRefreshTask = nil
         stopAutoPage()
         volumeKeyObserver?.stop()
         volumeKeyObserver = nil
@@ -2461,7 +2464,7 @@ final class ReaderViewModel {
             } catch {
                 return
             }
-            guard !Task.isCancelled, let self else { return }
+            guard !Task.isCancelled, let self, !self.isDismissed else { return }
             let latest = self.networkKindProvider()
             guard latest != self.currentNetworkKind else { return }
             self.currentNetworkKind = latest

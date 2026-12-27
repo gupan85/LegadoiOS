@@ -14,6 +14,8 @@ struct LegadoiOSApp: App {
     init() {
         let environment = AppEnvironment()
         _app = State(initialValue: environment)
+        // 提前启动网络路径监听，避免冷启动首次进入阅读器时页眉网络图标因首次回调未到而暂缺。
+        ReaderNetworkMonitor.shared.start()
         // BGTaskScheduler 必须在 App 启动完成前注册。后台任务只做本地到期检查：
         // 自动任务、到期备份、缓存上限维护，不依赖前台页面存活。
         for identifier in AutoTaskRunner.backgroundTaskIdentifiers {

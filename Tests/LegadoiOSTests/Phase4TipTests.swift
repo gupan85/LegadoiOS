@@ -380,6 +380,14 @@ struct Phase4TipTests {
         #expect(model.plan.geometry.contentOriginY == 71)
         #expect(model.plan.geometry.pageSize.height - model.plan.geometry.contentRect().maxY == 71)
 
+        // 内屏关闭页脚后仍保留自绘系统页眉带，且上下正文边距保持对称。
+        model.updateConfig { $0.footerMode = 1 }
+        #expect(model.plan.geometry.headerHeight == 18)
+        #expect(model.plan.geometry.footerHeight == 18)
+        #expect(model.plan.geometry.contentOriginY == 58)
+        #expect(model.plan.geometry.pageSize.height - model.plan.geometry.contentRect().maxY == 58)
+        model.updateConfig { $0.footerMode = 0 }
+
         model.updateViewport(
             size: CGSize(width: 440, height: 956),
             insets: UIEdgeInsets(top: 62, left: 0, bottom: 34, right: 0),
@@ -401,11 +409,11 @@ struct Phase4TipTests {
             height: 0, leftLineSize: 0, lines: [], doublePage: false, isChapterEnd: false
         )
         let templates = ["", "", "{时间}  {网络图标}  {电量图标}"]
-        func render(_ kind: ReaderNetworkKind) -> Data? {
+        func render(_ kind: ReaderNetworkKind, headerTemplates: [String] = templates) -> Data? {
             let info = ReaderRenderInfo(
                 bookName: "书", chapterTitle: "章", chapterIndex: 0, chapterCount: 1,
                 pageIndex: 0, totalPages: 1, chapterProgress: 0, bookProgress: 0,
-                timeText: "12:00", batteryPercent: 80, headerTemplates: templates, footerTemplates: [],
+                timeText: "12:00", batteryPercent: 80, headerTemplates: headerTemplates, footerTemplates: [],
                 isBlank: false, networkKind: kind
             )
             return ReaderPageRenderer.renderChrome(pages: [page], infos: [info], plan: plan, scale: 2)?.pngData()
@@ -417,6 +425,9 @@ struct Phase4TipTests {
         #expect(wifi != cellular)
         #expect(wifi != none)
         #expect(cellular != none)
+        // 无网络时跳过图标并吞掉其后的分隔空白：与直接省略图标的模板渲染结果完全一致。
+        let omitted = render(.none, headerTemplates: ["", "", "{时间}  {电量图标}"])
+        #expect(none != nil && none == omitted)
     }
 
     @Test("页眉网络图标：翻页落定后去抖刷新，快速连续翻页只更新一次，类型未变不重绘")
@@ -447,6 +458,14 @@ struct Phase4TipTests {
         // 网络类型未变化：翻页落定后短路，不触发重绘。
         let versionAfterChange = model.imageVersion
         model.prewarmImages(scheme: .light)
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(model.currentNetworkKind == .cellular)
+        #expect(model.imageVersion == versionAfterChange)
+
+        // 退出阅读器后取消待执行的网络刷新，不再回写类型或触发重绘。
+        state.kind = .wifi
+        model.prewarmImages(scheme: .light)
+        model.suspendForDismiss()
         try await Task.sleep(for: .milliseconds(400))
         #expect(model.currentNetworkKind == .cellular)
         #expect(model.imageVersion == versionAfterChange)

@@ -221,4 +221,42 @@ struct ReaderInfoTemplateTests {
         #expect(g5.contentOriginY == insets.top + 20 + g5.headerHeight)
         #expect(g5.contentHeight == CGFloat(688))
     }
+
+    @Test("隐藏系统状态栏且关闭页脚：仍保留自绘系统页眉带，Duo 内屏上下边距保持对称")
+    func systemHeaderSymmetry() {
+        let size = CGSize(width: 669, height: 951)
+        let insets = ReaderInsets(top: 34, bottom: 34, left: 0, right: 0)
+        var footerOff = ReadConfig()
+        footerOff.headerMode = 2
+        footerOff.footerMode = 1
+        let off = ReaderLayoutPlan.resolve(
+            config: footerOff, pageSize: size, insets: insets,
+            symmetricHeaderFooter: true, requiresSystemHeader: true
+        ).geometry
+        // 默认页眉内边距 0+0 + 行高 18 = 18；页脚关闭时对称留白 18pt，且不绘制页脚分割线。
+        #expect(off.headerHeight == 18)
+        #expect(off.footerHeight == 18)
+        #expect(off.headerVisible)
+        #expect(!off.showFooterLine)
+        #expect(off.contentOriginY == off.insets.top + off.paddingTop + off.headerHeight)
+        #expect(size.height - off.contentRect().maxY == off.insets.bottom + off.paddingBottom + off.footerHeight)
+
+        // 默认 Duo 配置（页眉关闭、页脚开启）：页眉带与页脚带等高 31pt。
+        var footerOn = ReadConfig()
+        footerOn.headerMode = 2
+        footerOn.footerMode = 0
+        let on = ReaderLayoutPlan.resolve(
+            config: footerOn, pageSize: size, insets: insets,
+            symmetricHeaderFooter: true, requiresSystemHeader: true
+        ).geometry
+        #expect(on.headerHeight == 31)
+        #expect(on.footerHeight == 31)
+        #expect(on.contentOriginY == on.insets.top + on.paddingTop + on.headerHeight)
+        #expect(size.height - on.contentRect().maxY == on.insets.bottom + on.paddingBottom + on.footerHeight)
+
+        // 非沉浸场景（不隐藏系统状态栏）：关闭页脚后不额外撑出页眉/页脚带。
+        let slab = ReaderLayoutPlan.resolve(config: footerOff, pageSize: size, insets: insets).geometry
+        #expect(slab.headerHeight == 0)
+        #expect(slab.footerHeight == 0)
+    }
 }

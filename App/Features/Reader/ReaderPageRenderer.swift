@@ -319,31 +319,42 @@ enum ReaderPageRenderer {
             guard !parts.isEmpty else { continue }
             var segments: [TipSegment] = []
             var used: CGFloat = 0
+            // `{网络图标}` 在无网络时不占宽度；同时吞掉紧随其后的分隔空白，避免留下成对多余空格。
+            var trimLeadingSeparator = false
             for part in parts {
                 switch part {
                 case .text(let raw):
-                    guard !raw.isEmpty else { continue }
+                    let text = trimLeadingSeparator
+                        ? String(raw.drop(while: { $0 == " " || $0 == "\t" }))
+                        : raw
+                    trimLeadingSeparator = false
+                    guard !text.isEmpty else { continue }
                     let remaining = maxWidth - used
                     guard remaining >= 6 else { continue }
-                    let line = makeLine(text: raw, font: font, color: cgColor)
+                    let line = makeLine(text: text, font: font, color: cgColor)
                     let width = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
                     if width <= remaining {
                         segments.append(.text(line, width))
                         used += width
                     } else {
-                        let shortened = makeLine(text: truncate(raw, font: font, maxWidth: remaining), font: font, color: cgColor)
+                        let shortened = makeLine(text: truncate(text, font: font, maxWidth: remaining), font: font, color: cgColor)
                         let w = min(remaining, CGFloat(CTLineGetTypographicBounds(shortened, nil, nil, nil)))
                         segments.append(.text(shortened, w))
                         used += w
                     }
                 case .batteryIcon(_, let showLevel):
+                    trimLeadingSeparator = false
                     let m = batteryMetrics(tipFont: tipFontSize, digitFont: digitFont, showLevel: showLevel)
                     let segmentWidth = m.size.width + iconGap * 2
                     guard used + segmentWidth <= maxWidth else { continue }
                     segments.append(.battery(m))
                     used += segmentWidth
                 case .networkIcon(let kind):
-                    guard kind != .none else { continue }
+                    guard kind != .none else {
+                        trimLeadingSeparator = true
+                        continue
+                    }
+                    trimLeadingSeparator = false
                     let m = networkMetrics(kind: kind, tipFont: tipFontSize, font: networkFont, color: cgColor)
                     let segmentWidth = m.size.width + iconGap * 2
                     guard used + segmentWidth <= maxWidth else { continue }

@@ -10,9 +10,9 @@ final class ReaderNetworkMonitor {
 
     private(set) var kind: ReaderNetworkKind = .none
 
-    @ObservationIgnored private let monitor = NWPathMonitor()
-    @ObservationIgnored private let queue = DispatchQueue(label: "app.legado.reader.network")
-    @ObservationIgnored private var started = false
+    private let monitor = NWPathMonitor()
+    private let queue = DispatchQueue(label: "app.legado.reader.network")
+    private var started = false
 
     private init() {}
 
