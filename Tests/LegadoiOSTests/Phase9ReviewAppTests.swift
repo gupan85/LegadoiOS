@@ -338,7 +338,7 @@ struct Phase9ReviewAppTests {
             config: config, pageSize: CGSize(width: 393, height: 852),
             insets: ReaderInsets(top: 59, bottom: 34), doublePage: doublePage, scheme: .light
         )
-        let pages = TextChapterLayout(plan: plan).paginate(processed: processed, chapterIndex: 0)
+        let pages = ReaderTextKitContentBuilder.build(processed: processed, chapterIndex: 0, plan: plan, images: [:]).pages.map(\.textPage)
         return (pages, plan, config)
     }
 

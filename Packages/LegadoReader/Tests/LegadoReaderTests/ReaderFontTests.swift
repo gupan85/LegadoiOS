@@ -86,64 +86,6 @@ struct ReaderFontTests {
         }
     }
 
-    // MARK: - Layout with fonts
-
-    private func paginate(textFont: String) -> [TextPage] {
-        var config = ReadConfig()
-        config.textFont = textFont
-        let plan = TextChapterLayoutTests.plan(config: config)
-        let content = TextChapterLayoutTests.processed(
-            paragraphs: TextChapterLayoutTests.sampleParagraphs(count: 30)
-        )
-        return TextChapterLayout(plan: plan).paginate(processed: content, chapterIndex: 0)
-    }
-
-    @Test("未激活字体与未知字体：分页结果与默认苹方一致（回退不破坏排版）")
-    func unavailableFontMatchesDefault() {
-        let base = paginate(textFont: "")
-        let unknown = paginate(textFont: "UnavailableFont-ForTest")
-        #expect(base.count > 2)
-        #expect(unknown.count == base.count)
-        #expect(unknown.map { $0.lines.count } == base.map { $0.lines.count })
-
-        for choice in ReaderFontCatalog.choices where !choice.isBuiltIn {
-            guard !ReaderFontCatalog.isFontActive(choice.postScriptName) else { continue }
-            let pages = paginate(textFont: choice.postScriptName)
-            #expect(pages.count == base.count)
-        }
-    }
-
-    @Test("目录字体分词缓存键：textFont 进入 layout/renderKey")
-    func fontParticipatesInCacheKey() {
-        var defaultConfig = ReadConfig()
-        var songtiConfig = ReadConfig()
-        songtiConfig.textFont = "STSongti-SC-Regular"
-        let defaultPlan = TextChapterLayoutTests.plan(config: defaultConfig)
-        let songtiPlan = TextChapterLayoutTests.plan(config: songtiConfig)
-        #expect(defaultPlan.layoutKey != songtiPlan.layoutKey)
-        #expect(defaultPlan.renderKey != songtiPlan.renderKey)
-        defaultConfig.textFont = ""
-        #expect(TextChapterLayoutTests.plan(config: defaultConfig).layoutKey == defaultPlan.layoutKey)
-    }
-
-    @Test("已激活的按需字体参与排版：正文完整、分页有效")
-    func activeDownloadableFontPaginates() {
-        let base = paginate(textFont: "")
-        for choice in ReaderFontCatalog.choices where !choice.isBuiltIn {
-            guard ReaderFontCatalog.isFontActive(choice.postScriptName) else { continue }
-            let pages = paginate(textFont: choice.postScriptName)
-            #expect(!pages.isEmpty)
-            #expect(pages.last?.isChapterEnd == true)
-            let laidOut = pages.flatMap { $0.lines.filter { !$0.isTitle && !$0.isImage }.map(\.text) }
-            let content = TextChapterLayoutTests.processed(
-                paragraphs: TextChapterLayoutTests.sampleParagraphs(count: 30)
-            )
-            #expect(TextChapterLayoutTests.stripNewlines(laidOut.joined()) == TextChapterLayoutTests.stripNewlines(content.plainText))
-            // 字体行高度量应大于 0；页数与苹方同量级（允许字体度量差异造成的 ±30%）
-            #expect(pages.count * 10 >= base.count * 7 && pages.count * 7 <= base.count * 10)
-        }
-    }
-
     // MARK: - Loader
 
     @Test("空字体名视为内置：直接完成，不发起下载")

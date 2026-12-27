@@ -97,13 +97,15 @@ struct Phase3Tests {
         // 单章分页性能（约 5000 字，默认排版，竖屏 393×852）
         let longText = String(repeating: "　　" + String(repeating: paragraph, count: 6) + "\n", count: 24)
         let processed = ContentProcessor.process(html: longText, title: "性能章节")
-        let layout = TextChapterLayout(plan: ReaderLayoutPlan.resolve(
+        let plan = ReaderLayoutPlan.resolve(
             config: ReadConfig(), pageSize: CGSize(width: 393, height: 852),
             insets: ReaderInsets(top: 59, bottom: 34), scheme: .light
-        ))
+        )
         #expect(processed.bodyTextLength > 4000)
         let paginateStart = clock.now
-        let pages = layout.paginate(processed: processed, chapterIndex: 0)
+        let pages = ReaderTextKitContentBuilder.build(
+            processed: processed, chapterIndex: 0, plan: plan, images: [:]
+        ).pages.map(\.textPage)
         let paginateDuration = clock.now - paginateStart
         #expect(!pages.isEmpty)
         #expect(paginateDuration < .milliseconds(250), "单章分页耗时过长：\(paginateDuration)，\(pages.count) 页")

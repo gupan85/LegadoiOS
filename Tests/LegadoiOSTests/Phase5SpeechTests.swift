@@ -247,7 +247,7 @@ struct Phase5SpeechTests {
         #expect(controller.followReadAloudPosition)
         #expect(!model.showsReadAloudReturnBar)
         if let highlight = model.aloudHighlight {
-            let expected = TextChapterLayout(plan: model.plan).pageIndex(forChapterPosition: highlight.position, in: model.pages)
+            let expected = model.pageIndex(forChapterPosition: highlight.position, in: model.pages)
             #expect(model.pageIndex == expected || model.pageIndex == (expected - (expected % 2)))
         }
 

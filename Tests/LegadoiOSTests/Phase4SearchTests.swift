@@ -72,7 +72,7 @@ struct Phase4SearchTests {
         #expect(model.chapterIndex == 1)
         #expect(model.searchActiveMatch == target)
         #expect(model.imageVersion > versionBefore)
-        let expectedPage = TextChapterLayout(plan: model.plan).pageIndex(forChapterPosition: target.position, in: model.pages)
+        let expectedPage = model.pageIndex(forChapterPosition: target.position, in: model.pages)
         #expect(model.pageIndex == min(max(0, expectedPage), model.pages.count - 1))
         #expect(model.currentPage?.text.contains("薄雾") == true)
 
@@ -81,7 +81,7 @@ struct Phase4SearchTests {
         #expect(inChapter.count == 4)
         let lastInChapter = try #require(inChapter.last)
         model.jumpToSearchMatch(lastInChapter)
-        let lastPage = TextChapterLayout(plan: model.plan).pageIndex(forChapterPosition: lastInChapter.position, in: model.pages)
+        let lastPage = model.pageIndex(forChapterPosition: lastInChapter.position, in: model.pages)
         #expect(model.pageIndex == min(max(0, lastPage), model.pages.count - 1))
         #expect(model.searchActiveMatch == lastInChapter)
 

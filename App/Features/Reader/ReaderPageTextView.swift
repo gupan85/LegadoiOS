@@ -396,12 +396,14 @@ final class ReaderHighlightPaletteView: UIView {
             button.tag = index
             button.translatesAutoresizingMaskIntoConstraints = false
             NSLayoutConstraint.activate([
-                button.widthAnchor.constraint(equalToConstant: 28),
-                button.heightAnchor.constraint(equalToConstant: 28),
+                button.widthAnchor.constraint(equalToConstant: 26),
+                button.heightAnchor.constraint(equalToConstant: 26),
             ])
             let color = UIColor(preset.style.fillRGBA ?? ReaderRGBA(r: 1, g: 0.9, b: 0.4))
-            let image = Self.circleImage(color: color, diameter: 26)
-            button.setImage(image, for: .normal)
+            button.backgroundColor = color
+            button.layer.cornerRadius = 13
+            button.layer.borderWidth = 1
+            button.layer.borderColor = UIColor.label.withAlphaComponent(0.25).cgColor
             button.accessibilityLabel = "高亮\(preset.name)"
             button.accessibilityIdentifier = "reader.highlight.color.\(index)"
             button.addTarget(self, action: #selector(didTapColor(_:)), for: .touchUpInside)
@@ -412,19 +414,5 @@ final class ReaderHighlightPaletteView: UIView {
     @objc private func didTapColor(_ sender: UIButton) {
         guard HighlightStyle.manualPresets.indices.contains(sender.tag) else { return }
         onPick?(HighlightStyle.manualPresets[sender.tag].style)
-    }
-
-    private static func circleImage(color: UIColor, diameter: CGFloat) -> UIImage {
-        let size = CGSize(width: diameter + 2, height: diameter + 2)
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = UIScreen.main.scale
-        return UIGraphicsImageRenderer(size: size, format: format).image { ctx in
-            let rect = CGRect(x: 1, y: 1, width: diameter, height: diameter)
-            ctx.cgContext.setFillColor(color.cgColor)
-            ctx.cgContext.fillEllipse(in: rect)
-            ctx.cgContext.setStrokeColor(UIColor.label.withAlphaComponent(0.25).cgColor)
-            ctx.cgContext.setLineWidth(1)
-            ctx.cgContext.strokeEllipse(in: rect)
-        }
     }
 }

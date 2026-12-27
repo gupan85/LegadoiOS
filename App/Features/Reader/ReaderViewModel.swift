@@ -918,7 +918,7 @@ final class ReaderViewModel {
         return doc.pages.map(\.textPage)
     }
 
-    private func pageIndex(forChapterPosition position: Int, in pages: [TextPage]) -> Int {
+    func pageIndex(forChapterPosition position: Int, in pages: [TextPage]) -> Int {
         guard !pages.isEmpty else { return 0 }
         var result = 0
         for (index, page) in pages.enumerated() where page.chapterPosition <= position {

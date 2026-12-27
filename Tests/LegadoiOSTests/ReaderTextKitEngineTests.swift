@@ -123,4 +123,77 @@ struct ReaderTextKitEngineTests {
             }
         }
     }
+
+    @Test("TextKit 字体回退：未激活/未知字体与默认苹方分页一致")
+    func unavailableFontMatchesDefault() {
+        func paginate(_ textFont: String) -> [TextPage] {
+            var config = ReadConfig()
+            config.textFont = textFont
+            let plan = ReaderLayoutPlan.resolve(
+                config: config, pageSize: CGSize(width: 393, height: 852),
+                insets: ReaderInsets(top: 59, bottom: 34), scheme: .light
+            )
+            return ReaderTextKitContentBuilder.build(
+                processed: makeProcessed(paragraphCount: 30), chapterIndex: 0, plan: plan, images: [:]
+            ).pages.map(\.textPage)
+        }
+        let base = paginate("")
+        let unknown = paginate("UnavailableFont-ForTest")
+        #expect(base.count > 2)
+        #expect(unknown.count == base.count)
+        #expect(unknown.map { $0.lines.count } == base.map { $0.lines.count })
+        for choice in ReaderFontCatalog.choices where !choice.isBuiltIn && !ReaderFontCatalog.isFontActive(choice.postScriptName) {
+            #expect(paginate(choice.postScriptName).count == base.count)
+        }
+    }
+
+    @Test("TextKit 排版键：textFont 进入 layoutKey/renderKey")
+    func fontParticipatesInCacheKey() {
+        var songtiConfig = ReadConfig()
+        songtiConfig.textFont = "STSongti-SC-Regular"
+        let defaultPlan = ReaderLayoutPlan.resolve(
+            config: ReadConfig(), pageSize: CGSize(width: 393, height: 852),
+            insets: ReaderInsets(top: 59, bottom: 34), scheme: .light
+        )
+        let songtiPlan = ReaderLayoutPlan.resolve(
+            config: songtiConfig, pageSize: CGSize(width: 393, height: 852),
+            insets: ReaderInsets(top: 59, bottom: 34), scheme: .light
+        )
+        #expect(defaultPlan.layoutKey != songtiPlan.layoutKey)
+        #expect(defaultPlan.renderKey != songtiPlan.renderKey)
+    }
+
+    @Test("TextKit 段首标点悬挂：开引号首行左移进入悬挂区，普通段落不悬挂")
+    func hangingPunctuationPagination() throws {
+        func processed(_ text: String) -> ProcessedContent {
+            ContentProcessor.process(html: "<p>\(text)</p>", title: "标题")
+        }
+        func plan(hanging: Bool) -> ReaderLayoutPlan {
+            ReaderLayoutPlan.resolve(
+                config: ReadConfig(hangingPunctuation: hanging),
+                pageSize: CGSize(width: 393, height: 852),
+                insets: ReaderInsets(top: 59, bottom: 34), scheme: .light
+            )
+        }
+        let hangPlan = plan(hanging: true)
+        let plainPlan = plan(hanging: false)
+        let quoteContent = processed("“清晨的薄雾还没有散去，青石铺成的长街上已经传来零星的脚步声。”他说。")
+
+        let plainFirst = try #require(ReaderTextKitContentBuilder.build(
+            processed: quoteContent, chapterIndex: 0, plan: plainPlan, images: [:]
+        ).pages.first?.textPage.lines.first(where: { !$0.isTitle && !$0.isImage }))
+        let hangFirst = try #require(ReaderTextKitContentBuilder.build(
+            processed: quoteContent, chapterIndex: 0, plan: hangPlan, images: [:]
+        ).pages.first?.textPage.lines.first(where: { !$0.isTitle && !$0.isImage }))
+        let indent = hangPlan.style.indentWidth
+        #expect(indent > 0)
+        #expect(hangFirst.startX < plainFirst.startX)
+        #expect(hangFirst.startX >= 0)
+        #expect(hangFirst.text.hasPrefix("“"))
+
+        let normalFirst = try #require(ReaderTextKitContentBuilder.build(
+            processed: processed("清晨的薄雾还没有散去。"), chapterIndex: 0, plan: hangPlan, images: [:]
+        ).pages.first?.textPage.lines.first(where: { !$0.isTitle && !$0.isImage }))
+        #expect(normalFirst.startX == plainFirst.startX)
+    }
 }

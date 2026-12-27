@@ -1,7 +1,7 @@
 import Foundation
 
 /// 章节正文中的一个段落：纯文本或图片占位。
-/// 由 `ContentProcessor.process` 产出，输入给 `TextChapterLayout` 分页。
+/// 由 `ContentProcessor.process` 产出，输入给阅读器正文排版引擎分页。
 public struct ContentParagraph: Sendable, Hashable {
     public enum Kind: Sendable, Hashable {
         case text

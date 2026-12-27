@@ -12,16 +12,8 @@ struct TypographyTests {
         ReadConfig(punctuationCompress: punctuation, hangingPunctuation: hanging)
     }
 
-    private func processed(_ paragraphs: [String]) -> ProcessedContent {
-        ContentProcessor.process(html: paragraphs.joined(separator: "\n"), title: "第一章 标题")
-    }
-
     private func plan(_ config: ReadConfig) -> ReaderLayoutPlan {
         ReaderLayoutPlan.resolve(config: config, pageSize: CGSize(width: 320, height: 600), insets: .zero)
-    }
-
-    private static func compact(_ text: String) -> String {
-        String(text.filter { !$0.isWhitespace })
     }
 
     @Test("标点分类、相邻挤压规则、裁剪方向与可裁宽度")
@@ -106,87 +98,23 @@ struct TypographyTests {
         #expect(compressor.lineEndKern(lineText: "你好。", paragraphStartOffset: 0, alreadyCompressed: [], mode: .none).trim == 0)
     }
 
-    @Test("断行器：挤压模式写入行字距、行数不增、文本无丢失，布局键变化")
-    func compressedLineBreaking() throws {
-        let font = CTFontCreateWithName("PingFangSC-Regular" as CFString, 20, nil)
-        let compressor = PunctuationCompressor(font: font)
-        let paragraph = String(repeating: "（他说：“你好，世界。”）然后走了。", count: 10)
-        let width: CGFloat = 240
-
-        func lines(_ mode: PunctuationCompressMode) -> [LineDraft] {
-            ReaderLineBreaker.breakLines(
-                text: paragraph, font: font, kern: 0,
-                firstWidth: width, nextWidth: width, paragraphOffset: 0,
-                punctuation: mode.enabled ? compressor : nil, punctuationMode: mode
-            )
-        }
-        func compact(_ drafts: [LineDraft]) -> String {
-            String(drafts.map(\.text).joined().filter { !$0.isWhitespace })
-        }
-
-        let base = lines(.none)
-        let adjacent = lines(.adjacent)
-        let all = lines(.all)
-        let lineEnd = lines(.lineEnd)
-        #expect(!base.isEmpty)
-        #expect(base.allSatisfy { $0.kerns.isEmpty })
-        #expect(all.contains { !$0.kerns.isEmpty })
-        #expect(lineEnd.contains { !$0.kerns.isEmpty })
-        #expect(all.allSatisfy { line in line.kerns.allSatisfy { $0.kern < 0 && $0.location >= 0 && $0.location < line.length } })
-        // 挤压让出空间：总行数不增、行宽累计减少
-        #expect(all.count <= base.count)
-        let baseWidth = base.reduce(0) { $0 + $1.width }
-        let allWidth = all.reduce(0) { $0 + $1.width }
-        #expect(allWidth < baseWidth)
-        #expect(compact(base) == paragraph)
-        #expect(compact(adjacent) == paragraph)
-        #expect(compact(all) == paragraph)
-        #expect(compact(lineEnd) == paragraph)
-        // 行尾挤压只作用于非末行
-        let lastLine = try #require(lineEnd.last)
-        #expect(lastLine.kerns.isEmpty)
-        #expect(lineEnd.dropLast().contains { !$0.kerns.isEmpty })
-
-        // 布局键随模式/悬挂开关变化
+    @Test("排版键：标点挤压与段首悬挂开关进入 layoutKey")
+    func typographyModesAffectLayoutKey() {
         let basePlan = plan(config())
         let allPlan = plan(config(punctuation: "all"))
         let adjacentPlan = plan(config(punctuation: "adjacent"))
         let lineEndPlan = plan(config(punctuation: "lineEnd"))
+        let hangPlan = plan(config(hanging: true))
         #expect(basePlan.layoutKey != allPlan.layoutKey)
         #expect(allPlan.layoutKey != adjacentPlan.layoutKey)
         #expect(adjacentPlan.layoutKey != lineEndPlan.layoutKey)
+        #expect(basePlan.layoutKey != hangPlan.layoutKey)
+        #expect(hangPlan.style.hangingPunctuation)
+        #expect(!basePlan.style.hangingPunctuation)
     }
 
-    @Test("段首标点悬挂：开引号进入缩进区，普通段落不悬挂")
-    func hangingPunctuationLayout() throws {
-        let content = processed(["“清晨的薄雾还没有散去，青石铺成的长街上已经传来零星的脚步声。”他说。"])
-        let plainPlan = plan(config(hanging: false))
-        let hangPlan = plan(config(hanging: true))
-        #expect(plainPlan.layoutKey != hangPlan.layoutKey)
-        #expect(hangPlan.style.hangingPunctuation)
-        #expect(!plainPlan.style.hangingPunctuation)
-
-        let plainPages = TextChapterLayout(plan: plainPlan).paginate(processed: content, chapterIndex: 0)
-        let hangPages = TextChapterLayout(plan: hangPlan).paginate(processed: content, chapterIndex: 0)
-        let plainFirst = try #require(plainPages.first?.lines.first(where: { !$0.isTitle && $0.isLeftLine && !$0.isImage }))
-        let hangFirst = try #require(hangPages.first?.lines.first(where: { !$0.isTitle && $0.isLeftLine && !$0.isImage }))
-        let indent = hangPlan.style.indentWidth
-        #expect(indent > 0)
-        #expect(plainFirst.startX == indent)
-        #expect(hangFirst.startX > 0 && hangFirst.startX < indent)
-        #expect(hangFirst.indentWidth > plainFirst.indentWidth)
-        #expect(hangFirst.text.hasPrefix("“"))
-        // 悬挂不改变分页文本
-        #expect(Self.compact(hangPages.flatMap(\.lines).filter { !$0.isTitle }.map(\.text).joined())
-            == Self.compact(plainPages.flatMap(\.lines).filter { !$0.isTitle }.map(\.text).joined()))
-
-        // 非标点开头的段落即使开启悬挂也从缩进起排
-        let normalContent = processed(["清晨的薄雾还没有散去。"])
-        let normalPages = TextChapterLayout(plan: hangPlan).paginate(processed: normalContent, chapterIndex: 0)
-        let normalFirst = try #require(normalPages.first?.lines.first(where: { !$0.isTitle && !$0.isImage }))
-        #expect(normalFirst.startX == indent)
-
-        // 规则函数：仅指定开引号触发；右向文本不悬挂
+    @Test("段首标点悬挂规则：仅指定开引号触发；右向文本不悬挂")
+    func hangingPunctuationRule() {
         #expect(HangingPunctuationRule.shouldHang(text: "“你好”"))
         #expect(HangingPunctuationRule.shouldHang(text: "「你好」"))
         #expect(!HangingPunctuationRule.shouldHang(text: "你好"))
