@@ -6,7 +6,7 @@ import LegadoCore
 import LegadoReader
 import LegadoPlayback
 
-/// 阅读器视图模型：加载目录/章节 → 分页（CoreText 内核）→ 页图渲染缓存 → 翻页/进度/书签/排版配置。
+/// 阅读器视图模型：加载目录/章节 → 分页（TextKit 2）→ 页面渲染与缓存 → 翻页/进度/书签/排版配置。
 import Foundation
 import LegadoCore
 import LegadoReader

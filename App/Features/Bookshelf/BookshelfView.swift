@@ -355,7 +355,7 @@ struct BookshelfView: View {
                     }
                     .buttonStyle(.plain)
                     .listRowBackground(theme.background)
-                    .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                    .listRowInsets(EdgeInsets(top: 6, leading: LegadoLayoutMetrics.contentHorizontalInset, bottom: 6, trailing: LegadoLayoutMetrics.contentHorizontalInset))
                     .listRowSeparator(.hidden)
                     .accessibilityIdentifier("bookshelf.book.\(book.name)")
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -898,6 +898,7 @@ private struct BookRow: View {
                     height: textBlockHeight,
                     cornerRadius: 6
                 )
+                .accessibilityElement(children: .ignore)
                 .accessibilityIdentifier("bookshelf.rowCover.\(book.name)")
                 VStack(alignment: .leading, spacing: 4) {
                     Text(book.name.isEmpty ? "未命名书籍" : book.name)

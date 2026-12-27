@@ -22,14 +22,15 @@ struct RankingsView: View {
                         } description: {
                             Text("内置榜单配置缺失或已损坏，请更新 App。")
                         }
+                        .padding(.horizontal, LegadoLayoutMetrics.contentHorizontalInset)
                         .padding(.top, 36)
                     } else {
                         platformChips
                         rankingChips
                         content
+                            .padding(.horizontal, LegadoLayoutMetrics.contentHorizontalInset)
                     }
                 }
-                .padding(.horizontal, LegadoLayoutMetrics.contentHorizontalInset)
                 .padding(.top, 8)
                 .padding(.bottom, 24)
             }
@@ -70,6 +71,7 @@ struct RankingsView: View {
             items: model.platforms,
             title: \.name,
             isSelected: { $0.id == model.selectedPlatformID },
+            horizontalContentInset: LegadoLayoutMetrics.contentHorizontalInset,
             onSelect: { model.selectPlatform($0.id, using: loader) }
         )
     }
@@ -79,6 +81,7 @@ struct RankingsView: View {
             items: model.rankings,
             title: \.title,
             isSelected: { $0.id == model.selectedRankingID },
+            horizontalContentInset: LegadoLayoutMetrics.contentHorizontalInset,
             onSelect: { model.selectRanking($0.id, using: loader) }
         )
     }

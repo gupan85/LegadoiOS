@@ -253,9 +253,9 @@ final class Phase8UITests: XCTestCase {
         let rightFrame = rightText.frame
         let tagFrame = tagText.frame
 
-        // 封面左边距 16，与右侧章节文字右边距相等且都为 16（与网格左右边距一致）。
-        XCTAssertEqual(coverFrame.minX, 16, accuracy: 1.0)
-        XCTAssertEqual(rightFrame.maxX, app.frame.width - 16, accuracy: 1.5)
+        // 封面左边距 20，与右侧章节文字右边距相等且都为 20（与网格及全局 20pt 边距一致）。
+        XCTAssertEqual(coverFrame.minX, 20, accuracy: 1.0)
+        XCTAssertEqual(rightFrame.maxX, app.frame.width - 20, accuracy: 1.5)
         XCTAssertEqual(coverFrame.minX, app.frame.width - rightFrame.maxX, accuracy: 1.5)
         // 封面严格 3:4，顶部与书名顶部对齐，底部与标签胶囊底部（文字下方还有 4pt 胶囊内边距）平齐。
         XCTAssertEqual(coverFrame.width / coverFrame.height, 0.75, accuracy: 0.01)

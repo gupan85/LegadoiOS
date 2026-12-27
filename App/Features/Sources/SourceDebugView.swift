@@ -47,7 +47,7 @@ struct SourceDebugView: View {
                     hintCard
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, LegadoLayoutMetrics.contentHorizontalInset)
             .padding(.top, 8)
             .padding(.bottom, 24)
         }

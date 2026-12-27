@@ -282,7 +282,8 @@ struct HTTPLogDetailView: View {
                 block("响应头", Self.renderHeaders(response), id: "httpLog.detail.responseHeaders")
                 block("响应正文", HTTPLogRecorder.clip(entry.responseBody).nilIfEmpty ?? "（空）", id: "httpLog.detail.responseBody")
             }
-            .padding(16)
+            .padding(.horizontal, LegadoLayoutMetrics.contentHorizontalInset)
+            .padding(.vertical, 16)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(theme.background)
@@ -332,7 +333,8 @@ struct CrashLogDetailView: View {
                     .background(theme.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .accessibilityIdentifier("crashLog.detail")
             }
-            .padding(16)
+            .padding(.horizontal, LegadoLayoutMetrics.contentHorizontalInset)
+            .padding(.vertical, 16)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(theme.background)

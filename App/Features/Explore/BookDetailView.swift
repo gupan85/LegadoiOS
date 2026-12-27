@@ -63,7 +63,8 @@ struct BookDetailView: View {
                 introCard
                 infoCard
             }
-            .padding(16)
+            .padding(.horizontal, LegadoLayoutMetrics.contentHorizontalInset)
+            .padding(.vertical, 16)
         }
         .background(theme.background)
         .navigationTitle(book.name.isEmpty ? "书籍详情" : book.name)

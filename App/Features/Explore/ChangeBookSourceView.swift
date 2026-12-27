@@ -212,7 +212,8 @@ struct ChangeBookSourceView: View {
                         candidateRow(candidate)
                     }
                 }
-                .padding(16)
+                .padding(.horizontal, LegadoLayoutMetrics.contentHorizontalInset)
+                .padding(.vertical, 16)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .background(theme.background)

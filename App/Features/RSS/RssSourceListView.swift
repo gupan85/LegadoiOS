@@ -463,7 +463,8 @@ private struct RssPasteImportSheet: View {
                 .buttonStyle(.borderedProminent)
                 .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isImporting)
             }
-            .padding(16)
+            .padding(.horizontal, LegadoLayoutMetrics.contentHorizontalInset)
+            .padding(.vertical, 16)
             .background(theme.background)
             .navigationTitle("粘贴导入订阅源")
             .navigationBarTitleDisplayMode(.inline)

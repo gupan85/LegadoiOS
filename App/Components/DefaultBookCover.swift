@@ -34,9 +34,11 @@ struct DefaultBookCover: View {
                 }
                 .frame(width: design.width, height: design.height, alignment: .topLeading)
                 .scaleEffect(scale, anchor: .topLeading)
+                // scaleEffect 不改布局尺寸，补一层实际尺寸外框，避免 240×320 设计画布溢出并污染无障碍 frame。
+                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
             }
+            .accessibilityHidden(true)
         }
-        .accessibilityHidden(true)
     }
 
     // MARK: - Full layout (design space 240×320)

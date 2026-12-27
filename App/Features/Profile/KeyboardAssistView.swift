@@ -182,7 +182,7 @@ struct KeyboardAssistView: View {
                 } label: {
                     Label("恢复默认辅助按键", systemImage: "arrow.counterclockwise")
                 }
-                .legadoDestructiveAction()
+                .legadoInlineDestructiveAction()
                 .accessibilityIdentifier("keyboardAssist.reset")
             } header: {
                 Text("按键列表")

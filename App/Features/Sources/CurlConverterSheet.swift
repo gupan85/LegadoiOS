@@ -44,7 +44,8 @@ struct CurlConverterSheet: View {
                     inputSection
                     outputSection
                 }
-                .padding(16)
+                .padding(.horizontal, LegadoLayoutMetrics.contentHorizontalInset)
+                .padding(.vertical, 16)
             }
             .background(theme.background)
             .navigationTitle("cURL 转换")

@@ -100,7 +100,7 @@ struct BookCoverView: View {
 
 // MARK: - Shared book grid
 
-/// 书架与发现页共用的网格参数：自适应最小列宽 100、左右边距 = 列间距 16、纵向行距 18。
+/// 书架与发现页共用的网格参数：自适应最小列宽 100、列间距 16、纵向行距 18（页面左右外边距由 LegadoLayoutMetrics 提供 20）。
 enum BookGridMetrics {
     static let minColumnWidth: CGFloat = 100
     static let spacing: CGFloat = 16
@@ -111,7 +111,7 @@ enum BookGridMetrics {
     }
 }
 
-/// 共享网格容器（不自带水平内边距，由调用方或外层容器统一施加 `BookGridMetrics.spacing`）。
+/// 共享网格容器（不自带水平内边距，由调用方或外层容器统一施加 `LegadoLayoutMetrics.contentHorizontalInset`）。
 struct BookGridView<Content: View>: View {
     @ViewBuilder let content: Content
 
