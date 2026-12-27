@@ -11,8 +11,8 @@ import Foundation
 import LegadoCore
 import LegadoReader
 
-/// 阅读器呈现策略：依据 iPhone Duo 外屏（铰链闭合）姿态与窗口安全区，决定是否沉浸（隐藏系统状态栏）、
-/// 页面安全区与页眉带避让；直板与 iPad 不启用外屏策略，保持原有安全区行为。
+/// 阅读器呈现策略：依据 iPhone Duo 铰链姿态（内屏/外屏）与窗口安全区，决定是否沉浸（隐藏系统状态栏）、
+/// 页面安全区与页眉带避让；直板与 iPad 不启用沉浸策略，保持原有安全区行为。
 struct ReaderPresentationPolicy: Equatable {
     /// 外屏摄像头圆心距屏幕顶部约 45pt（底缘约 63pt）：页眉带取 70pt，文字垂直中心对齐圆心，正文从 76pt 起。
     static let outerCameraCenterY: CGFloat = 45
@@ -22,17 +22,24 @@ struct ReaderPresentationPolicy: Equatable {
     let pageInsets: ReaderInsets
     let headerGuard: ReaderHeaderGuard?
 
-    init(isOuterDisplay: Bool, safeInsets: UIEdgeInsets) {
-        if isOuterDisplay {
+    init(isHingedDevice: Bool, isOuterDisplay: Bool, safeInsets: UIEdgeInsets) {
+        if isHingedDevice {
             isImmersive = true
-            // 外屏隐藏系统状态栏并铺满整屏：左右/顶部安全区不再占用正文，摄像头避让交给 headerGuard 在页眉带内处理。
-            pageInsets = ReaderInsets(top: 0, bottom: max(0, safeInsets.bottom), left: 0, right: 0)
-            headerGuard = ReaderHeaderGuard(
-                minHeight: Self.outerHeaderMinHeight,
-                leading: max(0, safeInsets.left),
-                trailing: max(0, safeInsets.right),
-                textCenterY: Self.outerCameraCenterY
-            )
+            if isOuterDisplay {
+                // 外屏隐藏系统状态栏并铺满整屏：顶部/左右安全区不再占用正文，摄像头避让交给 headerGuard 在页眉带内处理。
+                pageInsets = ReaderInsets(top: 0, bottom: max(0, safeInsets.bottom), left: 0, right: 0)
+                headerGuard = ReaderHeaderGuard(
+                    minHeight: Self.outerHeaderMinHeight,
+                    leading: max(0, safeInsets.left),
+                    trailing: max(0, safeInsets.right),
+                    textCenterY: Self.outerCameraCenterY
+                )
+            } else {
+                // 内屏无摄像头避让：顶部不再沿用系统大安全区，上下页边距统一按底部安全区取值并保持一致。
+                let vertical = max(0, safeInsets.bottom)
+                pageInsets = ReaderInsets(top: vertical, bottom: vertical, left: 0, right: 0)
+                headerGuard = nil
+            }
         } else {
             isImmersive = false
             pageInsets = ReaderInsets(
@@ -224,8 +231,12 @@ final class ReaderViewModel {
     @ObservationIgnored private var viewportSize: CGSize = .zero
     @ObservationIgnored private var viewportInsets: ReaderInsets = .zero
     @ObservationIgnored private var viewportHeaderGuard: ReaderHeaderGuard?
+    @ObservationIgnored private var isHingedDeviceReading = false
     @ObservationIgnored private var isOuterDisplayReading = false
     private(set) var isImmersiveReading = false
+    @ObservationIgnored private let networkKindProvider: @MainActor () -> ReaderNetworkKind
+    @ObservationIgnored private(set) var currentNetworkKind: ReaderNetworkKind = .none
+    @ObservationIgnored private var networkRefreshTask: Task<Void, Never>?
     @ObservationIgnored private var doublePage = false
     @ObservationIgnored private var hasViewport = false
     @ObservationIgnored private var pendingPosition = 0
@@ -260,11 +271,13 @@ final class ReaderViewModel {
         book: Book,
         startChapterIndex: Int? = nil,
         startChapterPos: Int? = nil,
-        autoReadAloudAction: ReaderAutoReadAloudAction = .none
+        autoReadAloudAction: ReaderAutoReadAloudAction = .none,
+        networkKindProvider: @escaping @MainActor () -> ReaderNetworkKind = { ReaderNetworkMonitor.shared.kind }
     ) {
         self.app = app
         self.book = book
         self.pendingReadAloudAction = autoReadAloudAction
+        self.networkKindProvider = networkKindProvider
         let targetIndex = startChapterIndex ?? book.durChapterIndex
         let sameChapter = startChapterIndex == nil || startChapterIndex == book.durChapterIndex
         let position = startChapterPos ?? (sameChapter ? book.durChapterPos : 0)
@@ -439,7 +452,12 @@ final class ReaderViewModel {
 
     /// 以当前窗口安全区同步视口（旋转/分屏后尺寸变化时也会重新读取安全区）。
     func updateViewport(size: CGSize) {
-        updateViewport(size: size, insets: Self.currentSafeAreaInsets(), isOuterDisplay: isOuterDisplayReading)
+        updateViewport(
+            size: size,
+            insets: Self.currentSafeAreaInsets(),
+            isHingedDevice: isHingedDeviceReading,
+            isOuterDisplay: isOuterDisplayReading
+        )
     }
 
     static func currentSafeAreaInsets() -> UIEdgeInsets {
@@ -457,6 +475,8 @@ final class ReaderViewModel {
     func start() async {
         guard !didStart else { return }
         didStart = true
+        ReaderNetworkMonitor.shared.start()
+        currentNetworkKind = networkKindProvider()
         if !hasViewport { applyFallbackViewport() }
         rebuildPlans()
         state = .loading
@@ -507,9 +527,11 @@ final class ReaderViewModel {
 
     // MARK: - Viewport
 
-    func updateViewport(size: CGSize, insets: UIEdgeInsets, isOuterDisplay: Bool = false) {
+    func updateViewport(size: CGSize, insets: UIEdgeInsets, isHingedDevice: Bool = false, isOuterDisplay: Bool = false) {
         guard size.width > 1, size.height > 1 else { return }
-        let policy = ReaderPresentationPolicy(isOuterDisplay: isOuterDisplay, safeInsets: insets)
+        let policy = ReaderPresentationPolicy(
+            isHingedDevice: isHingedDevice, isOuterDisplay: isOuterDisplay, safeInsets: insets
+        )
         let readerInsets = policy.pageInsets
         let headerGuard = policy.headerGuard
         let immersive = policy.isImmersive
@@ -523,6 +545,7 @@ final class ReaderViewModel {
             && abs(readerInsets.right - viewportInsets.right) < 0.5
             && headerGuard == viewportHeaderGuard
             && immersive == isImmersiveReading
+            && isHingedDevice == isHingedDeviceReading
             && isOuterDisplay == isOuterDisplayReading
             && useDouble == doublePage
         guard !same else { return }
@@ -533,6 +556,7 @@ final class ReaderViewModel {
         viewportInsets = readerInsets
         viewportHeaderGuard = headerGuard
         isImmersiveReading = immersive
+        isHingedDeviceReading = isHingedDevice
         isOuterDisplayReading = isOuterDisplay
         doublePage = useDouble
         hasViewport = true
@@ -551,7 +575,9 @@ final class ReaderViewModel {
             size = window.bounds.size
             safe = window.safeAreaInsets
         }
-        let policy = ReaderPresentationPolicy(isOuterDisplay: isOuterDisplayReading, safeInsets: safe)
+        let policy = ReaderPresentationPolicy(
+            isHingedDevice: isHingedDeviceReading, isOuterDisplay: isOuterDisplayReading, safeInsets: safe
+        )
         viewportSize = size
         viewportInsets = policy.pageInsets
         viewportHeaderGuard = policy.headerGuard
@@ -696,7 +722,8 @@ final class ReaderViewModel {
                 headerGuard: viewportHeaderGuard,
                 doublePage: doublePage,
                 scheme: scheme,
-                alignsHeaderFooterToBody: isOuterDisplayReading
+                alignsHeaderFooterToBody: isImmersiveReading,
+                symmetricHeaderFooter: isHingedDeviceReading && !isOuterDisplayReading
             )
         }
         plans = resolved
@@ -2398,7 +2425,7 @@ final class ReaderViewModel {
     }
 
     private func chromeKey(plan renderPlan: ReaderLayoutPlan, chapterIndex: Int, unit: Int, stride: Int) -> String {
-        "\(renderPlan.renderKey)#\(chapterIndex)#\(unit)#\(stride)"
+        "\(renderPlan.renderKey)#\(chapterIndex)#\(unit)#\(stride)#n\(currentNetworkKind.rawValue)"
     }
 
     /// 渲染当前翻页单元的页面底图（背景 + 页眉页脚）；正文由原生文本视图绘制。
@@ -2419,9 +2446,27 @@ final class ReaderViewModel {
         return image
     }
 
-    /// 正文改由原生页面视图按需渲染，不再预渲染整页位图。
+    /// 翻页落定后预热相邻页；同时按去抖节奏刷新页眉网络图标，快速连续翻页只保留最后一次。
     func prewarmImages(scheme: ReaderColorScheme) {
         activeScheme = scheme
+        scheduleNetworkRefresh()
+    }
+
+    /// 翻页结束后延迟读取网络类型：去抖窗口内的连续翻页会取消前一次任务，类型未变时短路零重绘。
+    private func scheduleNetworkRefresh() {
+        networkRefreshTask?.cancel()
+        networkRefreshTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: .milliseconds(250))
+            } catch {
+                return
+            }
+            guard !Task.isCancelled, let self else { return }
+            let latest = self.networkKindProvider()
+            guard latest != self.currentNetworkKind else { return }
+            self.currentNetworkKind = latest
+            self.imageVersion += 1
+        }
     }
 
     private func makeRenderJob(
@@ -2483,15 +2528,10 @@ final class ReaderViewModel {
         let chapterProg = totalPages == 0 ? 0 : Double(pageForProgress + 1) / Double(total)
         let overall = (Double(chapterIndex) + chapterProg) / Double(max(1, chapterCount))
         let slots = ReaderInfoTemplate.slots(for: config)
-        let headerTemplates: [String]
-        if isImmersiveReading {
-            // 外屏隐藏系统状态栏后由自绘页眉承载时间/电量：未开启用户页眉时用「章节标题 + 时间/电量」默认模板。
-            headerTemplates = config.headerMode == 2
-                ? [ReaderInfoTemplate.chapterTitle, "", "\(ReaderInfoTemplate.time)  \(ReaderInfoTemplate.batteryIcon)"]
-                : slots.header
-        } else {
-            headerTemplates = config.headerMode != 2 ? slots.header : []
-        }
+        // 按设备是否隐藏系统状态栏取默认页眉：Duo 内屏/外屏由 App 自绘页眉承载时间、网络与电量。
+        let headerTemplates = ReaderInfoTemplate.defaultHeaderTemplates(
+            for: config, hidesSystemStatusBar: isImmersiveReading
+        )
         let footerTemplates = config.footerMode == 0 ? slots.footer : []
         let templates = headerTemplates + footerTemplates
         let usesTime = templates.contains { $0.contains(ReaderInfoTemplate.time) }
@@ -2513,7 +2553,8 @@ final class ReaderViewModel {
             batteryPercent: usesBattery ? Self.batteryPercent() : 0,
             headerTemplates: headerTemplates,
             footerTemplates: footerTemplates,
-            isBlank: isBlank
+            isBlank: isBlank,
+            networkKind: currentNetworkKind
         )
     }
 

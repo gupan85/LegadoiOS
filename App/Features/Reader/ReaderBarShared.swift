@@ -2,9 +2,9 @@ import SwiftUI
 import UIKit
 import LegadoUI
 
-// MARK: - 顶底栏统一几何
+// MARK: - 底栏统一几何
 
-/// 阅读器顶底栏的统一边距与宽度规则（仅阅读器内部使用，不影响外层系统 Tab 栏）：
+/// 阅读器底栏的统一边距与宽度规则（仅阅读器内部使用，不影响外层系统 Tab 栏；顶栏已交由原生导航栏）：
 /// - 左右边距 = max(档位最小边距, 安全区 + 16pt)：对齐外层导航胶囊/悬浮 Tab 栏的 20pt，同时避让刘海与摄像头。
 /// - 底栏底距 = max(20pt, 安全区底 - 12pt)：直板机竖屏为 22pt，与系统悬浮 Tab 栏底距一致。
 /// - 底栏在可用区居中，常规宽封顶 640pt，紧凑高度（横屏）封顶 460pt 避免过宽。
@@ -17,8 +17,6 @@ struct ReaderChromeMetrics: Equatable {
     static let stepButtonWidth: CGFloat = 50
     static let defaultCornerRadius: CGFloat = 34
     static let microCornerThreshold: CGFloat = 20
-    /// Duo 外屏摄像头底缘约 63pt（页眉带 70pt）：外屏顶栏按钮放到摄像头下方，从 70pt 起排布。
-    static let outerDisplayTopBarTop: CGFloat = 70
     /// 底栏非紧凑纵向节奏：章节/页码顶距 16pt = 底部内边距 11pt + 工具按钮下内边距 5pt。
     static let surfaceTopPadding: CGFloat = 16
     static let surfaceBottomPadding: CGFloat = 11
@@ -37,10 +35,7 @@ struct ReaderChromeMetrics: Equatable {
         }
     }
 
-    let top: CGFloat
     let bottom: CGFloat
-    let leading: CGFloat
-    let trailing: CGFloat
     let barWidth: CGFloat
     let barLeading: CGFloat
     let barTrailing: CGFloat
@@ -53,38 +48,28 @@ struct ReaderChromeMetrics: Equatable {
         windowSize: CGSize,
         safeArea: UIEdgeInsets,
         compactHeight: Bool = false,
-        statusBarHidden: Bool = false,
-        outerDisplay: Bool = false
+        statusBarHidden: Bool = false
     ) -> ReaderChromeMetrics {
         let minEdge = minEdge(forWindowWidth: windowSize.width)
         let regularLeading = max(minEdge, safeArea.left + 16)
         let regularTrailing = max(minEdge, safeArea.right + 16)
-        // 外屏顶栏按钮排到摄像头下方（70pt 起），右侧不再为摄像头/系统栏留白；内屏与直板顶栏保持在顶部。
-        let top = outerDisplay ? outerDisplayTopBarTop : max(16, safeArea.top)
-        let leading = outerDisplay ? minEdge : regularLeading
-        let trailing = outerDisplay ? minEdge : regularTrailing
         let bottom = max(20, safeArea.bottom - 12)
-        // 系统状态栏隐藏（外屏沉浸阅读）后侧边不再为系统栏留白，底栏按整屏宽度居中。
+        // 系统状态栏隐藏（Duo 内屏/外屏沉浸阅读）后侧边不再为系统栏留白，底栏按整屏宽度居中。
         let bottomLeading = statusBarHidden ? minEdge : regularLeading
         let bottomTrailing = statusBarHidden ? minEdge : regularTrailing
         let available = max(0, windowSize.width - bottomLeading - bottomTrailing)
         let barWidth = min(available, compactHeight ? compactBarMaxWidth : barMaxWidth)
         let centeredInset = (available - barWidth) / 2
         return ReaderChromeMetrics(
-            top: top,
             bottom: bottom,
-            leading: leading,
-            trailing: trailing,
             barWidth: barWidth,
             barLeading: bottomLeading + centeredInset,
             barTrailing: bottomTrailing + centeredInset
         )
     }
 
-    /// 底栏四角默认 34pt；仅当屏幕对应下角本身是微圆角（<20pt）时跟随屏幕微圆角，避免直角或过度圆润。
-    /// `uniform == true` 时强制四角统一 34pt（外屏隐藏系统状态栏后不再跟随容器左下微圆角）。
-    static func bottomBarCornerRadii(containerCorners: RectangleCornerInsets? = nil, uniform: Bool = false) -> CornerRadii {
-        if uniform { return .uniform(defaultCornerRadius) }
+    /// 底栏四角默认 34pt；仅当屏幕对应下角本身是微圆角（<20pt）时跟随屏幕微圆角（如 Duo 外屏左下角 8pt），避免纯直角或过度圆润。
+    static func bottomBarCornerRadii(containerCorners: RectangleCornerInsets? = nil) -> CornerRadii {
         var radii = CornerRadii.uniform(defaultCornerRadius)
         if let containerCorners {
             radii.bottomLeading = bottomCornerRadius(containerCorners.bottomLeading.width)
@@ -102,27 +87,18 @@ private struct ReaderContainerCornersKey: EnvironmentKey {
     static let defaultValue: RectangleCornerInsets? = nil
 }
 
-private struct ReaderBottomBarUniformCornersKey: EnvironmentKey {
-    static let defaultValue = false
-}
-
 private extension EnvironmentValues {
     var readerContainerCorners: RectangleCornerInsets? {
         get { self[ReaderContainerCornersKey.self] }
         set { self[ReaderContainerCornersKey.self] = newValue }
     }
-
-    var readerBottomBarUniformCorners: Bool {
-        get { self[ReaderBottomBarUniformCornersKey.self] }
-        set { self[ReaderBottomBarUniformCornersKey.self] = newValue }
-    }
 }
 
-// MARK: - 共享外框（遮罩 + 上下栏安全区定位）
+// MARK: - 共享底栏浮层外框（遮罩 + 底栏安全区定位）
 
-/// 普通阅读器与 PDF 阅读器共用的菜单层外框：统一遮罩与顶底栏边距。
-/// 顶栏左右贴安全边距，底栏按 `ReaderChromeMetrics` 封顶居中；`isVisible` 为 false 时整层移出层级。
-struct ReaderBarsScaffold<TopBar: View, BottomBar: View>: View {
+/// 普通阅读器与 PDF 阅读器共用的菜单层外框：统一遮罩与底栏边距（顶栏已交由原生导航栏）。
+/// 底栏按 `ReaderChromeMetrics` 封顶居中；`isVisible` 为 false 时底栏移出层级，遮罩可单独保留。
+struct ReaderBarsScaffold<BottomBar: View>: View {
     @Environment(\.legadoTheme) private var theme
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
@@ -132,11 +108,6 @@ struct ReaderBarsScaffold<TopBar: View, BottomBar: View>: View {
     var isVisible: Bool = true
     /// 系统状态栏是否隐藏：隐藏时底栏不再为侧边系统栏留白，按整屏宽度居中。
     var statusBarHidden: Bool = false
-    /// 是否为 Duo 外屏：顶栏按钮放到摄像头下方且右侧不再避让摄像头安全区。
-    var outerDisplay: Bool = false
-    /// 强制底栏四角统一 34pt（外屏不跟随容器左下微圆角）。
-    var uniformBottomBarCorners: Bool = false
-    @ViewBuilder var topBar: () -> TopBar
     @ViewBuilder var bottomBar: () -> BottomBar
 
     @State private var safeInsets = UIEdgeInsets(top: 59, left: 0, bottom: 34, right: 0)
@@ -147,8 +118,7 @@ struct ReaderBarsScaffold<TopBar: View, BottomBar: View>: View {
                 windowSize: proxy.size,
                 safeArea: safeInsets,
                 compactHeight: verticalSizeClass == .compact,
-                statusBarHidden: statusBarHidden,
-                outerDisplay: outerDisplay
+                statusBarHidden: statusBarHidden
             )
             ZStack {
                 if showsScrim {
@@ -156,14 +126,9 @@ struct ReaderBarsScaffold<TopBar: View, BottomBar: View>: View {
                 }
                 if isVisible {
                     VStack(spacing: 0) {
-                        topBar()
-                            .padding(.leading, metrics.leading)
-                            .padding(.trailing, metrics.trailing)
-                            .padding(.top, metrics.top)
                         Spacer(minLength: 0)
                         bottomBar()
                             .environment(\.readerContainerCorners, proxy.containerCornerInsets)
-                            .environment(\.readerBottomBarUniformCorners, uniformBottomBarCorners)
                             .padding(.leading, metrics.barLeading)
                             .padding(.trailing, metrics.barTrailing)
                             .padding(.bottom, metrics.bottom)
@@ -203,83 +168,12 @@ struct ReaderBarsScaffold<TopBar: View, BottomBar: View>: View {
     }
 }
 
-// MARK: - 顶栏玻璃按钮（圆形 / 胶囊）
-
-/// 44×44 圆形玻璃按钮（返回等单按钮），图标与按压高亮默认跟随主题色。
-struct ReaderGlassCircleButton: View {
-    @Environment(\.legadoTheme) private var theme
-
-    let systemImage: String
-    let label: String
-    let id: String
-    var iconSize: CGFloat = 17
-    var iconWeight: Font.Weight = .medium
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: iconSize, weight: iconWeight))
-                .foregroundStyle(theme.accent)
-                .frame(width: 44, height: 44)
-                .contentShape(Circle())
-                .glassEffect(.regular.interactive(), in: Circle())
-                .tint(theme.accent)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-        .accessibilityIdentifier(id)
-    }
-}
-
-/// 将两个 44×44 按钮合并为一整块胶囊玻璃。
-struct ReaderGlassCapsule<Content: View>: View {
-    @Environment(\.legadoTheme) private var theme
-    @ViewBuilder var content: () -> Content
-
-    init(@ViewBuilder content: @escaping () -> Content) {
-        self.content = content
-    }
-
-    var body: some View {
-        HStack(spacing: 0) {
-            content()
-        }
-        .glassEffect(.regular.interactive(), in: Capsule())
-        .tint(theme.accent)
-    }
-}
-
-/// 胶囊内的单个 44×44 按钮（不单独铺玻璃底）。
-struct ReaderGlassCapsuleButton: View {
-    @Environment(\.legadoTheme) private var theme
-
-    let systemImage: String
-    let label: String
-    let id: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(theme.accent)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-        .accessibilityIdentifier(id)
-    }
-}
-
 // MARK: - 共享底栏玻璃容器
 
 /// 统一底栏玻璃圆角与内边距；横屏高度紧凑时收紧内边距与行距。
 struct ReaderBottomBarSurface<Content: View>: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.readerContainerCorners) private var containerCorners
-    @Environment(\.readerBottomBarUniformCorners) private var uniformCorners
     @ViewBuilder var content: () -> Content
 
     init(@ViewBuilder content: @escaping () -> Content) {
@@ -288,7 +182,7 @@ struct ReaderBottomBarSurface<Content: View>: View {
 
     var body: some View {
         let compact = verticalSizeClass == .compact
-        let radii = ReaderChromeMetrics.bottomBarCornerRadii(containerCorners: containerCorners, uniform: uniformCorners)
+        let radii = ReaderChromeMetrics.bottomBarCornerRadii(containerCorners: containerCorners)
         VStack(spacing: compact ? 6 : 10) {
             content()
         }

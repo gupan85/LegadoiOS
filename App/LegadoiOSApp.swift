@@ -73,6 +73,9 @@ final class DevicePosture {
     private(set) var hingeAvailable = false
     private(set) var isFolded = false
 
+    /// 任意铰链形态（内屏或外屏）：阅读器隐藏系统状态栏并使用 App 自绘页眉页脚。
+    var isHingedDevice: Bool { hingeAvailable }
+
     /// 有铰链且处于闭合状态 = iPhone Duo 外屏。
     var isOuterDisplay: Bool { hingeAvailable && isFolded }
 

@@ -24,47 +24,50 @@ struct PdfReaderView: View {
     var body: some View {
         @Bindable var model = model
         let theme = app.theme(systemIsDark: systemColorScheme == .dark)
-        let isOuterDisplay = posture.isOuterDisplay
+        let isHingedDevice = posture.isHingedDevice
 
-        ZStack {
-            theme.background.ignoresSafeArea()
-            content(theme: theme)
-            // 点击页面切换顶底栏显隐；不叠全屏遮罩，避免压暗 PDF 页面。
-            ReaderBarsScaffold(
-                showsScrim: false,
-                isVisible: chromeVisible,
-                statusBarHidden: isOuterDisplay,
-                outerDisplay: isOuterDisplay,
-                uniformBottomBarCorners: isOuterDisplay,
-                topBar: { topBar },
-                bottomBar: {
-                    if model.state == .ready {
-                        bottomBar()
+        NavigationStack {
+            ZStack {
+                theme.background.ignoresSafeArea()
+                content(theme: theme)
+                // 点击页面切换顶底栏显隐；不叠全屏遮罩，避免压暗 PDF 页面。
+                ReaderBarsScaffold(
+                    showsScrim: false,
+                    isVisible: chromeVisible,
+                    statusBarHidden: isHingedDevice,
+                    bottomBar: {
+                        if model.state == .ready {
+                            bottomBar()
+                        }
                     }
-                }
-            )
+                )
 
-            if let toast = model.toast {
-                VStack {
-                    Spacer()
-                    Text(toast)
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(theme.textPrimary)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .glassEffect(.regular, in: Capsule())
-                        .padding(.bottom, chromeVisible ? 160 : 40)
-                        .accessibilityIdentifier("pdf.toast")
+                if let toast = model.toast {
+                    VStack {
+                        Spacer()
+                        Text(toast)
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(theme.textPrimary)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+                            .glassEffect(.regular, in: Capsule())
+                            .padding(.bottom, chromeVisible ? 160 : 40)
+                            .accessibilityIdentifier("pdf.toast")
+                    }
+                    .environment(\.colorScheme, theme.isDark ? .dark : .light)
+                    .allowsHitTesting(false)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
-                .environment(\.colorScheme, theme.isDark ? .dark : .light)
-                .allowsHitTesting(false)
-                .transition(.opacity.combined(with: .move(edge: .bottom)))
+                statusProbe
             }
-            statusProbe
+            .toolbar(chromeVisible ? .visible : .hidden, for: .navigationBar)
+            .toolbar { pdfToolbar }
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .navigationBarTitleDisplayMode(.inline)
         }
         .legadoTheme(theme)
-        // 外屏隐藏系统状态栏，完全利用屏幕空间；顶底栏避开摄像头并全宽居中。
-        .statusBarHidden(isOuterDisplay)
+        // Duo 内屏/外屏均隐藏系统状态栏，完全利用屏幕空间；底栏全宽居中。
+        .statusBarHidden(isHingedDevice)
         .animation(.easeInOut(duration: 0.2), value: model.toast)
         .animation(.easeInOut(duration: 0.2), value: chromeVisible)
         .task { await model.open() }
@@ -156,25 +159,30 @@ struct PdfReaderView: View {
 
     // MARK: - Bars
 
-    private var topBar: some View {
-        HStack(spacing: 0) {
-            ReaderGlassCircleButton(
-                systemImage: "chevron.left",
-                label: "返回",
-                id: "pdf.back",
-                iconSize: 18,
-                iconWeight: .semibold,
-                action: closeReader
-            )
-            Spacer(minLength: 8)
-            ReaderGlassCapsule {
-                ReaderGlassCapsuleButton(systemImage: "list.bullet.indent", label: "大纲", id: "pdf.outline") {
+    @ToolbarContentBuilder
+    private var pdfToolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            Button(action: closeReader) {
+                // 用图标 Label：在 iPhone Duo 右侧竖向栏中图标项才会迁入。
+                Label("返回", systemImage: "chevron.left")
+            }
+            .accessibilityIdentifier("pdf.back")
+        }
+        if model.state == .ready {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button {
                     model.showOutline = true
+                } label: {
+                    Label("大纲", systemImage: "list.bullet.indent")
                 }
-                ReaderGlassCapsuleButton(systemImage: "number", label: "页码", id: "pdf.pageJump") {
+                .accessibilityIdentifier("pdf.outline")
+                Button {
                     model.jumpPageText = ""
                     model.showPageJump = true
+                } label: {
+                    Label("页码", systemImage: "number")
                 }
+                .accessibilityIdentifier("pdf.pageJump")
             }
         }
     }

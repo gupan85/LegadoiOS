@@ -6,6 +6,15 @@ import LegadoCore
 import LegadoStorage
 import LegadoReader
 
+@MainActor
+private final class NetworkKindBox {
+    var kind: ReaderNetworkKind
+
+    init(_ kind: ReaderNetworkKind) {
+        self.kind = kind
+    }
+}
+
 @Suite("Phase 4 页眉页脚模板与边距联动", .serialized)
 @MainActor
 struct Phase4TipTests {
@@ -56,10 +65,10 @@ struct Phase4TipTests {
         #expect(!model.prefersDarkStatusIcons(for: .dark))
         #expect(model.prefersDarkStatusIcons(for: .eink))
 
-        // 默认 6 槽位来自旧版枚举（页眉：时间 / 无 / 电量图标；页脚：章节 / 无 / 页码进度）
+        // 默认 6 槽位来自旧版枚举（页眉：时间 / 无 / 电量图标；页脚：章节 / 书名 / 页码进度）
         var slots = ReaderInfoTemplate.slots(for: model.config)
         #expect(slots.header == ["{时间}", "", "{电量图标}"])
-        #expect(slots.footer == ["{章节}", "", "{页码}/{总页数}  {阅读进度}"])
+        #expect(slots.footer == ["{章节}", "{书名}", "{页码}/{总页数}  {阅读进度}"])
 
         // 开启页眉并修改槽位模板 + 内边距 + 字号 + 取消上下边距联动 + 正文上下边距
         model.updateConfig { config in
@@ -253,18 +262,27 @@ struct Phase4TipTests {
         #expect(model.isDoublePage)
     }
 
-    @Test("外屏沉浸策略：隐藏系统状态栏，页面铺满，页眉文字中心对齐摄像头圆心")
-    func outerDisplayPresentationPolicy() {
+    @Test("Duo 呈现策略：内屏/外屏均沉浸隐藏系统状态栏；外屏页眉对齐摄像头圆心，内屏上下边距一致且无需页眉避让")
+    func duoPresentationPolicy() {
         let outer = ReaderPresentationPolicy(
-            isOuterDisplay: true,
+            isHingedDevice: true, isOuterDisplay: true,
             safeInsets: UIEdgeInsets(top: 0, left: 0, bottom: 34, right: 84)
         )
         #expect(outer.isImmersive)
         #expect(outer.pageInsets == ReaderInsets(top: 0, bottom: 34, left: 0, right: 0))
         #expect(outer.headerGuard == ReaderHeaderGuard(minHeight: 70, leading: 0, trailing: 84, textCenterY: 45))
 
+        // 内屏：顶部大安全区不再沿用，上下统一取底部安全区；无摄像头页眉带避让。
+        let inner = ReaderPresentationPolicy(
+            isHingedDevice: true, isOuterDisplay: false,
+            safeInsets: UIEdgeInsets(top: 59, left: 0, bottom: 34, right: 0)
+        )
+        #expect(inner.isImmersive)
+        #expect(inner.pageInsets == ReaderInsets(top: 34, bottom: 34, left: 0, right: 0))
+        #expect(inner.headerGuard == nil)
+
         let slab = ReaderPresentationPolicy(
-            isOuterDisplay: false,
+            isHingedDevice: false, isOuterDisplay: false,
             safeInsets: UIEdgeInsets(top: 62, left: 0, bottom: 34, right: 0)
         )
         #expect(!slab.isImmersive)
@@ -330,8 +348,8 @@ struct Phase4TipTests {
         #expect(ReaderPageRenderer.spreadChromeInfo(infos: [blank, right], doublePage: true)?.pageIndex == 1)
     }
 
-    @Test("外屏视口更新：模型进入沉浸阅读并使用 70pt 页眉带，切回内屏恢复普通安全区")
-    func outerDisplayViewportUpdatesModel() async throws {
+    @Test("Duo 视口更新：外屏/内屏均进入沉浸阅读并默认显示页眉页脚；切回直板恢复普通安全区")
+    func duoViewportUpdatesModel() async throws {
         let (app, _) = try await makeEnvironment()
         let snapshot = app.readerConfig
         defer { app.updateReaderConfig { $0 = snapshot } }
@@ -340,6 +358,7 @@ struct Phase4TipTests {
         model.updateViewport(
             size: CGSize(width: 466, height: 678),
             insets: UIEdgeInsets(top: 0, left: 0, bottom: 34, right: 84),
+            isHingedDevice: true,
             isOuterDisplay: true
         )
         #expect(model.isImmersiveReading)
@@ -349,10 +368,87 @@ struct Phase4TipTests {
 
         model.updateViewport(
             size: CGSize(width: 669, height: 951),
-            insets: UIEdgeInsets(top: 0, left: 0, bottom: 34, right: 0),
+            insets: UIEdgeInsets(top: 59, left: 0, bottom: 34, right: 0),
+            isHingedDevice: true,
+            isOuterDisplay: false
+        )
+        #expect(model.isImmersiveReading)
+        #expect(model.plan.geometry.headerGuard == nil)
+        // 内屏：页眉带与页脚带等高（默认 31pt），上下页边距均为 34 + 6 + 31 = 71pt，保持对称。
+        #expect(model.plan.geometry.headerHeight == 31)
+        #expect(model.plan.geometry.footerHeight == 31)
+        #expect(model.plan.geometry.contentOriginY == 71)
+        #expect(model.plan.geometry.pageSize.height - model.plan.geometry.contentRect().maxY == 71)
+
+        model.updateViewport(
+            size: CGSize(width: 440, height: 956),
+            insets: UIEdgeInsets(top: 62, left: 0, bottom: 34, right: 0),
+            isHingedDevice: false,
             isOuterDisplay: false
         )
         #expect(!model.isImmersiveReading)
         #expect(model.plan.geometry.headerGuard == nil)
+    }
+
+    @Test("页眉网络图标渲染：Wi-Fi / 5G / 无网络三态均可绘制且像素不同")
+    func headerNetworkIconRenders() {
+        var config = ReadConfig()
+        config.headerMode = 0
+        config.footerMode = 1
+        let plan = ReaderLayoutPlan.resolve(config: config, pageSize: CGSize(width: 466, height: 678), scheme: .light)
+        let page = TextPage(
+            index: 0, text: "正文", title: "", chapterIndex: 0,
+            height: 0, leftLineSize: 0, lines: [], doublePage: false, isChapterEnd: false
+        )
+        let templates = ["", "", "{时间}  {网络图标}  {电量图标}"]
+        func render(_ kind: ReaderNetworkKind) -> Data? {
+            let info = ReaderRenderInfo(
+                bookName: "书", chapterTitle: "章", chapterIndex: 0, chapterCount: 1,
+                pageIndex: 0, totalPages: 1, chapterProgress: 0, bookProgress: 0,
+                timeText: "12:00", batteryPercent: 80, headerTemplates: templates, footerTemplates: [],
+                isBlank: false, networkKind: kind
+            )
+            return ReaderPageRenderer.renderChrome(pages: [page], infos: [info], plan: plan, scale: 2)?.pngData()
+        }
+        let wifi = render(.wifi)
+        let cellular = render(.cellular)
+        let none = render(.none)
+        #expect(wifi != nil && cellular != nil && none != nil)
+        #expect(wifi != cellular)
+        #expect(wifi != none)
+        #expect(cellular != none)
+    }
+
+    @Test("页眉网络图标：翻页落定后去抖刷新，快速连续翻页只更新一次，类型未变不重绘")
+    func networkKindRefreshesAfterPageTurnWithDebounce() async throws {
+        let (app, _) = try await makeEnvironment()
+        let snapshot = app.readerConfig
+        defer { app.updateReaderConfig { $0 = snapshot } }
+        let book = try await sampleBook(in: app)
+        let state = NetworkKindBox(.wifi)
+        let model = ReaderViewModel(app: app, book: book, networkKindProvider: { state.kind })
+        await model.start()
+        #expect(model.state == .ready)
+        #expect(model.currentNetworkKind == .wifi)
+        let initialImageVersion = model.imageVersion
+
+        // 快速连续翻页：去抖窗口内多次触发只保留最后一次，最终更新为 5G。
+        state.kind = .cellular
+        model.prewarmImages(scheme: .light)
+        try await Task.sleep(for: .milliseconds(60))
+        model.prewarmImages(scheme: .light)
+        try await Task.sleep(for: .milliseconds(60))
+        model.prewarmImages(scheme: .light)
+        try await Task.sleep(for: .milliseconds(80))
+        #expect(model.currentNetworkKind == .wifi) // 仍在去抖窗口内
+        try await waitUntil { model.currentNetworkKind == .cellular }
+        #expect(model.imageVersion == initialImageVersion + 1)
+
+        // 网络类型未变化：翻页落定后短路，不触发重绘。
+        let versionAfterChange = model.imageVersion
+        model.prewarmImages(scheme: .light)
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(model.currentNetworkKind == .cellular)
+        #expect(model.imageVersion == versionAfterChange)
     }
 }

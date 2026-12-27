@@ -107,6 +107,9 @@ final class AppEnvironment {
     /// 旧版默认页眉只显示时间与电量；显示原生状态栏后一次性关闭这类默认页眉，自定义页眉不受影响。
     private static let systemStatusBarHeaderMigrationKey = "legado.reader.config.systemStatusBarHeader.v1"
     private static let bookSystemStatusBarHeaderMigrationKey = "legado.reader.config.systemStatusBarHeader.books.v1"
+    /// 旧版默认页脚中间槽位为空；现默认显示书名，一次性迁移旧默认值，自定义页脚不受影响。
+    private static let footerMiddleBookNameMigrationKey = "legado.reader.config.footerMiddleBookName.v1"
+    private static let bookFooterMiddleBookNameMigrationKey = "legado.reader.config.footerMiddleBookName.books.v1"
     /// UI 测试用启动参数：清空本地数据库与设置，保证用例从干净状态开始。
     static let uiTestResetArgument = "--uitest-reset"
     private var didHandleLaunchArguments = false
@@ -222,6 +225,8 @@ final class AppEnvironment {
         UserDefaults.standard.removeObject(forKey: Self.bottomJustifyDefaultOffMigrationKey)
         UserDefaults.standard.removeObject(forKey: Self.systemStatusBarHeaderMigrationKey)
         UserDefaults.standard.removeObject(forKey: Self.bookSystemStatusBarHeaderMigrationKey)
+        UserDefaults.standard.removeObject(forKey: Self.footerMiddleBookNameMigrationKey)
+        UserDefaults.standard.removeObject(forKey: Self.bookFooterMiddleBookNameMigrationKey)
         UserDefaults.standard.removeObject(forKey: "legado.bookshelf.defaultGroup")
         UserDefaults.standard.removeObject(forKey: WebServicePreferences.storageKey)
         crashReporter.clear()
@@ -259,15 +264,20 @@ final class AppEnvironment {
         bookCount = loaded.count
     }
 
-    /// 一次性关闭本书独立配置里的旧版默认“时间 + 电量”页眉；自定义页眉保持不变。
+    /// 一次性迁移旧版默认配置：关闭本书独立配置里的旧版“时间 + 电量”页眉，并把页脚中间槽位由「无」迁为书名。
     private func migrateBookHeadersIfNeeded(_ loaded: inout [Book]) async {
         let defaults = UserDefaults.standard
-        guard !defaults.bool(forKey: Self.bookSystemStatusBarHeaderMigrationKey), let store else { return }
+        let needsHeader = !defaults.bool(forKey: Self.bookSystemStatusBarHeaderMigrationKey)
+        let needsFooter = !defaults.bool(forKey: Self.bookFooterMiddleBookNameMigrationKey)
+        guard needsHeader || needsFooter, let store else { return }
         var changed: [Book] = []
         for index in loaded.indices {
             guard var bookConfig = loaded[index].readConfig,
-                  var independent = bookConfig.independentReadConfig,
-                  independent.disableLegacySystemInfoHeader() else { continue }
+                  var independent = bookConfig.independentReadConfig else { continue }
+            var didChange = false
+            if needsHeader, independent.disableLegacySystemInfoHeader() { didChange = true }
+            if needsFooter, independent.migrateLegacyFooterMiddleToBookName() { didChange = true }
+            guard didChange else { continue }
             bookConfig.independentReadConfig = independent
             loaded[index].readConfig = bookConfig
             changed.append(loaded[index])
@@ -275,7 +285,8 @@ final class AppEnvironment {
         if !changed.isEmpty {
             do { try await store.saveBooks(changed) } catch { return }
         }
-        defaults.set(true, forKey: Self.bookSystemStatusBarHeaderMigrationKey)
+        if needsHeader { defaults.set(true, forKey: Self.bookSystemStatusBarHeaderMigrationKey) }
+        if needsFooter { defaults.set(true, forKey: Self.bookFooterMiddleBookNameMigrationKey) }
     }
 
     func refreshGroups() async {
@@ -559,10 +570,12 @@ final class AppEnvironment {
         let defaults = UserDefaults.standard
         let didMigrateBottomJustify = defaults.bool(forKey: bottomJustifyDefaultOffMigrationKey)
         let didMigrateStatusBarHeader = defaults.bool(forKey: systemStatusBarHeaderMigrationKey)
+        let didMigrateFooterMiddle = defaults.bool(forKey: footerMiddleBookNameMigrationKey)
         guard let data = defaults.data(forKey: readerConfigKey),
               var decoded = try? JSONDecoder().decode(ReadConfig.self, from: data) else {
             defaults.set(true, forKey: bottomJustifyDefaultOffMigrationKey)
             defaults.set(true, forKey: systemStatusBarHeaderMigrationKey)
+            defaults.set(true, forKey: footerMiddleBookNameMigrationKey)
             return ReadConfig()
         }
         var changed = false
@@ -574,6 +587,10 @@ final class AppEnvironment {
         if !didMigrateStatusBarHeader {
             if decoded.disableLegacySystemInfoHeader() { changed = true }
             defaults.set(true, forKey: systemStatusBarHeaderMigrationKey)
+        }
+        if !didMigrateFooterMiddle {
+            if decoded.migrateLegacyFooterMiddleToBookName() { changed = true }
+            defaults.set(true, forKey: footerMiddleBookNameMigrationKey)
         }
         if changed, let migrated = try? JSONEncoder().encode(decoded) {
             defaults.set(migrated, forKey: readerConfigKey)

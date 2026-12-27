@@ -50,114 +50,119 @@ struct ReaderView: View {
         @Bindable var model = model
         let scheme = model.colorScheme(systemIsDark: systemColorScheme == .dark)
         let colors = ReaderColors(palette: model.palette(for: scheme))
-        let isOuterDisplay = posture.isOuterDisplay
-        // 外屏隐藏系统状态栏完全利用屏幕空间（自绘页眉承载时间/电量）；其余遵循用户设置。
-        let showsSystemStatusBar = !isOuterDisplay && model.config.showSystemStatusBar
-        let statusBarScheme: ColorScheme? = showsSystemStatusBar
-            ? (model.prefersDarkStatusIcons(for: scheme) ? .light : .dark)
-            : nil
+        let isHingedDevice = posture.isHingedDevice
+        // Duo 内屏/外屏均隐藏系统状态栏完全利用屏幕空间（自绘页眉承载时间、网络与电量）；其余遵循用户设置。
+        let showsSystemStatusBar = !isHingedDevice && model.config.showSystemStatusBar
+        // 原生导航栏（顶栏按钮）与状态栏图标统一跟随当前书页明暗，避免隐藏状态栏后顶栏玻璃与书页明暗脱节。
+        let chromeColorScheme: ColorScheme = model.prefersDarkStatusIcons(for: scheme) ? .light : .dark
 
-        GeometryReader { proxy in
-            ZStack {
-                colors.background.ignoresSafeArea()
-                content(colors: colors, scheme: scheme)
-                if model.isParagraphMode, model.state == .ready {
-                    ReaderParagraphModeView(model: model, colors: colors, safeInsets: safeInsets)
+        NavigationStack {
+            GeometryReader { proxy in
+                ZStack {
+                    colors.background.ignoresSafeArea()
+                    content(colors: colors, scheme: scheme)
+                    if model.isParagraphMode, model.state == .ready {
+                        ReaderParagraphModeView(model: model, colors: colors, safeInsets: safeInsets)
+                            .transition(.opacity)
+                    }
+                    statusProbe
+                    if model.state == .ready {
+                        // iPad 硬件键盘快捷键（左右翻页 / 上下章 / 空格菜单 / 书签 / 字号 / 目录 / 搜索）。
+                        ReaderKeyboardShortcuts(model: model)
+                    }
+                    if model.menuVisible, model.state == .ready {
+                        ReaderChrome(
+                            model: model,
+                            statusBarHidden: !showsSystemStatusBar,
+                            onChangeSource: openChangeSource
+                        )
                         .transition(.opacity)
-                }
-                statusProbe
-                if model.state == .ready {
-                    // iPad 硬件键盘快捷键（左右翻页 / 上下章 / 空格菜单 / 书签 / 字号 / 目录 / 搜索）。
-                    ReaderKeyboardShortcuts(model: model)
-                }
-                if model.menuVisible, model.state == .ready {
-                    ReaderChrome(
-                        model: model,
-                        outerDisplay: isOuterDisplay,
-                        statusBarHidden: !showsSystemStatusBar,
-                        uniformBottomBarCorners: isOuterDisplay,
-                        onClose: closeReader,
-                        onChangeSource: openChangeSource
-                    )
-                    .transition(.opacity)
-                }
-                if model.showsReadAloudReturnBar {
-                    VStack {
-                        Spacer()
-                        HStack(spacing: 10) {
-                            Image(systemName: model.isReadAloudPlaying ? "waveform" : "pause.circle")
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(theme.accent)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(model.isReadAloudPlaying ? "正在朗读" : "朗读已暂停")
+                    }
+                    if model.showsReadAloudReturnBar {
+                        VStack {
+                            Spacer()
+                            HStack(spacing: 10) {
+                                Image(systemName: model.isReadAloudPlaying ? "waveform" : "pause.circle")
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(theme.accent)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(model.isReadAloudPlaying ? "正在朗读" : "朗读已暂停")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(theme.textPrimary)
+                                    Text(Self.shortReadAloudText(app.readAloud.currentText))
+                                        .font(.caption2)
+                                        .foregroundStyle(theme.textSecondary)
+                                        .lineLimit(1)
+                                }
+                                Spacer(minLength: 4)
+                                Button("回到朗读位置") { model.returnToReadAloud() }
                                     .font(.caption.weight(.semibold))
-                                    .foregroundStyle(theme.textPrimary)
-                                Text(Self.shortReadAloudText(app.readAloud.currentText))
-                                    .font(.caption2)
-                                    .foregroundStyle(theme.textSecondary)
-                                    .lineLimit(1)
+                                    .foregroundStyle(theme.accent)
+                                    .buttonStyle(.plain)
+                                    .accessibilityIdentifier("reader.aloud.return")
+                                Button("从当前页朗读") { model.restartReadAloudFromCurrentPage() }
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(theme.accent)
+                                    .buttonStyle(.plain)
+                                    .accessibilityIdentifier("reader.aloud.restart")
                             }
-                            Spacer(minLength: 4)
-                            Button("回到朗读位置") { model.returnToReadAloud() }
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(theme.accent)
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("reader.aloud.return")
-                            Button("从当前页朗读") { model.restartReadAloudFromCurrentPage() }
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(theme.accent)
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("reader.aloud.restart")
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .glassEffect(.regular, in: Capsule())
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, safeInsets.bottom + 14)
-                    }
-                    .environment(\.colorScheme, theme.isDark ? .dark : .light)
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
-                }
-                if let toast = model.toast {
-                    VStack {
-                        Spacer()
-                        Text(toast)
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(theme.textPrimary)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 10)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
                             .glassEffect(.regular, in: Capsule())
-                            .padding(.bottom, 110)
-                            .accessibilityIdentifier("reader.toast")
+                            .padding(.horizontal, 16)
+                            .padding(.bottom, safeInsets.bottom + 14)
+                        }
+                        .environment(\.colorScheme, theme.isDark ? .dark : .light)
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
                     }
-                    .environment(\.colorScheme, theme.isDark ? .dark : .light)
-                    .allowsHitTesting(false)
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    if let toast = model.toast {
+                        VStack {
+                            Spacer()
+                            Text(toast)
+                                .font(.footnote.weight(.medium))
+                                .foregroundStyle(theme.textPrimary)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 10)
+                                .glassEffect(.regular, in: Capsule())
+                                .padding(.bottom, 110)
+                                .accessibilityIdentifier("reader.toast")
+                        }
+                        .environment(\.colorScheme, theme.isDark ? .dark : .light)
+                        .allowsHitTesting(false)
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    }
+                }
+                .animation(.easeInOut(duration: 0.18), value: model.menuVisible)
+                .animation(.easeInOut(duration: 0.2), value: model.toast)
+                .onAppear {
+                    syncSafeArea(size: proxy.size)
+                }
+                .onChange(of: proxy.size) { _, newValue in
+                    syncSafeArea(size: newValue)
+                }
+                .onChange(of: showsSystemStatusBar) { _, _ in
+                    // 非灵动岛设备显隐状态栏会改变安全区顶部；等系统完成状态栏布局后再同步视口。
+                    Task { @MainActor in syncSafeArea(size: proxy.size) }
+                }
+                .onChange(of: posture.isOuterDisplay) { _, _ in
+                    // 折叠/展开切换内屏与外屏：安全区与沉浸策略变化，等窗口几何稳定后再同步。
+                    syncSafeArea(size: proxy.size)
+                    Task { @MainActor in syncSafeArea(size: proxy.size) }
+                }
+                .onChange(of: posture.isHingedDevice) { _, _ in
+                    // 首次识别到铰链设备时隐藏系统状态栏，等窗口安全区稳定后同步视口。
+                    syncSafeArea(size: proxy.size)
+                    Task { @MainActor in syncSafeArea(size: proxy.size) }
                 }
             }
-            .animation(.easeInOut(duration: 0.18), value: model.menuVisible)
-            .animation(.easeInOut(duration: 0.2), value: model.toast)
-            .onAppear {
-                syncSafeArea(size: proxy.size)
-            }
-            .onChange(of: proxy.size) { _, newValue in
-                syncSafeArea(size: newValue)
-            }
-            .onChange(of: showsSystemStatusBar) { _, _ in
-                // 非灵动岛设备显隐状态栏会改变安全区顶部；等系统完成状态栏布局后再同步视口。
-                Task { @MainActor in syncSafeArea(size: proxy.size) }
-            }
-            .onChange(of: posture.isOuterDisplay) { _, _ in
-                // 折叠/展开切换内屏与外屏：安全区与沉浸策略变化，等窗口几何稳定后再同步。
-                syncSafeArea(size: proxy.size)
-                Task { @MainActor in syncSafeArea(size: proxy.size) }
-            }
+            .ignoresSafeArea()
+            .toolbar(readerToolbarVisible ? .visible : .hidden, for: .navigationBar)
+            .toolbar { readerToolbar }
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .navigationBarTitleDisplayMode(.inline)
         }
-        .ignoresSafeArea()
         .statusBarHidden(!showsSystemStatusBar)
-        .preferredColorScheme(statusBarScheme)
-        .toolbar(.hidden, for: .navigationBar)
-        .toolbar(.hidden, for: .tabBar)
+        .preferredColorScheme(chromeColorScheme)
         .task(id: ObjectIdentifier(model)) {
             PerfProbe.shared.attach(model: model)
             await model.start()
@@ -352,21 +357,105 @@ struct ReaderView: View {
                 .multilineTextAlignment(.center)
                 .foregroundStyle(theme.textSecondary)
                 .padding(.horizontal, 28)
-            HStack(spacing: 12) {
-                Button("返回") { closeReader() }
-                    .buttonStyle(.bordered)
-                    .tint(theme.textSecondary)
-                    .accessibilityIdentifier("reader.fail.back")
-                Button("重试") { model.retry() }
-                    .buttonStyle(.borderedProminent)
-                    .tint(theme.accent)
-                    .accessibilityIdentifier("reader.fail.retry")
-            }
+            failureActions
         }
         .padding(.vertical, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(colors.background.ignoresSafeArea())
         .accessibilityIdentifier("reader.failed")
+    }
+
+    /// 打开失败操作区：返回/重试等宽平分一行；非本地书在下方追加与上行外缘严格对齐的「更换书源」。
+    private var failureActions: some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 12) {
+                Button(action: closeReader) {
+                    Text("返回").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .tint(theme.textSecondary)
+                .accessibilityIdentifier("reader.fail.back")
+                Button(action: { model.retry() }) {
+                    Text("重试").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(theme.accent)
+                .accessibilityIdentifier("reader.fail.retry")
+            }
+            if !model.book.isLocal {
+                Button(action: openChangeSource) {
+                    Text("更换书源").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .tint(theme.accent)
+                .accessibilityIdentifier("reader.fail.changeSource")
+            }
+        }
+        .frame(maxWidth: 320)
+        .padding(.horizontal, 28)
+    }
+
+    // MARK: - Native toolbar
+
+    private var readerToolbarVisible: Bool {
+        model.menuVisible && model.state == .ready
+    }
+
+    @ToolbarContentBuilder
+    private var readerToolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            Button(action: closeReader) {
+                // 用图标 Label：在 iPhone Duo 右侧竖向栏中图标项才会迁入。
+                Label("返回", systemImage: "chevron.left")
+            }
+            .accessibilityIdentifier("reader.back")
+        }
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            Button {
+                model.toggleBookmark()
+            } label: {
+                Label(
+                    model.currentPageHasBookmark ? "移除书签" : "添加书签",
+                    systemImage: model.currentPageHasBookmark ? "bookmark.fill" : "bookmark"
+                )
+            }
+            .accessibilityIdentifier("reader.bookmark.toggle")
+            moreMenu
+        }
+    }
+
+    private var moreMenu: some View {
+        Menu {
+            Button {
+                model.toggleAutoPage()
+            } label: {
+                Label(model.isAutoPaging ? "停止自动翻页" : "自动翻页", systemImage: model.isAutoPaging ? "pause.circle" : "play.circle")
+            }
+            .accessibilityIdentifier("reader.autoPage")
+            Button {
+                model.toggleParagraphMode()
+            } label: {
+                Label("段落模式", systemImage: "list.bullet.below.rectangle")
+            }
+            .accessibilityIdentifier("reader.paragraphMode")
+            Divider()
+            Button {
+                model.openSheet(.highlights)
+            } label: {
+                Label("标注笔记", systemImage: "highlighter")
+            }
+            .accessibilityIdentifier("reader.highlights")
+            // 「本书备忘」「段落评论」的菜单入口暂时隐藏，相关状态、面板与持久化实现均保留。
+            Button {
+                model.openSheet(.replace)
+            } label: {
+                Label("替换净化", systemImage: "wand.and.stars")
+            }
+            .accessibilityIdentifier("reader.replace")
+        } label: {
+            Label("更多", systemImage: "ellipsis")
+        }
+        .accessibilityIdentifier("reader.more")
     }
 
     private var configFont: String { model.config.textFont }
@@ -413,7 +502,12 @@ struct ReaderView: View {
     private func syncSafeArea(size: CGSize) {
         let insets = ReaderViewModel.currentSafeAreaInsets()
         safeInsets = Self.edgeInsets(from: insets)
-        model.updateViewport(size: size, insets: insets, isOuterDisplay: posture.isOuterDisplay)
+        model.updateViewport(
+            size: size,
+            insets: insets,
+            isHingedDevice: posture.isHingedDevice,
+            isOuterDisplay: posture.isOuterDisplay
+        )
     }
 
     private static func edgeInsets(from insets: UIEdgeInsets) -> EdgeInsets {
@@ -421,15 +515,12 @@ struct ReaderView: View {
     }
 }
 
-// MARK: - Chrome (top / bottom menus)
+// MARK: - Chrome (scrim + bottom bar; top bar is native toolbar)
 
 private struct ReaderChrome: View {
     @Environment(\.legadoTheme) private var theme
     let model: ReaderViewModel
-    let outerDisplay: Bool
     let statusBarHidden: Bool
-    let uniformBottomBarCorners: Bool
-    let onClose: () -> Void
     let onChangeSource: () -> Void
 
     var body: some View {
@@ -437,74 +528,8 @@ private struct ReaderChrome: View {
             scrimID: "reader.dim",
             onScrimTap: { model.toggleMenu() },
             statusBarHidden: statusBarHidden,
-            outerDisplay: outerDisplay,
-            uniformBottomBarCorners: uniformBottomBarCorners,
-            topBar: { topBar },
             bottomBar: { bottomBar }
         )
-    }
-
-    private var topBar: some View {
-        HStack(spacing: 0) {
-            ReaderGlassCircleButton(
-                systemImage: "chevron.left",
-                label: "返回",
-                id: "reader.back",
-                iconSize: 18,
-                iconWeight: .semibold,
-                action: onClose
-            )
-            Spacer(minLength: 8)
-            ReaderGlassCapsule {
-                ReaderGlassCapsuleButton(
-                    systemImage: model.currentPageHasBookmark ? "bookmark.fill" : "bookmark",
-                    label: model.currentPageHasBookmark ? "移除书签" : "添加书签",
-                    id: "reader.bookmark.toggle"
-                ) {
-                    model.toggleBookmark()
-                }
-                moreMenu
-            }
-        }
-    }
-
-    private var moreMenu: some View {
-        Menu {
-            Button {
-                model.toggleAutoPage()
-            } label: {
-                Label(model.isAutoPaging ? "停止自动翻页" : "自动翻页", systemImage: model.isAutoPaging ? "pause.circle" : "play.circle")
-            }
-            .accessibilityIdentifier("reader.autoPage")
-            Button {
-                model.toggleParagraphMode()
-            } label: {
-                Label("段落模式", systemImage: "list.bullet.below.rectangle")
-            }
-            .accessibilityIdentifier("reader.paragraphMode")
-            Divider()
-            Button {
-                model.openSheet(.highlights)
-            } label: {
-                Label("标注笔记", systemImage: "highlighter")
-            }
-            .accessibilityIdentifier("reader.highlights")
-            // 「本书备忘」「段落评论」的菜单入口暂时隐藏，相关状态、面板与持久化实现均保留。
-            Button {
-                model.openSheet(.replace)
-            } label: {
-                Label("替换净化", systemImage: "wand.and.stars")
-            }
-            .accessibilityIdentifier("reader.replace")
-        } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(theme.accent)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        .accessibilityLabel("更多")
-        .accessibilityIdentifier("reader.more")
     }
 
     private var bottomBar: some View {
@@ -635,12 +660,10 @@ private struct ReaderChrome: View {
 }
 
 #Preview {
-    NavigationStack {
-        ReaderView(
-            app: AppEnvironment(),
-            book: Book(bookUrl: "preview", origin: Book.localOrigin, name: "示例书籍", author: "作者")
-        )
-    }
+    ReaderView(
+        app: AppEnvironment(),
+        book: Book(bookUrl: "preview", origin: Book.localOrigin, name: "示例书籍", author: "作者")
+    )
     .environment(DevicePosture.shared)
     .legadoTheme(.light)
 }

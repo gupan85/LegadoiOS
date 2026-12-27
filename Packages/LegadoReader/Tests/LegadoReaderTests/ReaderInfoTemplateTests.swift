@@ -25,7 +25,7 @@ struct ReaderInfoTemplateTests {
         #expect(ReaderInfoTemplate.parse("{电量}", values: values(battery: -5)) == [.text("0%")])
     }
 
-    @Test("电量图标与数值图标解析为内联片段")
+    @Test("电量图标、网络图标与数值图标解析为内联片段")
     func parseBatteryParts() {
         let parts = ReaderInfoTemplate.parse("{时间} {电量图标} {电量图标数值}", values: values(battery: 42))
         #expect(parts == [
@@ -36,6 +36,19 @@ struct ReaderInfoTemplateTests {
         ])
         #expect(ReaderInfoTemplate.parse("", values: values()).isEmpty)
         #expect(ReaderInfoTemplate.parse("纯文本", values: values()) == [.text("纯文本")])
+
+        var networkValues = values()
+        networkValues.network = .cellular
+        #expect(ReaderInfoTemplate.parse("{时间}  {网络图标}  {电量图标}", values: networkValues) == [
+            .text("09:30  "),
+            .networkIcon(.cellular),
+            .text("  "),
+            .batteryIcon(level: 85, showLevel: false)
+        ])
+        #expect(ReaderNetworkKind.resolve(satisfied: false, usesWiFi: true, usesCellular: true) == .none)
+        #expect(ReaderNetworkKind.resolve(satisfied: true, usesWiFi: true, usesCellular: true) == .wifi)
+        #expect(ReaderNetworkKind.resolve(satisfied: true, usesWiFi: false, usesCellular: true) == .cellular)
+        #expect(ReaderNetworkKind.resolve(satisfied: true, usesWiFi: false, usesCellular: false) == .none)
     }
 
     @Test("未知变量、嵌套花括号与未闭合花括号按字面量保留")
@@ -44,8 +57,8 @@ struct ReaderInfoTemplateTests {
         #expect(ReaderInfoTemplate.parse("{未知} {书名}", values: values()) == [.text("{未知} 测试样书")])
         #expect(ReaderInfoTemplate.parse("{未闭合", values: values()) == [.text("{未闭合")])
         #expect(ReaderInfoTemplate.parse("{a{b}c}", values: values()) == [.text("{a{b}c}")])
-        #expect(ReaderInfoTemplate.placeholders.count == 11)
-        #expect(Set(ReaderInfoTemplate.placeholders).count == 11)
+        #expect(ReaderInfoTemplate.placeholders.count == 12)
+        #expect(Set(ReaderInfoTemplate.placeholders).count == 12)
     }
 
     @Test("旧版 ReadTip 映射与模板优先级")
@@ -72,9 +85,43 @@ struct ReaderInfoTemplateTests {
         config.tipHeaderLeftTemplate = "{书名}·{章节序号}"
         config.tipHeaderMiddleTemplate = ""
         let slots = ReaderInfoTemplate.slots(for: config)
-        // 默认旧版：左=时间(2)、中=无(0)、右=电量图标(3)；页脚左=章节(1)、右=页码/进度(6)
+        // 默认旧版：左=时间(2)、中=无(0)、右=电量图标(3)；页脚左=章节(1)、中=书名(7)、右=页码/进度(6)
         #expect(slots.header == ["{书名}·{章节序号}", "", "{电量图标}"])
-        #expect(slots.footer == ["{章节}", "", "{页码}/{总页数}  {阅读进度}"])
+        #expect(slots.footer == ["{章节}", "{书名}", "{页码}/{总页数}  {阅读进度}"])
+    }
+
+    @Test("按设备是否隐藏系统状态栏给出默认页眉：Duo 默认含网络图标，直板默认隐藏")
+    func defaultHeaderTemplatesByDevice() {
+        let defaults = ReadConfig()
+        #expect(ReaderInfoTemplate.defaultHeaderTemplates(for: defaults, hidesSystemStatusBar: false).isEmpty)
+        #expect(ReaderInfoTemplate.defaultHeaderTemplates(for: defaults, hidesSystemStatusBar: true) == [
+            "{章节}", "", "{时间}  {网络图标}  {电量图标}"
+        ])
+        // 用户开启页眉后，无论是否隐藏系统状态栏都使用用户配置的槽位
+        var custom = ReadConfig()
+        custom.headerMode = 0
+        custom.tipHeaderLeftTemplate = "{书名}"
+        #expect(ReaderInfoTemplate.defaultHeaderTemplates(for: custom, hidesSystemStatusBar: true) == [
+            "{书名}", "", "{电量图标}"
+        ])
+    }
+
+    @Test("旧版页脚中间槽位为「无」时迁移为书名；自定义页脚不迁移")
+    func legacyFooterMiddleMigration() {
+        var legacy = ReadConfig()
+        legacy.tipFooterMiddle = ReadTip.none.rawValue
+        let migrated = legacy.migrateLegacyFooterMiddleToBookName()
+        #expect(migrated)
+        #expect(legacy.tipFooterMiddle == ReadTip.bookName.rawValue)
+        let migratedAgain = legacy.migrateLegacyFooterMiddleToBookName()
+        #expect(!migratedAgain)
+
+        var custom = ReadConfig()
+        custom.tipFooterMiddle = ReadTip.none.rawValue
+        custom.tipFooterMiddleTemplate = ""
+        let customChanged = custom.migrateLegacyFooterMiddleToBookName()
+        #expect(!customChanged)
+        #expect(custom.tipFooterMiddle == ReadTip.none.rawValue)
     }
 
     @Test("ReadConfig 新增字段的编解码与默认值")

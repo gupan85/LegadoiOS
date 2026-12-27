@@ -157,7 +157,7 @@ public struct ReadConfig: Codable, Sendable, Hashable {
         tipHeaderMiddle: Int = 0,
         tipHeaderRight: Int = 3,
         tipFooterLeft: Int = 1,
-        tipFooterMiddle: Int = 0,
+        tipFooterMiddle: Int = ReadTip.bookName.rawValue,
         tipFooterRight: Int = 6,
         tipHeaderLeftTemplate: String? = nil,
         tipHeaderMiddleTemplate: String? = nil,
@@ -379,6 +379,15 @@ public struct ReadConfig: Codable, Sendable, Hashable {
     public mutating func disableLegacySystemInfoHeader() -> Bool {
         guard usesLegacySystemInfoHeader else { return false }
         headerMode = 2
+        return true
+    }
+
+    /// 旧版默认页脚中间槽位为空；现默认显示书名。仅当中间槽位未自定义且仍为旧版默认「无」时迁移。
+    /// - Returns: 配置是否发生变化。
+    @discardableResult
+    public mutating func migrateLegacyFooterMiddleToBookName() -> Bool {
+        guard tipFooterMiddleTemplate == nil, tipFooterMiddle == ReadTip.none.rawValue else { return false }
+        tipFooterMiddle = ReadTip.bookName.rawValue
         return true
     }
 }

@@ -1,6 +1,21 @@
 import Foundation
 import LegadoCore
 
+/// 页眉网络图标类型：Wi-Fi / 移动数据（统一显示 5G）/ 无网络。
+public enum ReaderNetworkKind: String, Sendable, Hashable {
+    case none
+    case wifi
+    case cellular
+
+    /// 根据路径可用性与接口类型归纳网络类型（Wi-Fi 优先于蜂窝）。
+    public static func resolve(satisfied: Bool, usesWiFi: Bool, usesCellular: Bool) -> ReaderNetworkKind {
+        guard satisfied else { return .none }
+        if usesWiFi { return .wifi }
+        if usesCellular { return .cellular }
+        return .none
+    }
+}
+
 /// 页眉/页脚模板变量值（对齐 Android `ReaderInfoValues`）。
 public struct ReaderInfoValues: Sendable, Hashable {
     public var bookName: String
@@ -16,6 +31,8 @@ public struct ReaderInfoValues: Sendable, Hashable {
     /// 当前章节序号（通常从 1 开始）。
     public var chapter: String
     public var totalChapters: String
+    /// 当前网络类型（绘制 Wi-Fi / 5G 图标）。
+    public var network: ReaderNetworkKind
 
     public init(
         bookName: String = "",
@@ -26,7 +43,8 @@ public struct ReaderInfoValues: Sendable, Hashable {
         totalPages: String = "",
         readProgress: String = "",
         chapter: String = "",
-        totalChapters: String = ""
+        totalChapters: String = "",
+        network: ReaderNetworkKind = .none
     ) {
         self.bookName = bookName
         self.chapterTitle = chapterTitle
@@ -37,19 +55,22 @@ public struct ReaderInfoValues: Sendable, Hashable {
         self.readProgress = readProgress
         self.chapter = chapter
         self.totalChapters = totalChapters
+        self.network = network
     }
 }
 
-/// 模板解析后的片段：普通文本或内联电量图标。
+/// 模板解析后的片段：普通文本、内联电量图标或内联网络图标。
 public enum ReaderInfoPart: Sendable, Hashable {
     case text(String)
     /// 电量图标；`showLevel == true` 时在电池框内绘制百分比数字（对应 `{电量图标数值}`）。
     case batteryIcon(level: Int, showLevel: Bool)
+    /// 网络图标（对应 `{网络图标}`）；`none` 时绘制层跳过不占宽度。
+    case networkIcon(ReaderNetworkKind)
 }
 
 /// 页眉/页脚槽位模板：`{变量}` 占位符解析，对齐 Android `ReaderInfoTemplate`。
 ///
-/// 支持变量：`{书名} {章节} {时间} {电量} {电量图标} {电量图标数值} {页码} {总页数} {阅读进度} {章节序号} {章节总数}`。
+/// 支持变量：`{书名} {章节} {时间} {电量} {电量图标} {电量图标数值} {页码} {总页数} {阅读进度} {章节序号} {章节总数} {网络图标}`。
 /// 未知 `{...}` 按字面量保留；嵌套花括号不会被当作变量；未闭合的 `{` 原样输出。
 public enum ReaderInfoTemplate {
     public static let bookName = "{书名}"
@@ -63,11 +84,29 @@ public enum ReaderInfoTemplate {
     public static let readProgress = "{阅读进度}"
     public static let chapter = "{章节序号}"
     public static let totalChapters = "{章节总数}"
+    public static let networkIcon = "{网络图标}"
 
     public static let placeholders: [String] = [
         bookName, chapterTitle, time, battery, batteryIcon, batteryNumberIcon,
-        page, totalPages, readProgress, chapter, totalChapters
+        page, totalPages, readProgress, chapter, totalChapters, networkIcon
     ]
+
+    /// 隐藏系统状态栏（iPhone Duo 内屏/外屏）时的默认页眉：左章节、右「时间 · 网络 · 电量」。
+    public static let defaultSystemHeaderTemplates: [String] = [
+        chapterTitle,
+        "",
+        "\(time)  \(networkIcon)  \(batteryIcon)"
+    ]
+
+    /// 按设备是否隐藏系统状态栏给出默认页眉槽位：
+    /// - 用户开启页眉（`headerMode != 2`）时始终使用用户配置的 3 槽位；
+    /// - 用户关闭页眉时，仅在系统状态栏被隐藏（Duo 沉浸阅读）由 App 自绘页眉承载时间/网络/电量，其余设备保持隐藏。
+    public static func defaultHeaderTemplates(for config: ReadConfig, hidesSystemStatusBar: Bool) -> [String] {
+        if config.headerMode != 2 {
+            return slots(for: config).header
+        }
+        return hidesSystemStatusBar ? defaultSystemHeaderTemplates : []
+    }
 
     public static let minTextSize = 5
     public static let maxTextSize = 50
@@ -141,6 +180,9 @@ public enum ReaderInfoTemplate {
                     appendBattery(showLevel: false)
                 case batteryNumberIcon:
                     appendBattery(showLevel: true)
+                case networkIcon:
+                    flushText()
+                    parts.append(.networkIcon(values.network))
                 case page:
                     text += values.page
                 case totalPages:

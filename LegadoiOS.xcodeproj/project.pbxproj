@@ -154,6 +154,7 @@
 		D3D01B05D4DF2277A639305A /* RSSUITestFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41BEAD1D0F131DF78C961778 /* RSSUITestFixture.swift */; };
 		D3E528A4589801B9C3CF941A /* txtTocRule.json in Resources */ = {isa = PBXBuildFile; fileRef = D7B7F5571CE74F62912E102D /* txtTocRule.json */; };
 		D526D83353260B2E386714F1 /* ReaderPagesController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57113FA33305B3ED58545527 /* ReaderPagesController.swift */; };
+		A1B2C3D4E5F60718293A4B5C /* ReaderNetworkMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F60718293A4B5C6D /* ReaderNetworkMonitor.swift */; };
 		D78353007FE675BA8D821D18 /* LegadoiOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B2E3DDE613223689F5EE715 /* LegadoiOSApp.swift */; };
 		DA39E5C5EA0B6C661DC3E4CF /* ThemeArchiveView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E74942D7A2545D891F6A3234 /* ThemeArchiveView.swift */; };
 		DF1E364FE21081E046507C76 /* PerfProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BFD8EC8E4A63F90766288A1 /* PerfProbe.swift */; };
@@ -235,6 +236,7 @@
 		540B1C69248BAFC237CF8A01 /* LegadoTransfer */ = {isa = PBXFileReference; lastKnownFileType = folder; name = LegadoTransfer; path = Packages/LegadoTransfer; sourceTree = SOURCE_ROOT; };
 		548F20E82D57986F6A864C40 /* RankingsModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RankingsModel.swift; sourceTree = "<group>"; };
 		57113FA33305B3ED58545527 /* ReaderPagesController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderPagesController.swift; sourceTree = "<group>"; };
+		B2C3D4E5F60718293A4B5C6D /* ReaderNetworkMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderNetworkMonitor.swift; sourceTree = "<group>"; };
 		5A36EFA2FAF5707E8A217EA1 /* ChipRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChipRow.swift; sourceTree = "<group>"; };
 		5D4607FB74678B8267C612B7 /* AppEnvironment+WebService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppEnvironment+WebService.swift"; sourceTree = "<group>"; };
 		5E347A7F970C7010383C45A9 /* Phase7UITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Phase7UITests.swift; sourceTree = "<group>"; };
@@ -512,6 +514,7 @@
 				62073CA072EC09A5B032530D /* PdfReaderViewModel.swift */,
 				FEDE6FFAF9CC20ABF3EE10D2 /* ReaderBarShared.swift */,
 				4142676C483EB11368591303 /* ReaderKeyboardShortcuts.swift */,
+				B2C3D4E5F60718293A4B5C6D /* ReaderNetworkMonitor.swift */,
 				17D11FEAFFC5BDCF15EDF0B7 /* ReaderPageRenderer.swift */,
 				57113FA33305B3ED58545527 /* ReaderPagesController.swift */,
 				A629276145A9CBF1469A292F /* ReaderPageTextView.swift */,
@@ -1043,6 +1046,7 @@
 				6DF6C18FBA3266F80E7C6BB7 /* ReadAloudSystemBridge.swift in Sources */,
 				46EB492FDEFE709C5C76B97E /* ReaderBarShared.swift in Sources */,
 				B4B903039D596446909FF5C5 /* ReaderKeyboardShortcuts.swift in Sources */,
+				A1B2C3D4E5F60718293A4B5C /* ReaderNetworkMonitor.swift in Sources */,
 				BFFE52881AD49D0A99BE07A6 /* ReaderPageRenderer.swift in Sources */,
 				59EACEB3FF0C63D32D54AE6C /* ReaderPageTextView.swift in Sources */,
 				D526D83353260B2E386714F1 /* ReaderPagesController.swift in Sources */,

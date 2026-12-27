@@ -20,6 +20,8 @@ struct ReaderRenderInfo: Sendable {
     /// 页脚 3 槽位模板（左/中/右）。
     var footerTemplates: [String]
     var isBlank: Bool
+    /// 当前网络类型（页眉 `{网络图标}` 使用）。
+    var networkKind: ReaderNetworkKind = .none
 }
 
 extension UIColor {
@@ -171,7 +173,8 @@ enum ReaderPageRenderer {
             totalPages: "\(max(1, info.totalPages))",
             readProgress: String(format: "%.1f%%", progress),
             chapter: "\(info.chapterIndex + 1)",
-            totalChapters: "\(max(1, info.chapterCount))"
+            totalChapters: "\(max(1, info.chapterCount))",
+            network: info.networkKind
         )
     }
 
@@ -182,6 +185,15 @@ enum ReaderPageRenderer {
         let nubGap: CGFloat
         let nubHeightRatio: CGFloat
         let showLevel: Bool
+    }
+
+    private struct NetworkMetrics {
+        let kind: ReaderNetworkKind
+        let size: CGSize
+        /// 蜂窝网络「5G」文字行；Wi-Fi 为 nil。
+        let line: CTLine?
+        /// 文字基线相对图标顶部偏移（Wi-Fi 为 0）。
+        let baselineOffset: CGFloat
     }
 
     private static func batteryMetrics(tipFont: CGFloat, digitFont: CTFont?, showLevel: Bool) -> BatteryMetrics {
@@ -212,6 +224,76 @@ enum ReaderPageRenderer {
     private enum TipSegment {
         case text(CTLine, CGFloat)
         case battery(BatteryMetrics)
+        case network(NetworkMetrics)
+    }
+
+    private static func networkMetrics(
+        kind: ReaderNetworkKind, tipFont: CGFloat, font: CTFont, color: CGColor
+    ) -> NetworkMetrics {
+        switch kind {
+        case .wifi:
+            let height = ceil(tipFont * 0.82)
+            let width = ceil(height * 1.22)
+            return NetworkMetrics(
+                kind: .wifi, size: CGSize(width: width, height: height), line: nil, baselineOffset: 0
+            )
+        case .cellular:
+            let line = makeLine(text: "5G", font: font, color: color)
+            let width = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+            let ascent = CTFontGetAscent(font)
+            let descent = CTFontGetDescent(font)
+            let height = ceil(ascent + descent)
+            return NetworkMetrics(
+                kind: .cellular,
+                size: CGSize(width: ceil(width), height: height),
+                line: line,
+                baselineOffset: height / 2 + (ascent - descent) / 2
+            )
+        case .none:
+            return NetworkMetrics(kind: .none, size: .zero, line: nil, baselineOffset: 0)
+        }
+    }
+
+    /// 绘制页眉网络图标：Wi-Fi 为三段圆弧 + 圆点，移动数据统一显示加粗「5G」。
+    private static func drawNetwork(
+        in cg: CGContext, origin: CGPoint, metrics: NetworkMetrics, color: UIColor
+    ) {
+        switch metrics.kind {
+        case .wifi:
+            let lineWidth = max(1, metrics.size.height * 0.13)
+            let center = CGPoint(
+                x: origin.x + metrics.size.width / 2,
+                y: origin.y + metrics.size.height - lineWidth / 2
+            )
+            let maxRadius = metrics.size.height - lineWidth
+            cg.saveGState()
+            cg.setStrokeColor(color.cgColor)
+            cg.setFillColor(color.cgColor)
+            cg.setLineWidth(lineWidth)
+            cg.setLineCap(.round)
+            for factor in [0.34, 0.62, 0.92] as [CGFloat] {
+                cg.addArc(
+                    center: center, radius: maxRadius * factor,
+                    startAngle: -.pi * 0.75, endAngle: -.pi * 0.25, clockwise: false
+                )
+                cg.strokePath()
+            }
+            let dotRadius = lineWidth * 0.62
+            cg.fillEllipse(in: CGRect(
+                x: center.x - dotRadius, y: center.y - dotRadius,
+                width: dotRadius * 2, height: dotRadius * 2
+            ))
+            cg.restoreGState()
+        case .cellular:
+            guard let line = metrics.line else { return }
+            cg.saveGState()
+            cg.textMatrix = Self.textMatrix
+            cg.textPosition = CGPoint(x: origin.x, y: origin.y + metrics.baselineOffset)
+            CTLineDraw(line, cg)
+            cg.restoreGState()
+        case .none:
+            break
+        }
     }
 
     /// 绘制 3 个槽位（左/中/右对齐）：模板可混排文本与内联电量图标，超宽按槽位宽度截断。
@@ -223,6 +305,7 @@ enum ReaderPageRenderer {
         let tipFontSize = plan.geometry.tipFontSize
         let font = ReaderFontFactory.font(name: style.textFont, size: tipFontSize, bold: false)
         let digitFont = ReaderFontFactory.font(name: style.textFont, size: max(7, tipFontSize * 0.56), bold: true)
+        let networkFont = ReaderFontFactory.font(name: style.textFont, size: max(7, tipFontSize * 0.68), bold: true)
         let metrics = ReaderFontFactory.metrics(of: font)
         let baselineY = inner.midY - metrics.lineHeight / 2 + metrics.ascent
         let maxWidth = max(20, inner.width / 3 - 8)
@@ -259,6 +342,13 @@ enum ReaderPageRenderer {
                     guard used + segmentWidth <= maxWidth else { continue }
                     segments.append(.battery(m))
                     used += segmentWidth
+                case .networkIcon(let kind):
+                    guard kind != .none else { continue }
+                    let m = networkMetrics(kind: kind, tipFont: tipFontSize, font: networkFont, color: cgColor)
+                    let segmentWidth = m.size.width + iconGap * 2
+                    guard used + segmentWidth <= maxWidth else { continue }
+                    segments.append(.network(m))
+                    used += segmentWidth
                 }
             }
             guard used > 0 else { continue }
@@ -278,6 +368,10 @@ enum ReaderPageRenderer {
                 case .battery(let m):
                     let origin = CGPoint(x: cursor + iconGap, y: inner.midY - m.size.height / 2)
                     drawBattery(in: cg, origin: origin, metrics: m, percent: values.battery, color: color, digitFont: digitFont)
+                    cursor += m.size.width + iconGap * 2
+                case .network(let m):
+                    let origin = CGPoint(x: cursor + iconGap, y: inner.midY - m.size.height / 2)
+                    drawNetwork(in: cg, origin: origin, metrics: m, color: color)
                     cursor += m.size.width + iconGap * 2
                 }
             }

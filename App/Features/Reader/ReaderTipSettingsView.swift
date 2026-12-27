@@ -81,7 +81,8 @@ struct ReaderTipSettingsView: View {
             totalPages: "\(max(1, model.pages.count))",
             readProgress: String(format: "%.1f%%", min(1, max(0, model.overallProgress)) * 100),
             chapter: "\(model.chapterIndex + 1)",
-            totalChapters: "\(max(1, model.chapters.count))"
+            totalChapters: "\(max(1, model.chapters.count))",
+            network: .wifi
         )
     }
 
@@ -151,7 +152,7 @@ struct ReaderTipSettingsView: View {
                 model.updateConfig { $0.tipTextSize = Int(value.rounded()) }
             }
         } footer: {
-            Text("时间、网络与电量由 iOS 原生状态栏显示，不占用正文页眉；关闭后恢复沉浸阅读。")
+            Text("直板与 iPad 默认由 iOS 原生状态栏显示时间、网络与电量；iPhone Duo 隐藏系统状态栏，由自绘页眉显示。")
         }
     }
 
@@ -394,6 +395,12 @@ private func tipPreviewText(_ template: String, values: ReaderInfoValues) -> Str
         switch part {
         case .text(let text): return text
         case .batteryIcon(let level, _): return "[\(level)%]"
+        case .networkIcon(let kind):
+            switch kind {
+            case .wifi: return "[Wi-Fi]"
+            case .cellular: return "[5G]"
+            case .none: return "[无网络]"
+            }
         }
     }.joined()
 }
@@ -406,6 +413,7 @@ private func variableDescription(_ token: String) -> String {
     case ReaderInfoTemplate.battery: return "电量百分比文本（如 85%）"
     case ReaderInfoTemplate.batteryIcon: return "内联电量图标"
     case ReaderInfoTemplate.batteryNumberIcon: return "带百分比数字的电量图标"
+    case ReaderInfoTemplate.networkIcon: return "内联网络图标（Wi-Fi / 5G）"
     case ReaderInfoTemplate.page: return "当前页码（从 1 开始）"
     case ReaderInfoTemplate.totalPages: return "本章总页数"
     case ReaderInfoTemplate.readProgress: return "全书阅读进度（如 12.3%）"

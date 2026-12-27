@@ -355,7 +355,8 @@ public struct ReaderLayoutPlan: Sendable, Hashable {
         headerGuard: ReaderHeaderGuard? = nil,
         doublePage: Bool = false,
         scheme: ReaderColorScheme = .light,
-        alignsHeaderFooterToBody: Bool = false
+        alignsHeaderFooterToBody: Bool = false,
+        symmetricHeaderFooter: Bool = false
     ) -> ReaderLayoutPlan {
         let style = ReaderTextStyle.resolve(config: config)
         let tipSize = CGFloat(max(8, config.tipTextSize))
@@ -365,11 +366,17 @@ public struct ReaderLayoutPlan: Sendable, Hashable {
         let baseHeaderHeight: CGFloat = headerVisible
             ? CGFloat(config.headerPaddingTop + config.headerPaddingBottom) + tipLineHeight + (config.showHeaderLine ? 1 : 0)
             : 0
-        // 外屏等场景即使关闭了用户页眉，也由 guard 撑出页眉带用于绘制自绘页眉（时间/电量）。
-        let headerHeight = max(baseHeaderHeight, headerGuard?.minHeight ?? 0)
         let footerHeight: CGFloat = footerVisible
             ? CGFloat(config.footerPaddingTop + config.footerPaddingBottom) + tipLineHeight + (config.showFooterLine ? 1 : 0)
             : 0
+        // 外屏等场景即使关闭了用户页眉，也由 guard 撑出页眉带用于绘制自绘页眉（时间/电量）。
+        // Duo 内屏无需摄像头避让：页眉带与页脚带等高，使上下正文边距保持一致。
+        let headerHeight: CGFloat
+        if symmetricHeaderFooter {
+            headerHeight = max(baseHeaderHeight, footerHeight)
+        } else {
+            headerHeight = max(baseHeaderHeight, headerGuard?.minHeight ?? 0)
+        }
         // 外屏沉浸阅读时页眉页脚不再叠加隐藏的水平内边距，直接与正文共享全局「左右边距」（paddingLeft/Right）。
         let headerPadLeft: CGFloat = alignsHeaderFooterToBody ? 0 : CGFloat(config.headerPaddingLeft)
         let headerPadRight: CGFloat = alignsHeaderFooterToBody ? 0 : CGFloat(config.headerPaddingRight)
