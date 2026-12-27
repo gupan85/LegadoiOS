@@ -298,4 +298,111 @@ struct ReaderTextKitEngineTests {
         #expect(hit == wuIdx)
         #expect(hit.flatMap { body.localWordRange(atLocal: $0) } == expected)
     }
+
+    @Test("内联图片：固定外框内等比缩放居中、小图不放大、留白为纸色且不改变分页")
+    func inlineImageAspectFitInFixedBox() throws {
+        let plan = makePlan()
+        let box = CGSize(
+            width: plan.geometry.columnWidth,
+            height: min(plan.geometry.contentHeight * 0.65, (plan.geometry.columnWidth * 0.75).rounded())
+        )
+        let processed = ContentProcessor.process(
+            html: "<p>前文段落。</p><img src=\"img://test\"><p>后文段落。</p>", title: "标题"
+        )
+        func solidImage(_ size: CGSize) -> UIImage {
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            return UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+                UIColor(red: 0.1, green: 0.35, blue: 0.85, alpha: 1).setFill()
+                ctx.fill(CGRect(origin: .zero, size: size))
+            }
+        }
+        func attachment(in doc: ReaderTextKitDocument) throws -> NSTextAttachment {
+            var found: NSTextAttachment?
+            doc.body.enumerateAttribute(.attachment, in: NSRange(location: 0, length: doc.body.length), options: []) { value, _, _ in
+                if let att = value as? NSTextAttachment { found = att }
+            }
+            return try #require(found)
+        }
+        func scan(_ image: UIImage) throws -> (rect: CGRect, corner: (Int, Int, Int)) {
+            let cg = try #require(image.cgImage)
+            let w = cg.width, h = cg.height
+            var pixels = [UInt8](repeating: 0, count: w * h * 4)
+            return try pixels.withUnsafeMutableBytes { raw in
+                let rawBase = try #require(raw.baseAddress)
+                let ctx = try #require(CGContext(
+                    data: rawBase, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                ))
+                ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+                let base = rawBase.assumingMemoryBound(to: UInt8.self)
+                let corner = (Int(base[0]), Int(base[1]), Int(base[2]))
+                var minX = w, minY = h, maxX = -1, maxY = -1
+                for y in 0..<h {
+                    let row = y * w * 4
+                    for x in 0..<w {
+                        let i = row + x * 4
+                        if abs(Int(base[i]) - corner.0) > 16 || abs(Int(base[i + 1]) - corner.1) > 16 || abs(Int(base[i + 2]) - corner.2) > 16 {
+                            minX = min(minX, x); maxX = max(maxX, x)
+                            minY = min(minY, y); maxY = max(maxY, y)
+                        }
+                    }
+                }
+                let scale = CGFloat(w) / image.size.width
+                let rect = CGRect(
+                    x: CGFloat(minX) / scale, y: CGFloat(minY) / scale,
+                    width: CGFloat(maxX - minX + 1) / scale, height: CGFloat(maxY - minY + 1) / scale
+                )
+                return (rect, corner)
+            }
+        }
+        let paper = plan.palette.background
+        let paperRGB = (Int((paper.r * 255).rounded()), Int((paper.g * 255).rounded()), Int((paper.b * 255).rounded()))
+
+        // 宽图 1200×800：缩放至框宽，高 = 框宽 × 2/3，上下居中留白且为纸色
+        let wide = try attachment(in: ReaderTextKitContentBuilder.build(
+            processed: processed, chapterIndex: 0, plan: plan,
+            images: ["img://test": solidImage(CGSize(width: 1200, height: 800))]
+        ))
+        #expect(wide.bounds.size == box)
+        let wideImage = try #require(wide.image)
+        #expect(wideImage.size == box)
+        let wideScan = try scan(wideImage)
+        #expect(abs(wideScan.rect.width - box.width) <= 1)
+        #expect(abs(wideScan.rect.height - box.width * 800 / 1200) <= 1)
+        #expect(abs(wideScan.rect.midY - box.height / 2) <= 1)
+        #expect(wideScan.corner.0 == paperRGB.0 && wideScan.corner.1 == paperRGB.1 && wideScan.corner.2 == paperRGB.2)
+
+        // 竖图 800×1200：缩放至框高，宽 = 框高 × 2/3，左右居中留白；宽高比与原图一致不拉伸
+        let portrait = try attachment(in: ReaderTextKitContentBuilder.build(
+            processed: processed, chapterIndex: 0, plan: plan,
+            images: ["img://test": solidImage(CGSize(width: 800, height: 1200))]
+        ))
+        let portraitScan = try scan(try #require(portrait.image))
+        #expect(abs(portraitScan.rect.height - box.height) <= 1)
+        #expect(abs(portraitScan.rect.width - box.height * 800 / 1200) <= 1)
+        #expect(abs(portraitScan.rect.midX - box.width / 2) <= 1)
+        #expect(abs(portraitScan.rect.width / portraitScan.rect.height - 800.0 / 1200.0) < 0.02)
+
+        // 小图 100×100：不放大超过原始点尺寸，按 100×100 居中
+        let tiny = try attachment(in: ReaderTextKitContentBuilder.build(
+            processed: processed, chapterIndex: 0, plan: plan,
+            images: ["img://test": solidImage(CGSize(width: 100, height: 100))]
+        ))
+        let tinyScan = try scan(try #require(tiny.image))
+        #expect(abs(tinyScan.rect.width - 100) <= 1)
+        #expect(abs(tinyScan.rect.height - 100) <= 1)
+        #expect(abs(tinyScan.rect.midX - box.width / 2) <= 1)
+        #expect(abs(tinyScan.rect.midY - box.height / 2) <= 1)
+
+        // 占位与加载完成外框一致，分页与行数不因图片到达而变化
+        let placeholderDoc = ReaderTextKitContentBuilder.build(processed: processed, chapterIndex: 0, plan: plan, images: [:])
+        let loadedDoc = ReaderTextKitContentBuilder.build(
+            processed: processed, chapterIndex: 0, plan: plan,
+            images: ["img://test": solidImage(CGSize(width: 800, height: 1200))]
+        )
+        #expect(try attachment(in: placeholderDoc).bounds.size == box)
+        #expect(placeholderDoc.pages.count == loadedDoc.pages.count)
+        #expect(placeholderDoc.pages.map(\.textPage.lines.count) == loadedDoc.pages.map(\.textPage.lines.count))
+    }
 }

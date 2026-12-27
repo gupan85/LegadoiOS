@@ -1448,16 +1448,23 @@ private extension PerfProbe {
     }
 
     func attachmentMetrics(for model: ReaderViewModel) -> [[String: Any]] {
+        // q3images 三张测试图的原始尺寸（按正文出现顺序）：本地 900×600、网络宽图 1200×800、网络竖图 800×1200
+        let naturalSizes = [CGSize(width: 900, height: 600), CGSize(width: 1200, height: 800), CGSize(width: 800, height: 1200)]
+        let paper = model.palette(for: .light).background
         var results: [[String: Any]] = []
+        var order = 0
         for unit in 0..<model.unitCount {
             for content in model.pageDisplayContents(forUnit: unit, scheme: .light) {
                 let body = content.bodyAttributed
                 body.enumerateAttribute(.attachment, in: NSRange(location: 0, length: body.length), options: []) { value, range, _ in
-                    guard let att = value as? NSTextAttachment else { return }
-                    let imageSize = att.image?.size ?? .zero
-                    let b = att.bounds.size
-                    let displayRatio = b.height > 0 ? Double(b.width / b.height) : 0
-                    let imageRatio = imageSize.height > 0 ? Double(imageSize.width / imageSize.height) : 0
+                    guard let att = value as? NSTextAttachment, let image = att.image else { return }
+                    let box = att.bounds.size
+                    let natural = order < naturalSizes.count ? naturalSizes[order] : nil
+                    order += 1
+                    let scan = renderedContentRect(in: image, paper: paper)
+                    let drawn = scan.rect
+                    let naturalAspect = natural.map { Double($0.width / $0.height) } ?? 0
+                    let drawnAspect = drawn.flatMap { $0.height > 0 ? Double($0.width / $0.height) : nil } ?? 0
                     var windowRect: [Double] = []
                     if let win = activeWindow,
                        let bodyView = allSubviews(of: ReaderPageTextView.self, in: win).first(where: {
@@ -1472,17 +1479,60 @@ private extension PerfProbe {
                     results.append([
                         "pageIndex": content.pageIndex,
                         "localIndex": range.location,
-                        "boundsPt": [Double(b.width), Double(b.height)],
-                        "imagePtSize": [Double(imageSize.width), Double(imageSize.height)],
-                        "displayAspect": displayRatio,
-                        "naturalAspect": imageRatio,
-                        "stretchRatio": imageRatio > 0 ? displayRatio / imageRatio : 0,
+                        "boxPt": [Double(box.width), Double(box.height)],
+                        "renderedImagePtSize": [Double(image.size.width), Double(image.size.height)],
+                        "drawnRectPt": drawn.map { [Double($0.minX), Double($0.minY), Double($0.width), Double($0.height)] } ?? [],
+                        "drawnAspect": drawnAspect,
+                        "naturalAspect": naturalAspect,
+                        "stretchRatio": naturalAspect > 0 ? drawnAspect / naturalAspect : 0,
+                        "fittedScale": (drawn != nil && natural != nil) ? Double(drawn!.width / natural!.width) : 0,
+                        "paperCornerMatches": scan.paperMatches,
                         "windowRectPt": windowRect,
                     ])
                 }
             }
         }
         return results
+    }
+
+    /// 像素扫描附件渲染画布：返回非纸色内容包围盒（pt）及角落留白是否与页面纸色一致。
+    func renderedContentRect(in image: UIImage, paper: ReaderRGBA) -> (rect: CGRect?, paperMatches: Bool) {
+        guard let cg = image.cgImage else { return (nil, false) }
+        let w = cg.width, h = cg.height
+        guard w > 0, h > 0 else { return (nil, false) }
+        var pixels = [UInt8](repeating: 0, count: w * h * 4)
+        return pixels.withUnsafeMutableBytes { raw -> (rect: CGRect?, paperMatches: Bool) in
+            guard let rawBase = raw.baseAddress else { return (nil, false) }
+            let base = rawBase.assumingMemoryBound(to: UInt8.self)
+            guard let ctx = CGContext(
+                data: rawBase, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else { return (nil, false) }
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+            let paperRGB = (Int((paper.r * 255).rounded()), Int((paper.g * 255).rounded()), Int((paper.b * 255).rounded()))
+            let corner = (Int(base[0]), Int(base[1]), Int(base[2]))
+            let paperMatches = abs(corner.0 - paperRGB.0) <= 2 && abs(corner.1 - paperRGB.1) <= 2 && abs(corner.2 - paperRGB.2) <= 2
+            var minX = w, minY = h, maxX = -1, maxY = -1
+            for y in 0..<h {
+                let row = y * w * 4
+                for x in 0..<w {
+                    let i = row + x * 4
+                    if abs(Int(base[i]) - corner.0) > 16 || abs(Int(base[i + 1]) - corner.1) > 16 || abs(Int(base[i + 2]) - corner.2) > 16 {
+                        if x < minX { minX = x }
+                        if x > maxX { maxX = x }
+                        if y < minY { minY = y }
+                        if y > maxY { maxY = y }
+                    }
+                }
+            }
+            guard maxX >= minX, maxY >= minY else { return (nil, paperMatches) }
+            let scale = CGFloat(w) / max(1, image.size.width)
+            let rect = CGRect(
+                x: CGFloat(minX) / scale, y: CGFloat(minY) / scale,
+                width: CGFloat(maxX - minX + 1) / scale, height: CGFloat(maxY - minY + 1) / scale
+            )
+            return (rect, paperMatches)
+        }
     }
 
     func runQ3Images(app: AppEnvironment) async {

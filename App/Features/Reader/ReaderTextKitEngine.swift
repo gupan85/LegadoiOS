@@ -589,15 +589,14 @@ enum ReaderTextKitContentBuilder {
                 ps.firstLineHeadIndent = 0
                 ps.alignment = .center
                 ps.paragraphSpacing = paragraphSpacing
-                let imageWidth = columnWidth
-                let imageHeight = min(contentHeight * 0.65, (columnWidth * 0.75).rounded())
+                let boxSize = CGSize(width: columnWidth, height: min(contentHeight * 0.65, (columnWidth * 0.75).rounded()))
                 let attachment = NSTextAttachment()
                 if let image = images[src] {
-                    attachment.image = image
+                    attachment.image = Self.fittedImage(image, in: boxSize, background: palette.background)
                 } else {
-                    attachment.image = Self.placeholderImage(width: imageWidth, height: imageHeight)
+                    attachment.image = Self.placeholderImage(width: boxSize.width, height: boxSize.height)
                 }
-                attachment.bounds = CGRect(x: 0, y: 0, width: imageWidth, height: imageHeight)
+                attachment.bounds = CGRect(origin: .zero, size: boxSize)
                 let start = result.length
                 result.append(NSAttributedString(attachment: attachment))
                 result.addAttributes([
@@ -635,6 +634,25 @@ enum ReaderTextKitContentBuilder {
         return UIGraphicsImageRenderer(size: size, format: format).image { ctx in
             UIColor.black.withAlphaComponent(0.06).setFill()
             ctx.fill(CGRect(origin: .zero, size: size))
+        }
+    }
+
+    /// 在固定外框内按原图宽高比等比缩放居中绘制（aspect-fit，小图不放大超过原始点尺寸），
+    /// 留白填充页面纸色。外框尺寸始终不变，因此图片加载前后分页与正文位置保持稳定。
+    private static func fittedImage(_ image: UIImage, in box: CGSize, background: ReaderRGBA) -> UIImage {
+        let natural = image.size
+        guard natural.width > 0, natural.height > 0 else {
+            return placeholderImage(width: box.width, height: box.height)
+        }
+        let scale = min(box.width / natural.width, box.height / natural.height, 1)
+        let drawn = CGSize(width: natural.width * scale, height: natural.height * scale)
+        let format = UIGraphicsImageRendererFormat.preferred()
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: box, format: format).image { ctx in
+            UIColor(background).setFill()
+            ctx.fill(CGRect(origin: .zero, size: box))
+            let origin = CGPoint(x: (box.width - drawn.width) / 2, y: (box.height - drawn.height) / 2)
+            image.draw(in: CGRect(origin: origin, size: drawn))
         }
     }
 
