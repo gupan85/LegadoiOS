@@ -811,7 +811,7 @@ private struct SearchProgressCard: View {
     @Environment(\.legadoTheme) private var theme
 
     var body: some View {
-        LegadoGlassCard(cornerRadius: 20) {
+        GroupBox {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
                     Label(model.isRetrying ? "正在重试失败书源" : "正在搜索「\(model.submittedQuery)」", systemImage: "magnifyingglass")
@@ -836,6 +836,7 @@ private struct SearchProgressCard: View {
                     ProgressView().tint(theme.accent)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }

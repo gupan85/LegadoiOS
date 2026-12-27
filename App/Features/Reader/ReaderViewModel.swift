@@ -11,6 +11,42 @@ import Foundation
 import LegadoCore
 import LegadoReader
 
+/// 阅读器呈现策略：依据 iPhone Duo 外屏（铰链闭合）姿态与窗口安全区，决定是否沉浸（隐藏系统状态栏）、
+/// 页面安全区与页眉带避让；直板与 iPad 不启用外屏策略，保持原有安全区行为。
+struct ReaderPresentationPolicy: Equatable {
+    /// 外屏摄像头圆心距屏幕顶部约 45pt（底缘约 63pt）：页眉带取 70pt，文字垂直中心对齐圆心，正文从 76pt 起。
+    static let outerCameraCenterY: CGFloat = 45
+    static let outerHeaderMinHeight: CGFloat = 70
+
+    let isImmersive: Bool
+    let pageInsets: ReaderInsets
+    let headerGuard: ReaderHeaderGuard?
+    let cameraCenterY: CGFloat?
+
+    init(isOuterDisplay: Bool, safeInsets: UIEdgeInsets) {
+        if isOuterDisplay {
+            isImmersive = true
+            cameraCenterY = Self.outerCameraCenterY
+            // 外屏隐藏系统状态栏并铺满整屏：左右/顶部安全区不再占用正文，摄像头避让交给 headerGuard 在页眉带内处理。
+            pageInsets = ReaderInsets(top: 0, bottom: max(0, safeInsets.bottom), left: 0, right: 0)
+            headerGuard = ReaderHeaderGuard(
+                minHeight: Self.outerHeaderMinHeight,
+                leading: max(0, safeInsets.left),
+                trailing: max(0, safeInsets.right),
+                textCenterY: Self.outerCameraCenterY
+            )
+        } else {
+            isImmersive = false
+            cameraCenterY = nil
+            pageInsets = ReaderInsets(
+                top: max(0, safeInsets.top), bottom: max(0, safeInsets.bottom),
+                left: max(0, safeInsets.left), right: max(0, safeInsets.right)
+            )
+            headerGuard = nil
+        }
+    }
+}
+
 /// Result of re-running replace rules on the current chapter for the preview sheet.
 struct ReplacePreviewResult: Sendable {
     var originalTitle: String
@@ -190,6 +226,9 @@ final class ReaderViewModel {
     @ObservationIgnored private var plans: [ReaderColorScheme: ReaderLayoutPlan] = [:]
     @ObservationIgnored private var viewportSize: CGSize = .zero
     @ObservationIgnored private var viewportInsets: ReaderInsets = .zero
+    @ObservationIgnored private var viewportHeaderGuard: ReaderHeaderGuard?
+    @ObservationIgnored private var isOuterDisplayReading = false
+    private(set) var isImmersiveReading = false
     @ObservationIgnored private var doublePage = false
     @ObservationIgnored private var hasViewport = false
     @ObservationIgnored private var pendingPosition = 0
@@ -403,7 +442,7 @@ final class ReaderViewModel {
 
     /// 以当前窗口安全区同步视口（旋转/分屏后尺寸变化时也会重新读取安全区）。
     func updateViewport(size: CGSize) {
-        updateViewport(size: size, insets: Self.currentSafeAreaInsets())
+        updateViewport(size: size, insets: Self.currentSafeAreaInsets(), isOuterDisplay: isOuterDisplayReading)
     }
 
     static func currentSafeAreaInsets() -> UIEdgeInsets {
@@ -471,13 +510,13 @@ final class ReaderViewModel {
 
     // MARK: - Viewport
 
-    func updateViewport(size: CGSize, insets: UIEdgeInsets) {
+    func updateViewport(size: CGSize, insets: UIEdgeInsets, isOuterDisplay: Bool = false) {
         guard size.width > 1, size.height > 1 else { return }
-        let readerInsets = ReaderInsets(
-            top: max(0, insets.top), bottom: max(0, insets.bottom),
-            left: max(0, insets.left), right: max(0, insets.right)
-        )
-        let useDouble = Self.shouldUseDoublePage(size: size)
+        let policy = ReaderPresentationPolicy(isOuterDisplay: isOuterDisplay, safeInsets: insets)
+        let readerInsets = policy.pageInsets
+        let headerGuard = policy.headerGuard
+        let immersive = policy.isImmersive
+        let useDouble = Self.shouldUseDoublePage(size: size, landscapeDoublePage: config.landscapeDoublePage)
         let same = hasViewport
             && abs(size.width - viewportSize.width) < 0.5
             && abs(size.height - viewportSize.height) < 0.5
@@ -485,6 +524,9 @@ final class ReaderViewModel {
             && abs(readerInsets.bottom - viewportInsets.bottom) < 0.5
             && abs(readerInsets.left - viewportInsets.left) < 0.5
             && abs(readerInsets.right - viewportInsets.right) < 0.5
+            && headerGuard == viewportHeaderGuard
+            && immersive == isImmersiveReading
+            && isOuterDisplay == isOuterDisplayReading
             && useDouble == doublePage
         guard !same else { return }
 
@@ -492,6 +534,9 @@ final class ReaderViewModel {
         let anchor = wasReady ? currentAnchorPosition : pendingPosition
         viewportSize = size
         viewportInsets = readerInsets
+        viewportHeaderGuard = headerGuard
+        isImmersiveReading = immersive
+        isOuterDisplayReading = isOuterDisplay
         doublePage = useDouble
         hasViewport = true
         rebuildPlans()
@@ -501,24 +546,26 @@ final class ReaderViewModel {
 
     private func applyFallbackViewport() {
         var size = CGSize(width: 393, height: 852)
-        var insets = ReaderInsets(top: 59, bottom: 34)
+        var safe = UIEdgeInsets(top: 59, left: 0, bottom: 34, right: 0)
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         if let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first,
            let window = scene.windows.first(where: \.isKeyWindow) ?? scene.windows.first,
            window.bounds.width > 0, window.bounds.height > 0 {
             size = window.bounds.size
-            let safe = window.safeAreaInsets
-            insets = ReaderInsets(top: max(0, safe.top), bottom: max(0, safe.bottom), left: max(0, safe.left), right: max(0, safe.right))
+            safe = window.safeAreaInsets
         }
+        let policy = ReaderPresentationPolicy(isOuterDisplay: isOuterDisplayReading, safeInsets: safe)
         viewportSize = size
-        viewportInsets = insets
-        doublePage = Self.shouldUseDoublePage(size: size)
+        viewportInsets = policy.pageInsets
+        viewportHeaderGuard = policy.headerGuard
+        isImmersiveReading = policy.isImmersive
+        doublePage = Self.shouldUseDoublePage(size: size, landscapeDoublePage: config.landscapeDoublePage)
         hasViewport = true
     }
 
-    static func shouldUseDoublePage(size: CGSize) -> Bool {
-        let isPad = UIDevice.current.userInterfaceIdiom == .pad
-        return size.width > size.height || (isPad && size.width >= 700)
+    /// 仅横屏且排版设置开启「横屏打开双页模式」时双页；竖屏始终单页。
+    static func shouldUseDoublePage(size: CGSize, landscapeDoublePage: Bool) -> Bool {
+        landscapeDoublePage && size.width > size.height
     }
 
     // MARK: - Config
@@ -536,6 +583,9 @@ final class ReaderViewModel {
             Task { await app.persistBookIndependentConfig(bookUrl: bookUrl, snapshot: updated) }
         } else {
             app.updateReaderConfig(mutate)
+        }
+        if hasViewport {
+            doublePage = Self.shouldUseDoublePage(size: viewportSize, landscapeDoublePage: config.landscapeDoublePage)
         }
         rebuildPlans()
         pageImageCache.removeAllObjects()
@@ -646,6 +696,7 @@ final class ReaderViewModel {
                 config: config,
                 pageSize: pageSize,
                 insets: viewportInsets,
+                headerGuard: viewportHeaderGuard,
                 doublePage: doublePage,
                 scheme: scheme
             )
@@ -2434,7 +2485,17 @@ final class ReaderViewModel {
         let chapterProg = totalPages == 0 ? 0 : Double(pageForProgress + 1) / Double(total)
         let overall = (Double(chapterIndex) + chapterProg) / Double(max(1, chapterCount))
         let slots = ReaderInfoTemplate.slots(for: config)
-        let templates = (config.headerMode != 2 ? slots.header : []) + (config.footerMode == 0 ? slots.footer : [])
+        let headerTemplates: [String]
+        if isImmersiveReading {
+            // 外屏隐藏系统状态栏后由自绘页眉承载时间/电量：未开启用户页眉时用「章节标题 + 时间/电量」默认模板。
+            headerTemplates = config.headerMode == 2
+                ? [ReaderInfoTemplate.chapterTitle, "", "\(ReaderInfoTemplate.time)  \(ReaderInfoTemplate.batteryIcon)"]
+                : slots.header
+        } else {
+            headerTemplates = config.headerMode != 2 ? slots.header : []
+        }
+        let footerTemplates = config.footerMode == 0 ? slots.footer : []
+        let templates = headerTemplates + footerTemplates
         let usesTime = templates.contains { $0.contains(ReaderInfoTemplate.time) }
         let usesBattery = templates.contains { template in
             template.contains(ReaderInfoTemplate.battery)
@@ -2452,8 +2513,8 @@ final class ReaderViewModel {
             bookProgress: overall,
             timeText: usesTime ? Self.timeFormatter.string(from: Date()) : "",
             batteryPercent: usesBattery ? Self.batteryPercent() : 0,
-            headerTemplates: slots.header,
-            footerTemplates: slots.footer,
+            headerTemplates: headerTemplates,
+            footerTemplates: footerTemplates,
             isBlank: isBlank
         )
     }

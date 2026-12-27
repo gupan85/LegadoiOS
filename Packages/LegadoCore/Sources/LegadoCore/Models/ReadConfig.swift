@@ -16,6 +16,8 @@ public struct ReadConfig: Codable, Sendable, Hashable {
     public var darkStatusIconEInk: Bool
     /// 显示 iOS 原生状态栏（时间/网络/电量）；关闭后恢复全屏沉浸阅读。
     public var showSystemStatusBar: Bool
+    /// 横屏时开启双页排版（关闭后横屏仍为单页；竖屏始终单页）。
+    public var landscapeDoublePage: Bool
     public var textColor: String
     public var textColorNight: String
     public var textColorEInk: String
@@ -109,6 +111,7 @@ public struct ReadConfig: Codable, Sendable, Hashable {
         darkStatusIconNight: Bool = false,
         darkStatusIconEInk: Bool = true,
         showSystemStatusBar: Bool = true,
+        landscapeDoublePage: Bool = true,
         textColor: String = "#3E3D3B",
         textColorNight: String = "#ADADAD",
         textColorEInk: String = "#000000",
@@ -192,6 +195,7 @@ public struct ReadConfig: Codable, Sendable, Hashable {
         self.darkStatusIconNight = darkStatusIconNight
         self.darkStatusIconEInk = darkStatusIconEInk
         self.showSystemStatusBar = showSystemStatusBar
+        self.landscapeDoublePage = landscapeDoublePage
         self.textColor = textColor
         self.textColorNight = textColorNight
         self.textColorEInk = textColorEInk
@@ -279,6 +283,7 @@ public struct ReadConfig: Codable, Sendable, Hashable {
         darkStatusIconNight = try c.decodeIfPresent(Bool.self, forKey: .darkStatusIconNight) ?? d.darkStatusIconNight
         darkStatusIconEInk = try c.decodeIfPresent(Bool.self, forKey: .darkStatusIconEInk) ?? d.darkStatusIconEInk
         showSystemStatusBar = try c.decodeIfPresent(Bool.self, forKey: .showSystemStatusBar) ?? d.showSystemStatusBar
+        landscapeDoublePage = try c.decodeIfPresent(Bool.self, forKey: .landscapeDoublePage) ?? d.landscapeDoublePage
         textColor = try c.decodeIfPresent(String.self, forKey: .textColor) ?? d.textColor
         textColorNight = try c.decodeIfPresent(String.self, forKey: .textColorNight) ?? d.textColorNight
         textColorEInk = try c.decodeIfPresent(String.self, forKey: .textColorEInk) ?? d.textColorEInk

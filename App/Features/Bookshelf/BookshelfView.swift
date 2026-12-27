@@ -369,7 +369,7 @@ struct BookshelfView: View {
                         Button {
                             path.append(AppRoute.toc(book))
                         } label: {
-                            Label("目录", systemImage: "list.bullet.indent")
+                            Label("目录", systemImage: "list.bullet")
                         }
                         .tint(.indigo)
                     }
@@ -675,7 +675,7 @@ struct BookshelfView: View {
         Button {
             path.append(AppRoute.toc(book))
         } label: {
-            Label("查看目录", systemImage: "list.bullet.indent")
+            Label("查看目录", systemImage: "list.bullet")
         }
         Menu {
             Button("默认分组") {

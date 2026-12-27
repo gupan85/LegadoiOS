@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 
 /// Phase 3 UI 冒烟：本地 TXT 导入 → 书架 → 仿真翻页阅读器（亮/暗/墨水屏/横屏双页/排版设置/目录/书签/进度持久化）
 /// 以及书架分组、布局、批量移动。
@@ -32,14 +33,13 @@ final class Phase3FlowUITests: XCTestCase {
         XCTAssertTrue(waitForStatus(in: app, prefix: "ch1.p1/", timeout: 30), "阅读器未就绪")
         attachScreenshot(named: "04-reader-light")
 
-        // 九宫格右侧点击 → 下一页
+        // 九宫格右侧点击 → 下一页（竖屏始终单页，iPad 竖屏同样进 1 页）
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.5)).tap()
         XCTAssertTrue(waitForStatus(in: app, prefix: "ch1.p2/", timeout: 8), "点击右侧未翻到下一页")
         attachScreenshot(named: "05-reader-page2")
 
         // 九宫格中间点击 → 菜单
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        XCTAssertTrue(app.buttons["reader.toc"].waitForExistence(timeout: 6), "阅读菜单未出现")
+        openMenu(in: app)
         XCTAssertTrue(app.buttons["reader.bookmarks"].exists)
         XCTAssertTrue(app.buttons["reader.progress"].exists)
         XCTAssertTrue(app.buttons["reader.settings"].exists)
@@ -49,6 +49,22 @@ final class Phase3FlowUITests: XCTestCase {
         app.buttons["reader.toc"].tap()
         XCTAssertTrue(app.navigationBars.matching(NSPredicate(format: "identifier BEGINSWITH '目录'")).firstMatch.waitForExistence(timeout: 6), "目录面板未出现")
         attachScreenshot(named: "07-reader-toc")
+        // 普通扁平目录：序号左边距与书签右边距均为统一 20pt（相对行容器外沿）；iPhone 上再直接对齐搜索框左右外缘。
+        let tocSearch = app.searchFields.firstMatch
+        let firstRow = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'toc.chapter.'")).firstMatch
+        XCTAssertTrue(tocSearch.exists && firstRow.waitForExistence(timeout: 4))
+        let flatNum = firstRow.staticTexts["1"]
+        XCTAssertTrue(flatNum.exists)
+        XCTAssertEqual(flatNum.frame.minX - firstRow.frame.minX, 20, accuracy: 1.5, "普通目录序号左边距应为 20pt")
+        if let flatBookmark = firstRow.images.allElementsBoundByIndex.max(by: { $0.frame.maxX < $1.frame.maxX }) {
+            XCTAssertEqual(firstRow.frame.maxX - flatBookmark.frame.maxX, 20, accuracy: 2.5, "普通目录书签右边距应为 20pt")
+        }
+        // 紧凑宽度直板 iPhone 的系统搜索框抽屉内缩同为 ~20pt，可直接比对；iPad 与 Duo 外屏（466pt 宽）为 16pt 内缩。
+        let isCompactSlabPhone = UIDevice.current.userInterfaceIdiom == .phone
+            && min(app.frame.width, app.frame.height) < 450
+        if isCompactSlabPhone {
+            XCTAssertEqual(flatNum.frame.minX, tocSearch.frame.minX, accuracy: 2.5, "普通目录序号左缘应与搜索框左缘对齐")
+        }
         let chapter3 = app.staticTexts["第三章 青石巷"].firstMatch
         XCTAssertTrue(chapter3.waitForExistence(timeout: 5), "目录未显示第三章")
         chapter3.tap()
@@ -78,13 +94,31 @@ final class Phase3FlowUITests: XCTestCase {
         XCTAssertTrue(waitForStatus(in: app, prefix: "ch3.p", timeout: 10))
         attachScreenshot(named: "12-reader-eink")
 
-        // 横屏双页
+        // 横屏策略：直板 iPhone / Duo 外屏阅读锁竖屏；iPad / Duo 内屏允许横屏，且默认开启「横屏打开双页模式」
         let portraitLabel = readerStatus(in: app).label
+        XCTAssertTrue(portraitLabel.contains(".dp0."), "竖屏应始终为单页")
+        let expectLandscape = UIDevice.current.userInterfaceIdiom == .pad || min(app.frame.width, app.frame.height) >= 600
         XCUIDevice.shared.orientation = .landscapeLeft
-        XCTAssertTrue(waitForStatusChange(in: app, from: portraitLabel, timeout: 15), "横屏后分页未切换为双页")
-        sleep(1)
-        XCTAssertTrue(readerStatus(in: app).label.contains(".p"), "横屏双页状态异常")
-        attachScreenshot(named: "13-reader-double-page-landscape")
+        if expectLandscape {
+            let rotateDeadline = Date().addingTimeInterval(15)
+            while Date() < rotateDeadline, app.frame.width <= app.frame.height {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+            }
+            XCTAssertGreaterThan(app.frame.width, app.frame.height, "横屏后窗口未旋转为横屏")
+            let doubleDeadline = Date().addingTimeInterval(8)
+            while Date() < doubleDeadline, !readerStatus(in: app).label.contains(".dp1.") {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+            }
+            XCTAssertTrue(readerStatus(in: app).label.contains(".dp1."), "横屏默认应开启双页模式")
+            sleep(1)
+            XCTAssertTrue(readerStatus(in: app).label.contains(".p"), "横屏双页状态异常")
+            attachScreenshot(named: "13-reader-double-page-landscape")
+        } else {
+            RunLoop.current.run(until: Date().addingTimeInterval(2.5))
+            XCTAssertLessThan(app.frame.width, app.frame.height, "直板 iPhone / Duo 外屏阅读不应旋转横屏")
+            XCTAssertEqual(readerStatus(in: app).label, portraitLabel, "锁定竖屏后分页不应变化")
+            attachScreenshot(named: "13-reader-portrait-locked")
+        }
         XCUIDevice.shared.orientation = .portrait
         XCTAssertTrue(waitForStatus(in: app, prefix: "ch3.p", timeout: 15), "转回竖屏后阅读页未恢复")
 
@@ -474,7 +508,14 @@ final class Phase3FlowUITests: XCTestCase {
     @MainActor
     private func openMenu(in app: XCUIApplication) {
         if app.buttons["reader.toc"].waitForExistence(timeout: 0.6) { return }
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        for dy in [0.78, 0.6, 0.5] {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: dy)).tap()
+            if app.buttons["reader.toc"].waitForExistence(timeout: 2.5) { return }
+            for cancelID in ["reader.highlightMenu.cancel", "reader.highlight.cancel"] {
+                let cancel = app.descendants(matching: .any).matching(identifier: cancelID).firstMatch
+                if cancel.exists { cancel.tap() }
+            }
+        }
         XCTAssertTrue(app.buttons["reader.toc"].waitForExistence(timeout: 6), "阅读菜单未出现")
     }
 

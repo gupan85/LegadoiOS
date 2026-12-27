@@ -61,7 +61,7 @@ struct SourceDebugView: View {
     // MARK: - Cards
 
     private var headerCard: some View {
-        LegadoGlassCard(cornerRadius: 20) {
+        GroupBox {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     Text(source.bookSourceName.isEmpty ? "未命名书源" : source.bookSourceName)
@@ -144,7 +144,7 @@ struct SourceDebugView: View {
     }
 
     private var hintCard: some View {
-        LegadoGlassCard(cornerRadius: 20) {
+        GroupBox {
             VStack(alignment: .leading, spacing: 6) {
                 Label("选择步骤并输入参数后开始调试", systemImage: "ladybug")
                     .font(.subheadline.weight(.semibold))
@@ -160,7 +160,7 @@ struct SourceDebugView: View {
     }
 
     private func errorCard(_ message: String) -> some View {
-        LegadoGlassCard(cornerRadius: 20) {
+        GroupBox {
             VStack(alignment: .leading, spacing: 6) {
                 Label("调试失败", systemImage: "exclamationmark.triangle")
                     .font(.subheadline.weight(.semibold))
@@ -175,7 +175,7 @@ struct SourceDebugView: View {
     }
 
     private func summaryCard(_ output: SourceDebugOutput) -> some View {
-        LegadoGlassCard(cornerRadius: 20) {
+        GroupBox {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     Image(systemName: output.step.systemImage)

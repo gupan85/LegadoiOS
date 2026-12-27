@@ -45,7 +45,7 @@ struct TocView: View {
                 }
             } else if chapters.isEmpty {
                 ContentUnavailableView {
-                    Label("目录为空", systemImage: "list.bullet.indent")
+                    Label("目录为空", systemImage: "list.bullet")
                 } description: {
                     Text("书源目录规则可能未匹配到章节，可在书源调试页的「目录」步骤检查。")
                 } actions: {

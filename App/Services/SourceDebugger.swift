@@ -24,7 +24,7 @@ enum SourceDebugStep: String, CaseIterable, Identifiable, Sendable {
         case .search: "magnifyingglass"
         case .explore: "square.grid.2x2"
         case .bookInfo: "info.circle"
-        case .toc: "list.bullet.indent"
+        case .toc: "list.bullet"
         case .content: "doc.text"
         case .review: "text.bubble"
         }

@@ -20,6 +20,25 @@ public struct ReaderInsets: Sendable, Hashable {
     public static let zero = ReaderInsets()
 }
 
+// MARK: - HeaderGuard
+
+/// 页眉带的额外避让约束：只影响页眉区域，不收缩正文列宽。
+/// 用于摄像头位于屏幕右上角的外屏设备：增大页眉带高度、右侧避让摄像头安全区，并可把文字垂直中心对齐到指定位置。
+public struct ReaderHeaderGuard: Sendable, Hashable {
+    public var minHeight: CGFloat
+    public var leading: CGFloat
+    public var trailing: CGFloat
+    /// 页眉文字垂直中心（相对页面顶部）；`nil` 时在页眉带内按内边距居中。
+    public var textCenterY: CGFloat?
+
+    public init(minHeight: CGFloat = 0, leading: CGFloat = 0, trailing: CGFloat = 0, textCenterY: CGFloat? = nil) {
+        self.minHeight = max(0, minHeight)
+        self.leading = max(0, leading)
+        self.trailing = max(0, trailing)
+        self.textCenterY = textCenterY
+    }
+}
+
 // MARK: - RGBA
 
 /// 浮点 RGBA 颜色值（跨平台，渲染层再转 UIColor/CGColor）。
@@ -238,6 +257,7 @@ public struct ReaderTextStyle: Sendable, Hashable {
 public struct ReaderPageGeometry: Sendable, Hashable {
     public var pageSize: CGSize
     public var insets: ReaderInsets
+    public var headerGuard: ReaderHeaderGuard?
     public var paddingTop: CGFloat
     public var paddingBottom: CGFloat
     public var paddingLeft: CGFloat
@@ -287,15 +307,31 @@ public struct ReaderPageGeometry: Sendable, Hashable {
         return CGRect(x: x, y: contentOriginY, width: columnWidth, height: contentHeight)
     }
 
-    public func headerRect(column: Int = 0) -> CGRect {
-        let x = insets.left + paddingLeft + CGFloat(column) * (columnWidth + gutter)
-        return CGRect(x: x, y: insets.top, width: columnWidth, height: headerHeight)
+    /// 整页共用一条页眉（双页跨页也只画一份），左右按 headerGuard 避让摄像头/侧边安全区。
+    public func headerRect() -> CGRect {
+        let leading = headerGuard?.leading ?? 0
+        let trailing = headerGuard?.trailing ?? 0
+        let x = insets.left + paddingLeft + leading
+        return CGRect(x: x, y: insets.top, width: max(0, totalContentWidth - leading - trailing), height: headerHeight)
     }
 
-    public func footerRect(column: Int = 0) -> CGRect {
-        let x = insets.left + paddingLeft + CGFloat(column) * (columnWidth + gutter)
+    /// 页眉文字绘制区域：默认在页眉带内按内边距居中；guard 指定 `textCenterY` 时文字中心对齐该绝对 y。
+    public func headerTextRect() -> CGRect {
+        let rect = headerRect()
+        let width = max(0, rect.width - headerPaddingLeft - headerPaddingRight)
+        let height = max(0, rect.height - headerPaddingTop - headerPaddingBottom)
+        var inner = CGRect(x: rect.minX + headerPaddingLeft, y: rect.minY + headerPaddingTop, width: width, height: height)
+        if let centerY = headerGuard?.textCenterY {
+            inner.origin.y = rect.minY + centerY - height / 2
+        }
+        return inner
+    }
+
+    /// 整页共用一条页脚（双页跨页也只画一份），横跨整个正文宽度。
+    public func footerRect() -> CGRect {
+        let x = insets.left + paddingLeft
         let y = pageSize.height - insets.bottom - paddingBottom - footerHeight
-        return CGRect(x: x, y: y, width: columnWidth, height: footerHeight)
+        return CGRect(x: x, y: y, width: totalContentWidth, height: footerHeight)
     }
 }
 
@@ -316,6 +352,7 @@ public struct ReaderLayoutPlan: Sendable, Hashable {
         config: ReadConfig,
         pageSize: CGSize,
         insets: ReaderInsets = .zero,
+        headerGuard: ReaderHeaderGuard? = nil,
         doublePage: Bool = false,
         scheme: ReaderColorScheme = .light
     ) -> ReaderLayoutPlan {
@@ -324,15 +361,18 @@ public struct ReaderLayoutPlan: Sendable, Hashable {
         let tipLineHeight = ceil(tipSize * 1.45)
         let headerVisible = config.headerMode != 2
         let footerVisible = config.footerMode == 0
-        let headerHeight: CGFloat = headerVisible
+        let baseHeaderHeight: CGFloat = headerVisible
             ? CGFloat(config.headerPaddingTop + config.headerPaddingBottom) + tipLineHeight + (config.showHeaderLine ? 1 : 0)
             : 0
+        // 外屏等场景即使关闭了用户页眉，也由 guard 撑出页眉带用于绘制自绘页眉（时间/电量）。
+        let headerHeight = max(baseHeaderHeight, headerGuard?.minHeight ?? 0)
         let footerHeight: CGFloat = footerVisible
             ? CGFloat(config.footerPaddingTop + config.footerPaddingBottom) + tipLineHeight + (config.showFooterLine ? 1 : 0)
             : 0
         let geometry = ReaderPageGeometry(
             pageSize: pageSize,
             insets: insets,
+            headerGuard: headerGuard,
             paddingTop: CGFloat(max(0, config.paddingTop)),
             paddingBottom: CGFloat(max(0, config.paddingBottom)),
             paddingLeft: CGFloat(max(0, config.paddingLeft)),
@@ -397,6 +437,9 @@ public struct ReaderLayoutPlan: Sendable, Hashable {
         parts.append("in:\(g.insets.top),\(g.insets.bottom),\(g.insets.left),\(g.insets.right)")
         parts.append("pd:\(g.paddingTop),\(g.paddingBottom),\(g.paddingLeft),\(g.paddingRight)")
         parts.append("hf:\(g.headerHeight),\(g.footerHeight)")
+        if let guardValue = g.headerGuard {
+            parts.append("hg:\(guardValue.minHeight),\(guardValue.leading),\(guardValue.trailing),\(guardValue.textCenterY ?? -1)")
+        }
         parts.append("dp:\(g.doublePage),\(g.gutter)")
         return ReaderFingerprint.fnv1a(parts.joined(separator: "|"))
     }

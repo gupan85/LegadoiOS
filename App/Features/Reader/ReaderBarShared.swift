@@ -7,12 +7,18 @@ import LegadoUI
 /// 阅读器顶底栏的统一边距与宽度规则（仅阅读器内部使用，不影响外层系统 Tab 栏）：
 /// - 左右边距 = max(档位最小边距, 安全区 + 16pt)：对齐外层导航胶囊/悬浮 Tab 栏的 20pt，同时避让刘海与摄像头。
 /// - 底栏底距 = max(20pt, 安全区底 - 12pt)：直板机竖屏为 22pt，与系统悬浮 Tab 栏底距一致。
-/// - 底栏在可用区居中，常规宽封顶 640pt，紧凑高度（横屏）封顶 520pt 避免过宽。
+/// - 底栏在可用区居中，常规宽封顶 640pt，紧凑高度（横屏）封顶 460pt 避免过宽。
 struct ReaderChromeMetrics: Equatable {
     static let barMaxWidth: CGFloat = 640
-    static let compactBarMaxWidth: CGFloat = 520
+    static let compactBarMaxWidth: CGFloat = 460
+    /// 横屏紧凑底栏左右章节名/页码固定等宽槽，保证中间 Slider 严格居中。
+    static let compactSideSlotWidth: CGFloat = 68
+    static let compactProgressSpacing: CGFloat = 6
+    static let stepButtonWidth: CGFloat = 50
     static let defaultCornerRadius: CGFloat = 34
     static let microCornerThreshold: CGFloat = 20
+    /// 顶栏玻璃按钮高度（圆形返回按钮与胶囊按钮均为 44pt），用于把顶栏垂直中心对齐摄像头圆心。
+    static let topBarButtonHeight: CGFloat = 44
 
     struct CornerRadii: Equatable {
         var topLeading: CGFloat
@@ -40,14 +46,20 @@ struct ReaderChromeMetrics: Equatable {
     static func resolve(
         windowSize: CGSize,
         safeArea: UIEdgeInsets,
-        compactHeight: Bool = false
+        compactHeight: Bool = false,
+        statusBarHidden: Bool = false,
+        cameraCenterY: CGFloat? = nil
     ) -> ReaderChromeMetrics {
         let minEdge = minEdge(forWindowWidth: windowSize.width)
         let leading = max(minEdge, safeArea.left + 16)
         let trailing = max(minEdge, safeArea.right + 16)
-        let top = max(16, safeArea.top)
+        // 外屏有摄像头圆心时顶栏按钮垂直中心对齐圆心；其余保持顶部安全区/最小 16pt 规则。
+        let top = cameraCenterY.map { max(16, $0 - topBarButtonHeight / 2) } ?? max(16, safeArea.top)
         let bottom = max(20, safeArea.bottom - 12)
-        let available = max(0, windowSize.width - leading - trailing)
+        // 系统状态栏隐藏（外屏沉浸阅读）后侧边不再为系统栏留白，底栏按整屏宽度居中。
+        let bottomLeading = statusBarHidden ? minEdge : max(minEdge, safeArea.left + 16)
+        let bottomTrailing = statusBarHidden ? minEdge : max(minEdge, safeArea.right + 16)
+        let available = max(0, windowSize.width - bottomLeading - bottomTrailing)
         let barWidth = min(available, compactHeight ? compactBarMaxWidth : barMaxWidth)
         let centeredInset = (available - barWidth) / 2
         return ReaderChromeMetrics(
@@ -56,13 +68,15 @@ struct ReaderChromeMetrics: Equatable {
             leading: leading,
             trailing: trailing,
             barWidth: barWidth,
-            barLeading: leading + centeredInset,
-            barTrailing: trailing + centeredInset
+            barLeading: bottomLeading + centeredInset,
+            barTrailing: bottomTrailing + centeredInset
         )
     }
 
     /// 底栏四角默认 34pt；仅当屏幕对应下角本身是微圆角（<20pt）时跟随屏幕微圆角，避免直角或过度圆润。
-    static func bottomBarCornerRadii(containerCorners: RectangleCornerInsets? = nil) -> CornerRadii {
+    /// `uniform == true` 时强制四角统一 34pt（外屏隐藏系统状态栏后不再跟随容器左下微圆角）。
+    static func bottomBarCornerRadii(containerCorners: RectangleCornerInsets? = nil, uniform: Bool = false) -> CornerRadii {
+        if uniform { return .uniform(defaultCornerRadius) }
         var radii = CornerRadii.uniform(defaultCornerRadius)
         if let containerCorners {
             radii.bottomLeading = bottomCornerRadius(containerCorners.bottomLeading.width)
@@ -80,10 +94,19 @@ private struct ReaderContainerCornersKey: EnvironmentKey {
     static let defaultValue: RectangleCornerInsets? = nil
 }
 
+private struct ReaderBottomBarUniformCornersKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 private extension EnvironmentValues {
     var readerContainerCorners: RectangleCornerInsets? {
         get { self[ReaderContainerCornersKey.self] }
         set { self[ReaderContainerCornersKey.self] = newValue }
+    }
+
+    var readerBottomBarUniformCorners: Bool {
+        get { self[ReaderBottomBarUniformCornersKey.self] }
+        set { self[ReaderBottomBarUniformCornersKey.self] = newValue }
     }
 }
 
@@ -99,6 +122,12 @@ struct ReaderBarsScaffold<TopBar: View, BottomBar: View>: View {
     var scrimID: String? = nil
     var onScrimTap: (() -> Void)? = nil
     var isVisible: Bool = true
+    /// 系统状态栏是否隐藏：隐藏时底栏不再为侧边系统栏留白，按整屏宽度居中。
+    var statusBarHidden: Bool = false
+    /// 摄像头圆心（相对窗口顶部）：有值时顶栏按钮垂直中心对齐圆心，底栏外屏四角强制统一圆角。
+    var cameraCenterY: CGFloat? = nil
+    /// 强制底栏四角统一 34pt（外屏不跟随容器左下微圆角）。
+    var uniformBottomBarCorners: Bool = false
     @ViewBuilder var topBar: () -> TopBar
     @ViewBuilder var bottomBar: () -> BottomBar
 
@@ -109,7 +138,9 @@ struct ReaderBarsScaffold<TopBar: View, BottomBar: View>: View {
             let metrics = ReaderChromeMetrics.resolve(
                 windowSize: proxy.size,
                 safeArea: safeInsets,
-                compactHeight: verticalSizeClass == .compact
+                compactHeight: verticalSizeClass == .compact,
+                statusBarHidden: statusBarHidden,
+                cameraCenterY: cameraCenterY
             )
             ZStack {
                 if showsScrim {
@@ -124,6 +155,7 @@ struct ReaderBarsScaffold<TopBar: View, BottomBar: View>: View {
                         Spacer(minLength: 0)
                         bottomBar()
                             .environment(\.readerContainerCorners, proxy.containerCornerInsets)
+                            .environment(\.readerBottomBarUniformCorners, uniformBottomBarCorners)
                             .padding(.leading, metrics.barLeading)
                             .padding(.trailing, metrics.barTrailing)
                             .padding(.bottom, metrics.bottom)
@@ -137,6 +169,10 @@ struct ReaderBarsScaffold<TopBar: View, BottomBar: View>: View {
         // 覆盖外层按书页明暗设置的 colorScheme，保证 Liquid Glass 与全局主题文字/图标同色阶。
         .environment(\.colorScheme, theme.isDark ? .dark : .light)
         .onAppear { syncSafeArea() }
+        .onChange(of: statusBarHidden) { _, _ in
+            // 显隐系统状态栏会改变窗口安全区；等系统完成状态栏布局后再同步。
+            Task { @MainActor in syncSafeArea() }
+        }
     }
 
     @ViewBuilder
@@ -235,6 +271,7 @@ struct ReaderGlassCapsuleButton: View {
 struct ReaderBottomBarSurface<Content: View>: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.readerContainerCorners) private var containerCorners
+    @Environment(\.readerBottomBarUniformCorners) private var uniformCorners
     @ViewBuilder var content: () -> Content
 
     init(@ViewBuilder content: @escaping () -> Content) {
@@ -243,7 +280,7 @@ struct ReaderBottomBarSurface<Content: View>: View {
 
     var body: some View {
         let compact = verticalSizeClass == .compact
-        let radii = ReaderChromeMetrics.bottomBarCornerRadii(containerCorners: containerCorners)
+        let radii = ReaderChromeMetrics.bottomBarCornerRadii(containerCorners: containerCorners, uniform: uniformCorners)
         VStack(spacing: compact ? 6 : 10) {
             content()
         }
@@ -314,13 +351,14 @@ struct ReaderBottomProgress<Leading: View, Trailing: View>: View {
 
     var body: some View {
         if verticalSizeClass == .compact {
-            HStack(spacing: 8) {
+            HStack(spacing: ReaderChromeMetrics.compactProgressSpacing) {
                 titleText
-                    .frame(maxWidth: 84, alignment: .leading)
+                    .frame(width: ReaderChromeMetrics.compactSideSlotWidth, alignment: .leading)
                 leading
                 slider
                 trailing
-                pageText.fixedSize()
+                pageText
+                    .frame(width: ReaderChromeMetrics.compactSideSlotWidth, alignment: .trailing)
             }
             .frame(height: 40)
         } else {
@@ -358,6 +396,8 @@ struct ReaderBottomProgress<Leading: View, Trailing: View>: View {
         let text = Text("\(clampedIndex + 1)/\(resolvedPageCount)")
             .font(.footnote.monospacedDigit())
             .foregroundStyle(theme.textSecondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
         return Group {
             if let pageLabelID {
                 text.accessibilityIdentifier(pageLabelID)
@@ -387,12 +427,13 @@ struct ReaderBottomProgress<Leading: View, Trailing: View>: View {
     }
 }
 
-/// 进度条两侧的翻章/翻页按钮：竖屏 40×48、紧凑高度 40×40 点击区，禁用态弱化。
+/// 进度条两侧的翻章/翻页按钮：`<上章` / `下章>` 小字样式，固定 50pt 宽，竖屏 48 高、紧凑高度 40 高，禁用态弱化。
 struct ReaderProgressStepButton: View {
     @Environment(\.legadoTheme) private var theme
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
-    let systemImage: String
+    let shortTitle: String
+    let pointsLeft: Bool
     let label: String
     let id: String
     let enabled: Bool
@@ -400,16 +441,25 @@ struct ReaderProgressStepButton: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.body.weight(.medium))
-                .foregroundStyle(enabled ? theme.textPrimary : theme.textSecondary.opacity(0.45))
-                .frame(width: 40, height: verticalSizeClass == .compact ? 40 : 48)
-                .contentShape(Rectangle())
+            HStack(spacing: 2) {
+                if pointsLeft { chevron }
+                Text(shortTitle)
+                if !pointsLeft { chevron }
+            }
+            .font(.caption.weight(.medium))
+            .foregroundStyle(enabled ? theme.textPrimary : theme.textSecondary.opacity(0.45))
+            .frame(width: ReaderChromeMetrics.stepButtonWidth, height: verticalSizeClass == .compact ? 40 : 48)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
         .accessibilityLabel(label)
         .accessibilityIdentifier(id)
+    }
+
+    private var chevron: some View {
+        Image(systemName: pointsLeft ? "chevron.left" : "chevron.right")
+            .font(.system(size: 11, weight: .semibold))
     }
 }
 

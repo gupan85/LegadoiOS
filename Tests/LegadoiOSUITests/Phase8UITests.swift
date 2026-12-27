@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 
 /// Phase 8 UI：四种本地格式样书导入、PDF 阅读缩放/大纲/页码定位/进度恢复、EPUB 多级目录与 MOBI/UMD 冒烟。
 final class Phase8UITests: XCTestCase {
@@ -162,9 +163,12 @@ final class Phase8UITests: XCTestCase {
         XCTAssertFalse(app.buttons["导入本地书籍（TXT/EPUB/PDF/MOBI/UMD）"].exists, "菜单「导入本地书籍」未去掉格式括号")
         let layoutItem = app.buttons["布局"].firstMatch
         XCTAssertTrue(layoutItem.waitForExistence(timeout: 5))
-        layoutItem.tap()
+        // iPad 为级联浮层菜单，偶发首次点按落到相邻子菜单，重试点按「布局」直至其子项「网格」出现。
         let gridItem = app.buttons["网格"].firstMatch
-        XCTAssertTrue(gridItem.waitForExistence(timeout: 5))
+        for _ in 0..<4 where !gridItem.waitForExistence(timeout: 0.5) {
+            if layoutItem.exists { layoutItem.tap() }
+        }
+        XCTAssertTrue(gridItem.waitForExistence(timeout: 5), "布局子菜单未展开「网格」选项")
         gridItem.tap()
 
         let names = ["灯塔与海", "多级目录样书", "雾中山城", "山海旧事"]
@@ -178,24 +182,47 @@ final class Phase8UITests: XCTestCase {
             rects.filter { abs($0.minY - y) < 2 }.sorted { $0.minX < $1.minX }
         }
 
-        // 竖屏：4 本书按 3+1 排布，左右页面边距 20（对齐系统 20pt 档），列间距保持 16。
+        // 竖屏：按 BookGridMetrics(.adaptive(minimum: 100), spacing: 16) 与 20pt 外边距推导单行容量；
+        // 容量 < 4 时 4 本书折成多行，容量 ≥ 4（如 iPad 竖屏容量为 6）时 4 本书同排前 4 列、列宽仍按整行轨道均分。
         let portrait = frames()
         XCTAssertEqual(portrait.count, 4)
         let topRow = row(portrait, around: portrait.map(\.minY).min() ?? 0)
-        XCTAssertEqual(topRow.count, 3, "竖屏网格不是 3 列：\(topRow.map { $0.minX })")
-        XCTAssertGreaterThan(portrait.map(\.minY).max() ?? 0, topRow[0].minY + 10, "第 4 本书未换行")
+        // 4 本书已换行说明首行排满了全部列轨道：左右页边距各 20，可由首行右缘反推内容宽度
+        //（兼容 Duo 外屏右侧 84pt 系统栏/摄像头安全区）；未换行时按整屏宽度扣左右 20pt 计算。
+        let contentWidth: CGFloat
+        if topRow.count < 4 {
+            contentWidth = topRow[topRow.count - 1].maxX - topRow[0].minX
+        } else {
+            contentWidth = app.frame.width - 40
+        }
+        let capacity = max(1, Int(((contentWidth + 16) / 116).rounded(.down)))
+        let expectedWidth = (contentWidth - CGFloat(capacity - 1) * 16) / CGFloat(capacity)
+        XCTAssertEqual(topRow.count, min(4, capacity), "竖屏网格首行列数不符自适应规则：\(topRow.map { $0.minX })")
+        XCTAssertEqual(topRow[0].width, expectedWidth, accuracy: 1.5, "竖屏网格列宽未按整行轨道均分")
+        if capacity < 4 {
+            XCTAssertGreaterThan(portrait.map(\.minY).max() ?? 0, topRow[0].minY + 10, "超出单行容量的书未换行")
+        }
         XCTAssertEqual(topRow[0].minX, 20, accuracy: 1.5)
         for i in 0..<(topRow.count - 1) {
             XCTAssertEqual(topRow[i + 1].minX - topRow[i].maxX, 16, accuracy: 1.5, "第 \(i) 处列间距不等于 16")
         }
-        XCTAssertEqual(app.frame.width - topRow[2].maxX, 20, accuracy: 1.5)
         attachScreenshot(named: "phase8-grid-portrait")
 
-        // 横屏：自适应增列（4 本书落在同一行）且边距/间距仍一致；轮询跳过系统旋转动画中间帧。
+        // 横屏规则：直板 iPhone / Duo 外屏锁竖屏；iPad 与 Duo 内屏允许横屏自适应增列。
+        let expectLandscape = UIDevice.current.userInterfaceIdiom == .pad || min(app.frame.width, app.frame.height) >= 600
         XCUIDevice.shared.orientation = .landscapeLeft
         defer {
             XCUIDevice.shared.orientation = .portrait
             RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        }
+        guard expectLandscape else {
+            RunLoop.current.run(until: Date().addingTimeInterval(2.5))
+            XCTAssertLessThan(app.frame.width, app.frame.height, "直板 iPhone / Duo 外屏不应旋转到横屏")
+            let lockedPortrait = frames()
+            let lockedTopRow = row(lockedPortrait, around: lockedPortrait.map(\.minY).min() ?? 0)
+            XCTAssertEqual(lockedTopRow.count, min(4, capacity), "锁竖屏后书架网格应保持竖屏行容量")
+            attachScreenshot(named: "phase8-portrait-locked")
+            return
         }
         let deadline = Date().addingTimeInterval(10)
         var landscapeRow: [CGRect] = []
@@ -262,6 +289,226 @@ final class Phase8UITests: XCTestCase {
         XCTAssertEqual(coverFrame.minY, titleFrame.minY, accuracy: 1.5)
         XCTAssertEqual(coverFrame.maxY, tagFrame.maxY + 4, accuracy: 2.0)
         attachScreenshot(named: "phase8-list-row-layout")
+    }
+
+    @MainActor
+    func testBottomBarAlignmentOrientationPolicyAndTabOrder() throws {
+        let app = launchFreshImportingFormats()
+
+        // 标签顺序：书架 → 榜单 → 发现 → 我的（iPhone 为悬浮底栏，iPadOS 26 为顶部悬浮标签栏，均按按钮 label 定位）。
+        let expectedTitles = ["书架", "榜单", "发现", "我的"]
+        for title in expectedTitles {
+            XCTAssertTrue(app.buttons[title].firstMatch.waitForExistence(timeout: 5), "未找到标签按钮 \(title)")
+        }
+        let frames = expectedTitles.map { app.buttons[$0].firstMatch.frame }
+        XCTAssertEqual(frames, frames.sorted { $0.minX < $1.minX }, "底栏 Tab 顺序应为 书架→榜单→发现→我的")
+
+        XCUIDevice.shared.orientation = .portrait
+        defer { XCUIDevice.shared.orientation = .portrait }
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        let expectLandscape = UIDevice.current.userInterfaceIdiom == .pad || min(app.frame.width, app.frame.height) >= 600
+
+        // 文本阅读器（EPUB 样书走 ReaderView）
+        let textBook = app.buttons["bookshelf.book.多级目录样书"].firstMatch
+        XCTAssertTrue(textBook.waitForExistence(timeout: 8), "书架未显示 EPUB 样书")
+        textBook.tap()
+        openMenu(in: app)
+
+        assertStepBar(
+            in: app,
+            sliderID: "reader.chapterProgress",
+            prevID: "reader.prevChapter",
+            nextID: "reader.nextChapter",
+            prevLabel: "上一章",
+            nextLabel: "下一章"
+        )
+
+        // 目录弹窗：左上角定位按钮与统一 20pt 左右边线（对齐搜索框左右缘）。
+        app.buttons["reader.toc"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["toc.done"].firstMatch.waitForExistence(timeout: 6), "目录弹窗未出现")
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        let locate = app.buttons["toc.locate"].firstMatch
+        XCTAssertEqual(locate.label, "当前", "定位当前章按钮无障碍文案应保持「当前」")
+        let search = app.searchFields.firstMatch
+        let groupRow = app.buttons["toc.group.0"].firstMatch
+        let childRow = app.buttons["toc.chapter.0"].firstMatch
+        XCTAssertTrue(search.exists && groupRow.exists && childRow.exists)
+        // 方案 A 契约：行容器左右外边距统一 20pt，子层级在 20pt 基础上按 depth 缩进（本例 depth=1 即 +16pt），跨 iPhone/iPad 严格成立。
+        XCTAssertEqual(groupRow.frame.minX, childRow.frame.minX, accuracy: 1.5, "不同层级行容器左缘应一致")
+        let rowNum = childRow.staticTexts["1"]
+        let bookmarkIcon = childRow.images.allElementsBoundByIndex.max { $0.frame.maxX < $1.frame.maxX }
+        XCTAssertTrue(rowNum.exists && bookmarkIcon != nil, "当前子章行序号或书签图标缺失")
+        XCTAssertEqual(rowNum.frame.minX - childRow.frame.minX, 20 + 16, accuracy: 1.5, "子层级序号应在 20pt 边线上按 depth 缩进 16pt")
+        if let bookmarkIcon {
+            XCTAssertEqual(childRow.frame.maxX - bookmarkIcon.frame.maxX, 20, accuracy: 2.5, "当前行书签图标右边距应为 20pt")
+        }
+        // 紧凑宽度直板 iPhone 的系统搜索框抽屉内缩同为 ~20pt，可直接与搜索框左右外缘比对；
+        // iPad 与 Duo 外屏（466pt 宽）的系统搜索框抽屉固定 16pt 内缩，仅校验行自身 20pt 契约。
+        let isCompactSlabPhone = UIDevice.current.userInterfaceIdiom == .phone
+            && min(app.frame.width, app.frame.height) < 450
+        if isCompactSlabPhone {
+            let groupChevron = groupRow.images.allElementsBoundByIndex.min { $0.frame.minX < $1.frame.minX }
+            if let groupChevron {
+                XCTAssertEqual(groupChevron.frame.minX, search.frame.minX, accuracy: 2.5, "顶层目录前缀左缘应与搜索框左缘对齐")
+            }
+            XCTAssertEqual(childRow.frame.maxX - 20, search.frame.maxX, accuracy: 2.5, "右侧 20pt 边线应与搜索框右缘对齐")
+        }
+        attachScreenshot(named: "toc-20pt-margins")
+        app.buttons["toc.done"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["toc.done"].firstMatch.waitForNonExistence(timeout: 5), "目录弹窗未关闭")
+
+        assertRotationPolicy(in: app, prevID: "reader.prevChapter", expectLandscape: expectLandscape)
+        openMenu(in: app)
+        app.buttons["reader.back"].firstMatch.tap()
+
+        XCUIDevice.shared.orientation = .portrait
+        let pdfCard = app.buttons["bookshelf.book.灯塔与海"].firstMatch
+        XCTAssertTrue(pdfCard.waitForExistence(timeout: 10), "退出阅读器后未回到书架")
+        pdfCard.tap()
+        XCTAssertTrue(waitForLabel(anyElement(in: app, id: "pdf.status"), contains: "pdf.p1/5", timeout: 20), "PDF 阅读器未就绪")
+        assertStepBar(
+            in: app,
+            sliderID: "pdf.pageSlider",
+            prevID: "pdf.prev",
+            nextID: "pdf.next",
+            prevLabel: "上一页",
+            nextLabel: "下一页"
+        )
+        assertRotationPolicy(in: app, prevID: "pdf.prev", expectLandscape: expectLandscape)
+    }
+
+    @MainActor
+    func testLandscapeDoublePageToggleInSettings() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "仅 iPad 可旋转横屏验证横屏双页开关")
+        let app = launchFreshImportingFormats()
+        let book = app.buttons["bookshelf.book.多级目录样书"].firstMatch
+        XCTAssertTrue(book.waitForExistence(timeout: 8), "书架未显示 EPUB 样书")
+        book.tap()
+        openMenu(in: app)
+        app.buttons["reader.settings"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["排版设置"].waitForExistence(timeout: 6), "排版设置面板未出现")
+
+        let toggle = app.switches["settings.landscapeDoublePage"].firstMatch
+        scrollTo(toggle, in: app)
+        XCTAssertTrue(toggle.waitForExistence(timeout: 3), "排版设置缺少「横屏打开双页模式」开关")
+        XCTAssertEqual(toggle.value as? String, "1", "横屏打开双页模式默认应开启")
+        XCTAssertTrue(setSwitch(toggle, on: false, in: app), "横屏打开双页模式未关闭")
+        app.buttons["settings.done"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["排版设置"].waitForNonExistence(timeout: 5), "排版设置未关闭")
+
+        // 关闭菜单后横屏：开关关闭时横屏仍应为单页。
+        if app.buttons["reader.toc"].firstMatch.exists {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let rotateDeadline = Date().addingTimeInterval(12)
+        while Date() < rotateDeadline, app.frame.width <= app.frame.height {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        }
+        XCTAssertGreaterThan(app.frame.width, app.frame.height, "iPad 横屏未生效")
+        let status = anyElement(in: app, id: "reader.status")
+        let dpDeadline = Date().addingTimeInterval(8)
+        while Date() < dpDeadline, !(status.exists && status.label.contains(".dp0.")) {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        XCTAssertTrue(status.exists && status.label.contains(".dp0."), "关闭开关后横屏仍应为单页")
+        attachScreenshot(named: "ipad-landscape-single-page")
+
+        // 恢复竖屏与默认开启状态，避免影响后续测试。
+        XCUIDevice.shared.orientation = .portrait
+        let portraitDeadline = Date().addingTimeInterval(10)
+        while Date() < portraitDeadline, app.frame.width >= app.frame.height {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        }
+        XCTAssertLessThan(app.frame.width, app.frame.height, "未恢复竖屏")
+        openMenu(in: app)
+        app.buttons["reader.settings"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["排版设置"].waitForExistence(timeout: 6))
+        scrollTo(toggle, in: app)
+        XCTAssertTrue(toggle.waitForExistence(timeout: 3))
+        XCTAssertTrue(setSwitch(toggle, on: true, in: app), "横屏双页开关未恢复开启")
+        app.buttons["settings.done"].firstMatch.tap()
+    }
+
+    @MainActor
+    private func scrollTo(_ element: XCUIElement, in app: XCUIApplication, maxSwipes: Int = 8) {
+        var swipes = 0
+        while !(element.exists && element.isHittable) && swipes < maxSwipes {
+            app.swipeUp(velocity: .slow)
+            swipes += 1
+        }
+    }
+
+    @MainActor
+    private func waitForSwitchValue(_ element: XCUIElement, value: String, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if (element.value as? String) == value { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        return (element.value as? String) == value
+    }
+
+    @MainActor
+    private func setSwitch(_ element: XCUIElement, on: Bool, in app: XCUIApplication) -> Bool {
+        let target = on ? "1" : "0"
+        for _ in 0..<4 {
+            if (element.value as? String) == target { return true }
+            if element.exists, element.isHittable {
+                element.tap()
+                if waitForSwitchValue(element, value: target, timeout: 1.0) { return true }
+            }
+            if element.exists {
+                element.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+                if waitForSwitchValue(element, value: target, timeout: 1.0) { return true }
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        }
+        return element.exists && (element.value as? String) == target
+    }
+
+    @MainActor
+    private func assertStepBar(
+        in app: XCUIApplication,
+        sliderID: String,
+        prevID: String,
+        nextID: String,
+        prevLabel: String,
+        nextLabel: String
+    ) {
+        let prev = app.buttons[prevID].firstMatch
+        XCTAssertTrue(prev.waitForExistence(timeout: 5), "缺少按钮 \(prevID)")
+        let next = app.buttons[nextID].firstMatch
+        let slider = anyElement(in: app, id: sliderID)
+        XCTAssertTrue(next.exists && slider.exists, "底栏翻章/进度控件未全部出现")
+        XCTAssertEqual(prev.label, prevLabel)
+        XCTAssertEqual(next.label, nextLabel)
+        XCTAssertEqual(prev.frame.width, 50, accuracy: 1.5, "左侧按钮宽度应为 50pt")
+        XCTAssertEqual(next.frame.width, 50, accuracy: 1.5, "右侧按钮宽度应为 50pt")
+        // 两侧按钮同宽对称时，Slider 中点应与左右按钮外缘中点重合。
+        let center = (prev.frame.minX + next.frame.maxX) / 2
+        XCTAssertEqual(slider.frame.midX, center, accuracy: 1.5, "Slider 未在两侧按钮间居中")
+    }
+
+    @MainActor
+    private func assertRotationPolicy(in app: XCUIApplication, prevID: String, expectLandscape: Bool) {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        RunLoop.current.run(until: Date().addingTimeInterval(2.5))
+        if expectLandscape {
+            XCTAssertGreaterThan(app.frame.width, app.frame.height, "iPad / Duo 内屏应允许旋转横屏")
+        } else {
+            XCTAssertLessThan(app.frame.width, app.frame.height, "直板 iPhone / Duo 外屏不应旋转横屏")
+        }
+        if !app.buttons[prevID].firstMatch.exists {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+        XCTAssertTrue(app.buttons[prevID].firstMatch.waitForExistence(timeout: 4), "旋转检查后底栏按钮不可见")
+        XCUIDevice.shared.orientation = .portrait
+        let deadline = Date().addingTimeInterval(6)
+        while Date() < deadline, app.frame.width >= app.frame.height {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        XCTAssertLessThan(app.frame.width, app.frame.height, "未回到竖屏")
     }
 
     @MainActor

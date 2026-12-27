@@ -158,7 +158,7 @@ struct BookDetailView: View {
                 .disabled(onShelf || isAdding)
 
                 NavigationLink(value: AppRoute.toc(book)) {
-                    Label("查看目录", systemImage: "list.bullet.indent")
+                    Label("查看目录", systemImage: "list.bullet")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)

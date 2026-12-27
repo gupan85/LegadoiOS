@@ -187,12 +187,17 @@ struct ChangeBookSourceView: View {
                         .foregroundStyle(theme.textSecondary)
 
                     if isSearching {
-                        ProgressView(value: Double(completed), total: Double(max(total, 1)))
-                            .tint(theme.accent)
-                        Text("正在搜索书源（\(completed)/\(total)）…")
-                            .font(.footnote)
-                            .foregroundStyle(theme.textSecondary)
-                            .accessibilityIdentifier("changeSource.progress")
+                        GroupBox {
+                            VStack(alignment: .leading, spacing: 8) {
+                                ProgressView(value: Double(completed), total: Double(max(total, 1)))
+                                    .tint(theme.accent)
+                                Text("正在搜索书源（\(completed)/\(total)）…")
+                                    .font(.footnote)
+                                    .foregroundStyle(theme.textSecondary)
+                                    .accessibilityIdentifier("changeSource.progress")
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
 
                     if let errorMessage {

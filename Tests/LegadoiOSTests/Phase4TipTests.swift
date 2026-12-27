@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import UIKit
 @testable import LegadoiOS
 import LegadoCore
 import LegadoStorage
@@ -199,5 +200,153 @@ struct Phase4TipTests {
         #expect(model.appearanceMode == .light)
         #expect(model.config.bgStr == "#F5ECD9")
         #expect(model.colorScheme(systemIsDark: true) == .light)
+    }
+
+    @Test("横屏双页开关：默认开启；竖屏始终单页，仅横屏由开关决定")
+    func doublePageRuleAndDefaultConfig() throws {
+        let defaults = ReadConfig()
+        #expect(defaults.landscapeDoublePage)
+        // 旧配置缺失该字段时沿用新默认（开启）
+        let legacy = try JSONEncoder().encode(["name": "旧配置"])
+        let decoded = try JSONDecoder().decode(ReadConfig.self, from: legacy)
+        #expect(decoded.landscapeDoublePage)
+
+        let portraitSizes = [
+            CGSize(width: 440, height: 956),
+            CGSize(width: 466, height: 678),
+            CGSize(width: 669, height: 951),
+            CGSize(width: 820, height: 1180)
+        ]
+        let landscapeSizes = [
+            CGSize(width: 956, height: 440),
+            CGSize(width: 951, height: 669),
+            CGSize(width: 1180, height: 820)
+        ]
+        for size in portraitSizes {
+            #expect(!ReaderViewModel.shouldUseDoublePage(size: size, landscapeDoublePage: true))
+            #expect(!ReaderViewModel.shouldUseDoublePage(size: size, landscapeDoublePage: false))
+        }
+        for size in landscapeSizes {
+            #expect(ReaderViewModel.shouldUseDoublePage(size: size, landscapeDoublePage: true))
+            #expect(!ReaderViewModel.shouldUseDoublePage(size: size, landscapeDoublePage: false))
+        }
+    }
+
+    @Test("横屏双页开关切换：立即重算双页状态并触发重排")
+    func toggleLandscapeDoublePageUpdatesModel() async throws {
+        let (app, _) = try await makeEnvironment()
+        let snapshot = app.readerConfig
+        defer { app.updateReaderConfig { $0 = snapshot } }
+        app.updateReaderConfig { $0.landscapeDoublePage = true }
+        let book = try await sampleBook(in: app)
+        let model = ReaderViewModel(app: app, book: book)
+        model.updateViewport(size: CGSize(width: 951, height: 669), insets: .zero)
+        #expect(model.isDoublePage)
+        model.updateViewport(size: CGSize(width: 669, height: 951), insets: .zero)
+        #expect(!model.isDoublePage)
+        model.updateViewport(size: CGSize(width: 951, height: 669), insets: .zero)
+        #expect(model.isDoublePage)
+
+        model.updateConfig { $0.landscapeDoublePage = false }
+        #expect(!model.isDoublePage)
+        model.updateConfig { $0.landscapeDoublePage = true }
+        #expect(model.isDoublePage)
+    }
+
+    @Test("外屏沉浸策略：隐藏系统状态栏，页面铺满，页眉文字中心对齐摄像头圆心")
+    func outerDisplayPresentationPolicy() {
+        let outer = ReaderPresentationPolicy(
+            isOuterDisplay: true,
+            safeInsets: UIEdgeInsets(top: 0, left: 0, bottom: 34, right: 84)
+        )
+        #expect(outer.isImmersive)
+        #expect(outer.cameraCenterY == 45)
+        #expect(outer.pageInsets == ReaderInsets(top: 0, bottom: 34, left: 0, right: 0))
+        #expect(outer.headerGuard == ReaderHeaderGuard(minHeight: 70, leading: 0, trailing: 84, textCenterY: 45))
+
+        let slab = ReaderPresentationPolicy(
+            isOuterDisplay: false,
+            safeInsets: UIEdgeInsets(top: 62, left: 0, bottom: 34, right: 0)
+        )
+        #expect(!slab.isImmersive)
+        #expect(slab.cameraCenterY == nil)
+        #expect(slab.pageInsets == ReaderInsets(top: 62, bottom: 34, left: 0, right: 0))
+        #expect(slab.headerGuard == nil)
+    }
+
+    @Test("页眉带避让与跨页单份几何：双页页眉页脚横跨整跨，外屏页眉带 70pt 且文字中心在摄像头圆心")
+    func headerGuardAndSpreadGeometry() {
+        let config = ReadConfig()
+        let pageSize = CGSize(width: 951, height: 669)
+        let doublePlan = ReaderLayoutPlan.resolve(config: config, pageSize: pageSize, insets: .zero, doublePage: true, scheme: .light)
+        let g = doublePlan.geometry
+        #expect(g.headerRect().width == g.totalContentWidth)
+        #expect(g.footerRect().width == g.totalContentWidth)
+        #expect(g.headerRect().minX == g.insets.left + g.paddingLeft)
+
+        // 外屏：关闭用户页眉（headerMode == 2）时由 headerGuard 撑出 70pt 页眉带，文字中心 y = 45。
+        var outerConfig = ReadConfig()
+        outerConfig.headerMode = 2
+        let outerPlan = ReaderLayoutPlan.resolve(
+            config: outerConfig,
+            pageSize: CGSize(width: 466, height: 678),
+            insets: ReaderInsets(top: 0, bottom: 34, left: 0, right: 0),
+            headerGuard: ReaderHeaderGuard(minHeight: 70, leading: 0, trailing: 84, textCenterY: 45),
+            scheme: .light
+        )
+        let og = outerPlan.geometry
+        #expect(og.headerHeight == 70)
+        #expect(og.headerVisible)
+        #expect(og.contentOriginY == 76) // paddingTop 6 + 页眉 70
+        #expect(og.headerRect().minX == 20)
+        let expectedHeaderMaxX: CGFloat = 466 - 20 - 84
+        #expect(og.headerRect().maxX == expectedHeaderMaxX) // 右侧避让摄像头/系统栏安全区
+        #expect(og.headerTextRect().midY == 45)
+    }
+
+    @Test("双页页眉页脚取信息规则：单页空白页跳过；双页任一页为空仍用另一页信息绘制")
+    func spreadChromeInfoHandlesBlankPages() {
+        func info(page: Int, blank: Bool) -> ReaderRenderInfo {
+            ReaderRenderInfo(
+                bookName: "书", chapterTitle: "章", chapterIndex: 0, chapterCount: 1,
+                pageIndex: page, totalPages: 2, chapterProgress: 0, bookProgress: 0,
+                timeText: "12:00", batteryPercent: 80, headerTemplates: [], footerTemplates: [], isBlank: blank
+            )
+        }
+        let left = info(page: 0, blank: false)
+        let right = info(page: 1, blank: false)
+        let blank = info(page: 1, blank: true)
+
+        #expect(ReaderPageRenderer.spreadChromeInfo(infos: [left], doublePage: false)?.pageIndex == 0)
+        #expect(ReaderPageRenderer.spreadChromeInfo(infos: [blank], doublePage: false) == nil)
+        #expect(ReaderPageRenderer.spreadChromeInfo(infos: [left, right], doublePage: true)?.pageIndex == 0)
+        #expect(ReaderPageRenderer.spreadChromeInfo(infos: [left, blank], doublePage: true)?.pageIndex == 0)
+        #expect(ReaderPageRenderer.spreadChromeInfo(infos: [blank, right], doublePage: true)?.pageIndex == 1)
+    }
+
+    @Test("外屏视口更新：模型进入沉浸阅读并使用 70pt 页眉带，切回内屏恢复普通安全区")
+    func outerDisplayViewportUpdatesModel() async throws {
+        let (app, _) = try await makeEnvironment()
+        let snapshot = app.readerConfig
+        defer { app.updateReaderConfig { $0 = snapshot } }
+        let book = try await sampleBook(in: app)
+        let model = ReaderViewModel(app: app, book: book)
+        model.updateViewport(
+            size: CGSize(width: 466, height: 678),
+            insets: UIEdgeInsets(top: 0, left: 0, bottom: 34, right: 84),
+            isOuterDisplay: true
+        )
+        #expect(model.isImmersiveReading)
+        #expect(model.plan.geometry.headerHeight == 70)
+        #expect(model.plan.geometry.headerGuard?.textCenterY == 45)
+        #expect(model.plan.geometry.headerRect().maxX == 362)
+
+        model.updateViewport(
+            size: CGSize(width: 669, height: 951),
+            insets: UIEdgeInsets(top: 0, left: 0, bottom: 34, right: 0),
+            isOuterDisplay: false
+        )
+        #expect(!model.isImmersiveReading)
+        #expect(model.plan.geometry.headerGuard == nil)
     }
 }

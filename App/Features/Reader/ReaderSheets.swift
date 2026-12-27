@@ -13,6 +13,9 @@ struct ReaderTocSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var filter = ""
 
+    /// 与目录弹窗搜索框/顶部玻璃按钮一致的外边距（20pt）。
+    private var rowInset: CGFloat { LegadoLayoutMetrics.contentHorizontalInset }
+
     private var keyword: String { filter.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     /// 无搜索词：目录树（含折叠状态与升降序）；搜索时：按标题过滤章节并按当前升降序扁平展示。
@@ -58,7 +61,8 @@ struct ReaderTocSheet: View {
                             .accessibilityIdentifier(row.chapterIndex.map { "toc.chapter.\($0)" } ?? "toc.group.\(row.id)")
                             Divider()
                                 .overlay(theme.separator.opacity(0.35))
-                                .padding(.leading, 60 + CGFloat(row.depth) * 16)
+                                .padding(.leading, rowInset + 36 + CGFloat(row.depth) * 16)
+                                .padding(.trailing, rowInset)
                         }
                     }
                     .padding(.vertical, 6)
@@ -157,7 +161,7 @@ struct ReaderTocSheet: View {
                 Text("\((row.chapterIndex ?? 0) + 1)")
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(isCurrent ? theme.accent : theme.textSecondary)
-                    .frame(minWidth: 28, alignment: .trailing)
+                    .frame(width: 28, alignment: .leading)
             } else {
                 Image(systemName: "folder")
                     .font(.caption)
@@ -181,8 +185,8 @@ struct ReaderTocSheet: View {
                     .foregroundStyle(theme.accent)
             }
         }
-        .padding(.leading, 16 + CGFloat(row.depth) * 16)
-        .padding(.trailing, 16)
+        .padding(.leading, rowInset + CGFloat(row.depth) * 16)
+        .padding(.trailing, rowInset)
         .padding(.vertical, 11)
         .contentShape(Rectangle())
     }
@@ -472,6 +476,7 @@ struct ReaderSettingsSheet: View {
                 bookConfigSection
                 textSection
                 layoutSection
+                paginationSection
                 typographySection
                 decorationSection
                 interactionSection
@@ -708,6 +713,20 @@ struct ReaderSettingsSheet: View {
                 set: { value in model.updateConfig { $0.splitChapterTitle = value } }
             ))
             .accessibilityIdentifier("settings.splitTitle")
+        }
+    }
+
+    private var paginationSection: some View {
+        Section {
+            Toggle("横屏打开双页模式", isOn: Binding(
+                get: { config.landscapeDoublePage },
+                set: { value in model.updateConfig { $0.landscapeDoublePage = value } }
+            ))
+            .accessibilityIdentifier("settings.landscapeDoublePage")
+        } header: {
+            Text("分页")
+        } footer: {
+            Text("开启后，横屏时左右双页排版；关闭后横屏仍为单页。竖屏始终单页。")
         }
     }
 

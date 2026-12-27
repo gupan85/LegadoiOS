@@ -112,39 +112,39 @@ enum ReaderPageRenderer {
             let cg = rendererContext.cgContext
             UIColor(plan.palette.background).setFill()
             cg.fill(CGRect(origin: .zero, size: size))
-            let count = min(pages.count, infos.count)
-            for index in 0..<count {
-                let info = infos[index]
-                guard !info.isBlank else { continue }
-                let column = geometry.doublePage ? index : 0
-                drawHeaderFooter(in: cg, plan: plan, info: info, column: column)
+            if let info = spreadChromeInfo(infos: Array(infos.prefix(pages.count)), doublePage: geometry.doublePage) {
+                drawHeaderFooter(in: cg, plan: plan, info: info)
             }
         }
     }
 
+    /// 选择本展示单元绘制页眉/页脚所用的信息：
+    /// - 双页跨页只画一份页眉页脚；左右任一页为空（如末页补白）时仍取另一页信息照常绘制，两页皆空才回退首页信息。
+    /// - 单页模式保持原行为：空白页不绘制页眉页脚。
+    static func spreadChromeInfo(infos: [ReaderRenderInfo], doublePage: Bool) -> ReaderRenderInfo? {
+        if doublePage {
+            return infos.prefix(2).first(where: { !$0.isBlank }) ?? infos.first
+        }
+        return infos.first.flatMap { $0.isBlank ? nil : $0 }
+    }
+
     // MARK: - Header / Footer
 
-    private static func drawHeaderFooter(in cg: CGContext, plan: ReaderLayoutPlan, info: ReaderRenderInfo, column: Int) {
+    private static func drawHeaderFooter(in cg: CGContext, plan: ReaderLayoutPlan, info: ReaderRenderInfo) {
         let geometry = plan.geometry
         let palette = plan.palette
         let values = readerInfoValues(info)
 
         if geometry.headerVisible {
-            let rect = geometry.headerRect(column: column)
-            let inner = rect.inset(by: UIEdgeInsets(
-                top: geometry.headerPaddingTop,
-                left: geometry.headerPaddingLeft,
-                bottom: geometry.headerPaddingBottom,
-                right: geometry.headerPaddingRight
-            ))
-            drawTips(info.headerTemplates, in: inner, plan: plan, values: values, context: cg)
+            let rect = geometry.headerRect()
+            drawTips(info.headerTemplates, in: geometry.headerTextRect(), plan: plan, values: values, context: cg)
             if geometry.showHeaderLine {
                 cg.setFillColor(UIColor(palette.divider).cgColor)
                 cg.fill(CGRect(x: rect.minX, y: rect.maxY - 0.5, width: rect.width, height: 0.5))
             }
         }
         if geometry.footerVisible {
-            let rect = geometry.footerRect(column: column)
+            let rect = geometry.footerRect()
             if geometry.showFooterLine {
                 cg.setFillColor(UIColor(palette.divider).cgColor)
                 cg.fill(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: 0.5))

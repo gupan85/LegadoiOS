@@ -26,6 +26,7 @@ struct ReaderView: View {
     @Environment(\.colorScheme) private var systemColorScheme
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(DevicePosture.self) private var posture
     @State private var model: ReaderViewModel
     @State private var safeInsets = EdgeInsets(top: 59, leading: 0, bottom: 34, trailing: 0)
     /// 换源面板展示的数据快照；与 `model.activeSheet` 分开，避免换源后重建 model 时打断面板自身的 dismiss。
@@ -49,7 +50,9 @@ struct ReaderView: View {
         @Bindable var model = model
         let scheme = model.colorScheme(systemIsDark: systemColorScheme == .dark)
         let colors = ReaderColors(palette: model.palette(for: scheme))
-        let showsSystemStatusBar = model.config.showSystemStatusBar
+        let isOuterDisplay = posture.isOuterDisplay
+        // 外屏隐藏系统状态栏完全利用屏幕空间（自绘页眉承载时间/电量）；其余遵循用户设置。
+        let showsSystemStatusBar = !isOuterDisplay && model.config.showSystemStatusBar
         let statusBarScheme: ColorScheme? = showsSystemStatusBar
             ? (model.prefersDarkStatusIcons(for: scheme) ? .light : .dark)
             : nil
@@ -68,8 +71,15 @@ struct ReaderView: View {
                     ReaderKeyboardShortcuts(model: model)
                 }
                 if model.menuVisible, model.state == .ready {
-                    ReaderChrome(model: model, onClose: closeReader, onChangeSource: openChangeSource)
-                        .transition(.opacity)
+                    ReaderChrome(
+                        model: model,
+                        cameraCenterY: isOuterDisplay ? ReaderPresentationPolicy.outerCameraCenterY : nil,
+                        statusBarHidden: !showsSystemStatusBar,
+                        uniformBottomBarCorners: isOuterDisplay,
+                        onClose: closeReader,
+                        onChangeSource: openChangeSource
+                    )
+                    .transition(.opacity)
                 }
                 if model.showsReadAloudReturnBar {
                     VStack {
@@ -135,6 +145,11 @@ struct ReaderView: View {
             }
             .onChange(of: showsSystemStatusBar) { _, _ in
                 // 非灵动岛设备显隐状态栏会改变安全区顶部；等系统完成状态栏布局后再同步视口。
+                Task { @MainActor in syncSafeArea(size: proxy.size) }
+            }
+            .onChange(of: posture.isOuterDisplay) { _, _ in
+                // 折叠/展开切换内屏与外屏：安全区与沉浸策略变化，等窗口几何稳定后再同步。
+                syncSafeArea(size: proxy.size)
                 Task { @MainActor in syncSafeArea(size: proxy.size) }
             }
         }
@@ -358,7 +373,7 @@ struct ReaderView: View {
 
     /// 供 XCUITest 读取的页码探针（视觉不可见，不参与交互）。
     private var statusProbe: some View {
-        Text("ch\(model.chapterIndex + 1).p\(model.pageIndex + 1)/\(max(1, model.pages.count)).u\(model.unitCount).f=\(ReaderFontCatalog.probeKey(for: configFont)).r\(model.replaceHitRuleCount).rm\(model.replaceMatchCount).hl\(model.currentHighlightCount).hr\(model.ruleHighlightMatchCount).sr\(model.searchResultCount).pm\(model.isParagraphMode ? 1 : 0).ap\(model.isAutoPaging ? 1 : 0).tts\(model.readAloudStateCode).al\(model.readAloudItemDisplayIndex)")
+        Text("ch\(model.chapterIndex + 1).p\(model.pageIndex + 1)/\(max(1, model.pages.count)).u\(model.unitCount).f=\(ReaderFontCatalog.probeKey(for: configFont)).r\(model.replaceHitRuleCount).rm\(model.replaceMatchCount).hl\(model.currentHighlightCount).hr\(model.ruleHighlightMatchCount).sr\(model.searchResultCount).pm\(model.isParagraphMode ? 1 : 0).ap\(model.isAutoPaging ? 1 : 0).dp\(model.isDoublePage ? 1 : 0).tts\(model.readAloudStateCode).al\(model.readAloudItemDisplayIndex)")
             .font(.system(size: 2))
             .foregroundStyle(.clear)
             .frame(width: 2, height: 2)
@@ -396,8 +411,9 @@ struct ReaderView: View {
     }
 
     private func syncSafeArea(size: CGSize) {
-        safeInsets = Self.edgeInsets(from: ReaderViewModel.currentSafeAreaInsets())
-        model.updateViewport(size: size)
+        let insets = ReaderViewModel.currentSafeAreaInsets()
+        safeInsets = Self.edgeInsets(from: insets)
+        model.updateViewport(size: size, insets: insets, isOuterDisplay: posture.isOuterDisplay)
     }
 
     private static func edgeInsets(from insets: UIEdgeInsets) -> EdgeInsets {
@@ -410,6 +426,9 @@ struct ReaderView: View {
 private struct ReaderChrome: View {
     @Environment(\.legadoTheme) private var theme
     let model: ReaderViewModel
+    let cameraCenterY: CGFloat?
+    let statusBarHidden: Bool
+    let uniformBottomBarCorners: Bool
     let onClose: () -> Void
     let onChangeSource: () -> Void
 
@@ -417,6 +436,9 @@ private struct ReaderChrome: View {
         ReaderBarsScaffold(
             scrimID: "reader.dim",
             onScrimTap: { model.toggleMenu() },
+            statusBarHidden: statusBarHidden,
+            cameraCenterY: cameraCenterY,
+            uniformBottomBarCorners: uniformBottomBarCorners,
             topBar: { topBar },
             bottomBar: { bottomBar }
         )
@@ -497,7 +519,8 @@ private struct ReaderChrome: View {
                 onSeekEnded: { Task { await model.persistProgressNow() } },
                 leading: {
                     ReaderProgressStepButton(
-                        systemImage: "chevron.left",
+                        shortTitle: "上章",
+                        pointsLeft: true,
                         label: "上一章",
                         id: "reader.prevChapter",
                         enabled: model.chapterIndex > 0
@@ -507,7 +530,8 @@ private struct ReaderChrome: View {
                 },
                 trailing: {
                     ReaderProgressStepButton(
-                        systemImage: "chevron.right",
+                        shortTitle: "下章",
+                        pointsLeft: false,
                         label: "下一章",
                         id: "reader.nextChapter",
                         enabled: model.chapterIndex + 1 < model.chapters.count
@@ -617,5 +641,6 @@ private struct ReaderChrome: View {
             book: Book(bookUrl: "preview", origin: Book.localOrigin, name: "示例书籍", author: "作者")
         )
     }
+    .environment(DevicePosture.shared)
     .legadoTheme(.light)
 }

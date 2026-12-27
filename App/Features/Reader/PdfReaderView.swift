@@ -10,6 +10,7 @@ struct PdfReaderView: View {
     @Environment(\.colorScheme) private var systemColorScheme
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(DevicePosture.self) private var posture
     @State private var model: PdfReaderViewModel
     /// 顶底栏显隐：点击 PDF 页面切换；显示时不叠遮罩。
     @State private var chromeVisible = true
@@ -23,6 +24,7 @@ struct PdfReaderView: View {
     var body: some View {
         @Bindable var model = model
         let theme = app.theme(systemIsDark: systemColorScheme == .dark)
+        let isOuterDisplay = posture.isOuterDisplay
 
         ZStack {
             theme.background.ignoresSafeArea()
@@ -31,6 +33,9 @@ struct PdfReaderView: View {
             ReaderBarsScaffold(
                 showsScrim: false,
                 isVisible: chromeVisible,
+                statusBarHidden: isOuterDisplay,
+                cameraCenterY: isOuterDisplay ? ReaderPresentationPolicy.outerCameraCenterY : nil,
+                uniformBottomBarCorners: isOuterDisplay,
                 topBar: { topBar },
                 bottomBar: {
                     if model.state == .ready {
@@ -58,6 +63,8 @@ struct PdfReaderView: View {
             statusProbe
         }
         .legadoTheme(theme)
+        // 外屏隐藏系统状态栏，完全利用屏幕空间；顶底栏避开摄像头并全宽居中。
+        .statusBarHidden(isOuterDisplay)
         .animation(.easeInOut(duration: 0.2), value: model.toast)
         .animation(.easeInOut(duration: 0.2), value: chromeVisible)
         .task { await model.open() }
@@ -186,7 +193,8 @@ struct PdfReaderView: View {
                 onSeekEnded: { Task { await model.persistProgressNow() } },
                 leading: {
                     ReaderProgressStepButton(
-                        systemImage: "chevron.left",
+                        shortTitle: "上页",
+                        pointsLeft: true,
                         label: "上一页",
                         id: "pdf.prev",
                         enabled: model.canGoPrevious
@@ -196,7 +204,8 @@ struct PdfReaderView: View {
                 },
                 trailing: {
                     ReaderProgressStepButton(
-                        systemImage: "chevron.right",
+                        shortTitle: "下页",
+                        pointsLeft: false,
                         label: "下一页",
                         id: "pdf.next",
                         enabled: model.canGoNext
@@ -513,5 +522,6 @@ private struct PdfPageJumpSheet: View {
         app: AppEnvironment(),
         book: Book(bookUrl: "preview", origin: Book.localOrigin, name: "示例 PDF", kind: "pdf")
     )
+    .environment(DevicePosture.shared)
     .legadoTheme(.light)
 }

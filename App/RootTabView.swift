@@ -24,14 +24,14 @@ struct RootTabView: View {
                 BookshelfView(path: $bookshelfPath, batchBridge: shelfBatch)
             }
             if app.settings.showExploreTab {
-                Tab(AppTab.explore.title, systemImage: AppTab.explore.systemImage, value: AppTab.explore) {
-                    ExploreView(batchBridge: exploreBatch, searchBridge: exploreSearch)
-                }
                 Tab(AppTab.rankings.title, systemImage: AppTab.rankings.systemImage, value: AppTab.rankings) {
                     RankingsView { keyword in
                         exploreSearch.requestSearch(keyword: keyword)
                         selection = .explore
                     }
+                }
+                Tab(AppTab.explore.title, systemImage: AppTab.explore.systemImage, value: AppTab.explore) {
+                    ExploreView(batchBridge: exploreBatch, searchBridge: exploreSearch)
                 }
             }
             Tab(AppTab.profile.title, systemImage: AppTab.profile.systemImage, value: AppTab.profile) {
@@ -104,7 +104,7 @@ struct RootTabView: View {
 }
 
 enum AppTab: Hashable {
-    case bookshelf, explore, rankings, profile
+    case bookshelf, rankings, explore, profile
 
     var title: String {
         switch self {
