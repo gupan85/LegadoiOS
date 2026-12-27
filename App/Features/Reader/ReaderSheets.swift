@@ -267,11 +267,11 @@ struct ReaderBookmarksSheet: View {
             } label: {
                 Image(systemName: "trash")
                     .font(.footnote)
-                    .foregroundStyle(theme.textSecondary)
                     .frame(width: 32, height: 32)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .legadoInlineDestructiveAction()
             .accessibilityLabel("删除书签")
         }
         .padding(12)
@@ -1276,11 +1276,11 @@ struct ReaderReplaceSheet: View {
                         } label: {
                             Image(systemName: "trash")
                                 .font(.footnote)
-                                .foregroundStyle(theme.textSecondary)
                                 .frame(width: 32, height: 30)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .legadoInlineDestructiveAction()
                         .accessibilityLabel("删除手动规则")
                         .accessibilityIdentifier("replace.manual.delete.\(rule.id)")
                     }
@@ -1434,11 +1434,11 @@ struct ReaderHighlightsSheet: View {
             } label: {
                 Image(systemName: "trash")
                     .font(.footnote)
-                    .foregroundStyle(theme.textSecondary)
                     .frame(width: 32, height: 32)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .legadoInlineDestructiveAction()
             .accessibilityLabel("删除标注")
             .accessibilityIdentifier("reader.highlight.delete.\(highlight.id ?? "")")
         }

@@ -298,8 +298,9 @@ struct RSSView: View {
                 HStack {
                     Text("共 \(records.count) 条记录")
                     Spacer()
-                    Button("清空") { showClearRecordsConfirm = true }
+                    Button("清空", role: .destructive) { showClearRecordsConfirm = true }
                         .font(.caption)
+                        .legadoInlineDestructiveAction()
                         .disabled(app.rssReadRecords.isEmpty)
                         .accessibilityIdentifier("rss.records.clear")
                 }
@@ -310,35 +311,46 @@ struct RSSView: View {
     }
 
     private var emptySourcesState: some View {
-        Section {
-            ContentUnavailableView {
-                Label("还没有订阅源", systemImage: "dot.radiowaves.up.forward")
-            } description: {
-                Text("导入 RSS / Atom / JSON Feed 订阅源后即可刷新文章、收藏与阅读。应用不内置任何真实订阅内容。")
-            } actions: {
-                Button("导入内置示例订阅源") {
-                    Task { await importBundled() }
+        Group {
+            Section {
+                ContentUnavailableView {
+                    Label("还没有订阅源", systemImage: "dot.radiowaves.up.forward")
+                } description: {
+                    Text("导入 RSS / Atom / JSON Feed 订阅源后即可刷新文章、收藏与阅读。应用不内置任何真实订阅内容。")
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(theme.accent)
-                .accessibilityIdentifier("rss.empty.importBundled")
-                Button("管理订阅源") { path.append(AppRoute.rssSourceList) }
-                    .accessibilityIdentifier("rss.empty.manageSources")
+                .legadoClearEmptyRow()
             }
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
+            Section {
+                Button {
+                    showFileImporter = true
+                } label: {
+                    Label("从文件导入订阅源", systemImage: "folder")
+                }
+                Button {
+                    Task { await importBundled() }
+                } label: {
+                    Label("导入内置示例订阅源", systemImage: "shippingbox")
+                }
+                .accessibilityIdentifier("rss.empty.importBundled")
+                Button {
+                    path.append(AppRoute.rssSourceList)
+                } label: {
+                    Label("管理订阅源", systemImage: "dot.radiowaves.up.forward")
+                }
+                .accessibilityIdentifier("rss.empty.manageSources")
+            }
         }
     }
 
     private var sourceChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                chip(title: "全部来源", selected: sourceFilter == nil) {
+            HStack(spacing: LegadoManageMetrics.chipSpacing) {
+                LegadoManageChip("全部来源", selected: sourceFilter == nil) {
                     sourceFilter = nil
                     remoteResults = []
                 }
                 ForEach(app.rssSources) { source in
-                    chip(title: source.sourceName, selected: sourceFilter == source.sourceUrl) {
+                    LegadoManageChip(source.sourceName, selected: sourceFilter == source.sourceUrl) {
                         sourceFilter = (sourceFilter == source.sourceUrl) ? nil : source.sourceUrl
                         remoteResults = []
                     }
@@ -352,42 +364,27 @@ struct RSSView: View {
         .listRowSeparator(.hidden)
     }
 
-    private func chip(title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.footnote.weight(selected ? .semibold : .regular))
-                .foregroundStyle(selected ? Color.white : theme.textPrimary)
-                .lineLimit(1)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(selected ? theme.accent : theme.surfaceElevated, in: .capsule)
-                .overlay(Capsule().strokeBorder(theme.separator, lineWidth: selected ? 0 : 0.5))
-        }
-        .buttonStyle(.plain)
-    }
-
     private func statusBanner(_ message: String) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: "info.circle")
-                .foregroundStyle(theme.accent)
-            Text(message)
-                .font(.footnote)
-                .foregroundStyle(theme.textPrimary)
-                .accessibilityIdentifier("rss.status")
-            Spacer(minLength: 0)
-            Button {
-                statusMessage = nil
-            } label: {
-                Image(systemName: "xmark.circle.fill")
-                    .foregroundStyle(theme.textSecondary)
+        GroupBox {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "info.circle")
+                    .foregroundStyle(theme.accent)
+                Text(message)
+                    .font(.footnote)
+                    .foregroundStyle(theme.textPrimary)
+                    .accessibilityIdentifier("rss.status")
+                Spacer(minLength: 0)
+                Button {
+                    statusMessage = nil
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(theme.textSecondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("关闭提示")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("关闭提示")
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .padding(.horizontal, 12)
+        .padding(.horizontal, LegadoLayoutMetrics.contentHorizontalInset)
         .padding(.bottom, 6)
     }
 

@@ -52,8 +52,6 @@ struct RssSourceListView: View {
             }
             if filteredSources.isEmpty {
                 emptyState
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
             } else {
                 Section {
                     ForEach(filteredSources) { source in
@@ -205,23 +203,37 @@ struct RssSourceListView: View {
 
     // MARK: - Subviews
 
+    @ViewBuilder
     private var emptyState: some View {
-        ContentUnavailableView {
-            Label(app.rssSources.isEmpty ? "还没有订阅源" : "没有匹配的订阅源", systemImage: "dot.radiowaves.up.forward")
-        } description: {
-            Text(app.rssSources.isEmpty
-                 ? "新建订阅源并填写文章列表规则，或导入 JSON 订阅源（rssSources.json）。应用不内置真实订阅内容。"
-                 : "换个关键词或分组试试。")
-        } actions: {
-            if app.rssSources.isEmpty {
-                Button("新建订阅源") { showNewEditor = true }
-                    .buttonStyle(.borderedProminent)
-                    .tint(theme.accent)
-                Button("导入内置示例订阅源") { Task { await importBundled() } }
-                Button("从文件导入 JSON") { showFileImporter = true }
+        Section {
+            ContentUnavailableView {
+                Label(app.rssSources.isEmpty ? "还没有订阅源" : "没有匹配的订阅源", systemImage: "dot.radiowaves.up.forward")
+            } description: {
+                Text(app.rssSources.isEmpty
+                     ? "新建订阅源并填写文章列表规则，或导入 JSON 订阅源（rssSources.json）。应用不内置真实订阅内容。"
+                     : "换个关键词或分组试试。")
+            }
+            .legadoClearEmptyRow()
+        }
+        if app.rssSources.isEmpty {
+            Section {
+                Button {
+                    showNewEditor = true
+                } label: {
+                    Label("新建订阅源", systemImage: "plus")
+                }
+                Button {
+                    Task { await importBundled() }
+                } label: {
+                    Label("导入内置示例订阅源", systemImage: "shippingbox")
+                }
+                Button {
+                    showFileImporter = true
+                } label: {
+                    Label("从文件导入 JSON", systemImage: "folder")
+                }
             }
         }
-        .padding(.top, 24)
     }
 
     @ToolbarContentBuilder

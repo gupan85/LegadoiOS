@@ -17,18 +17,27 @@ struct WelcomeView: View {
     ]
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+        List {
+            Section {
                 hero
-                featureList
-                iconGallery
-                disclaimer
-                actionButton
+                    .legadoClearEmptyRow()
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 12)
-            .padding(.bottom, 28)
+            Section("你可以用它做什么") {
+                featureList
+            }
+            Section {
+                iconGallery
+                    .legadoClearEmptyRow()
+            }
+            Section {
+                disclaimer
+            }
+            Section {
+                actionButton
+                    .legadoClearEmptyRow()
+            }
         }
+        .legadoEmptyStateList(theme)
         .background(theme.background.ignoresSafeArea())
         .navigationTitle("欢迎页")
         .navigationBarTitleDisplayMode(.inline)
@@ -38,7 +47,6 @@ struct WelcomeView: View {
     private var hero: some View {
         VStack(spacing: 10) {
             AppIconPreviewView(option: AppIconCatalog.all[0], size: 96)
-                .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
             Text("阅读")
                 .font(.largeTitle.weight(.bold))
                 .foregroundStyle(theme.textPrimary)
@@ -54,30 +62,24 @@ struct WelcomeView: View {
     }
 
     private var featureList: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("你可以用它做什么")
-                .font(.headline)
-                .foregroundStyle(theme.textPrimary)
-            ForEach(Array(features.enumerated()), id: \.offset) { _, feature in
-                LegadoGlassCard(cornerRadius: 16) {
-                    HStack(alignment: .top, spacing: 12) {
-                        Image(systemName: feature.icon)
-                            .font(.title3)
-                            .foregroundStyle(theme.accent)
-                            .frame(width: 28)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(feature.title)
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(theme.textPrimary)
-                            Text(feature.detail)
-                                .font(.caption)
-                                .foregroundStyle(theme.textSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer(minLength: 0)
-                    }
+        ForEach(Array(features.enumerated()), id: \.offset) { _, feature in
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: feature.icon)
+                    .font(.title3)
+                    .foregroundStyle(theme.accent)
+                    .frame(width: 28)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(feature.title)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(theme.textPrimary)
+                    Text(feature.detail)
+                        .font(.footnote)
+                        .foregroundStyle(theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
+                Spacer(minLength: 0)
             }
+            .padding(.vertical, 2)
         }
     }
 
@@ -105,21 +107,19 @@ struct WelcomeView: View {
     }
 
     private var disclaimer: some View {
-        LegadoGlassCard(cornerRadius: 16) {
-            VStack(alignment: .leading, spacing: 6) {
-                Label("免责声明", systemImage: "exclamationmark.shield")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(theme.textPrimary)
-                Text("阅读（LegadoiOS）是规则驱动的阅读工具，不内置任何书籍内容、书源或密钥。所有书源、订阅源均由用户自行导入，内容来自第三方站点，应用不对其合法性、准确性或可用性负责。请确保导入与使用行为符合当地法律法规及目标站点的使用条款。")
-                    .font(.caption)
-                    .foregroundStyle(theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text("本项目参考 Legado（GPL-3.0）的公开规则格式与功能设计，按 GPL-3.0 许可开源。")
-                    .font(.caption2)
-                    .foregroundStyle(theme.textSecondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+        VStack(alignment: .leading, spacing: 8) {
+            Label("免责声明", systemImage: "exclamationmark.shield")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(theme.textPrimary)
+            Text("阅读（LegadoiOS）是规则驱动的阅读工具，不内置任何书籍内容、书源或密钥。所有书源、订阅源均由用户自行导入，内容来自第三方站点，应用不对其合法性、准确性或可用性负责。请确保导入与使用行为符合当地法律法规及目标站点的使用条款。")
+                .font(.footnote)
+                .foregroundStyle(theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("本项目参考 Legado（GPL-3.0）的公开规则格式与功能设计，按 GPL-3.0 许可开源。")
+                .font(.caption)
+                .foregroundStyle(theme.textSecondary)
         }
+        .padding(.vertical, 4)
         .accessibilityIdentifier("welcome.disclaimer")
     }
 
@@ -147,36 +147,22 @@ struct WelcomeView: View {
     }
 }
 
-/// 书架空态欢迎横幅：首次使用（未确认免责声明）时显示，点击进入欢迎页。
+/// 书架空态欢迎行：原生 NavigationLink（置于分组 List 中自动获得圆角行背景、右端系统箭头与点击态）。
+/// 仅在未确认免责声明时由书架空态条件挂载。
 struct WelcomeBanner: View {
-    @Environment(AppEnvironment.self) private var app
-    @Environment(\.legadoTheme) private var theme
-    let onOpen: () -> Void
-
     var body: some View {
-        if !app.settings.disclaimerAccepted {
-            LegadoGlassCard(cornerRadius: 18) {
-                Button(action: onOpen) {
-                    HStack(spacing: 12) {
-                        AppIconPreviewView(option: AppIconCatalog.all[0], size: 44)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("欢迎使用阅读")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(theme.textPrimary)
-                            Text("首次使用请查看功能介绍与免责声明")
-                                .font(.caption)
-                                .foregroundStyle(theme.textSecondary)
-                        }
-                        Spacer(minLength: 4)
-                        Image(systemName: "chevron.right")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(theme.textSecondary)
-                    }
-                    .contentShape(Rectangle())
+        NavigationLink(value: AppRoute.welcome) {
+            HStack(spacing: 12) {
+                AppIconPreviewView(option: AppIconCatalog.all[0], size: 40)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("欢迎使用阅读")
+                        .font(.subheadline.weight(.medium))
+                    Text("首次使用请查看功能介绍与免责声明")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("welcome.banner")
             }
         }
+        .accessibilityIdentifier("welcome.banner")
     }
 }

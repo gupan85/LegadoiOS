@@ -41,14 +41,16 @@ struct RuleSubListView: View {
                     ContentUnavailableView {
                         Label("还没有规则订阅", systemImage: "clock.arrow.trianglehead.2.counterclockwise.rotate.90")
                     } description: {
-                        Text("规则订阅会定期抓取远端 JSON，把新的书源、订阅源或替换规则同步到本地。点击右上角「新增」创建。")
-                    } actions: {
-                        Button("新建规则订阅") { showNew = true }
-                            .buttonStyle(.borderedProminent)
-                            .tint(theme.accent)
+                        Text("规则订阅会定期抓取远端 JSON，把新的书源、订阅源或替换规则同步到本地。点击下方「新建规则订阅」创建。")
                     }
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
+                    .legadoClearEmptyRow()
+                }
+                Section {
+                    Button {
+                        showNew = true
+                    } label: {
+                        Label("新建规则订阅", systemImage: "plus")
+                    }
                 }
             } else {
                 Section {

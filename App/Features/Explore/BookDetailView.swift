@@ -54,7 +54,10 @@ struct BookDetailView: View {
                     }
                 }
                 if let errorMessage {
-                    errorCard(errorMessage)
+                    LegadoLoadErrorView(title: "详情加载失败", message: errorMessage) {
+                        didLoad = false
+                        Task { await loadInfo() }
+                    }
                 }
                 actionButtons
                 introCard
@@ -121,26 +124,6 @@ struct BookDetailView: View {
                 }
             }
             Spacer(minLength: 0)
-        }
-    }
-
-    private func errorCard(_ message: String) -> some View {
-        LegadoGlassCard(cornerRadius: 20) {
-            VStack(alignment: .leading, spacing: 8) {
-                Label("详情加载失败", systemImage: "exclamationmark.triangle")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(theme.accent)
-                Text(message)
-                    .font(.footnote)
-                    .foregroundStyle(theme.textPrimary)
-                    .textSelection(.enabled)
-                Button("重试") {
-                    didLoad = false
-                    Task { await loadInfo() }
-                }
-                .buttonStyle(.bordered)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 

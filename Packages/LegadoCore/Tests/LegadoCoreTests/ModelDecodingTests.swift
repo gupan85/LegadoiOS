@@ -24,6 +24,10 @@ struct ModelDecodingTests {
         #expect(config.textFullJustify == true)
         #expect(config.textBottomJustify == false)
         #expect(config.pageAnimEInk == 4)
+        #expect(config.paddingLeft == 20)
+        #expect(config.paddingRight == 20)
+        #expect(ReadConfig().paddingLeft == 20)
+        #expect(ReadConfig().paddingRight == 20)
     }
 
     @Test("ReadConfig 夜间页眉页脚配色缺失时回退夜间默认值并可往返")

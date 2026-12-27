@@ -69,25 +69,48 @@ public struct LegadoManageChip: View {
     @Environment(\.legadoTheme) private var theme
     let title: String
     let selected: Bool
+    let systemImage: String?
+    let count: Int?
     let identifier: String?
     let action: () -> Void
 
-    public init(_ title: String, selected: Bool, identifier: String? = nil, action: @escaping () -> Void) {
+    public init(
+        _ title: String,
+        selected: Bool,
+        systemImage: String? = nil,
+        count: Int? = nil,
+        identifier: String? = nil,
+        action: @escaping () -> Void
+    ) {
         self.title = title
         self.selected = selected
+        self.systemImage = systemImage
+        self.count = count
         self.identifier = identifier
         self.action = action
     }
 
     public var body: some View {
         Button(action: action) {
-            Text(title)
-                .font(.footnote.weight(selected ? .semibold : .regular))
-                .foregroundStyle(selected ? Color.white : theme.textPrimary)
-                .padding(.horizontal, LegadoManageMetrics.chipHorizontalPadding)
-                .padding(.vertical, LegadoManageMetrics.chipVerticalPadding)
-                .background(selected ? theme.accent : theme.surfaceElevated, in: .capsule)
-                .overlay(Capsule().strokeBorder(theme.separator, lineWidth: selected ? 0 : 0.5))
+            HStack(spacing: LegadoManageMetrics.chipInnerSpacing) {
+                if let systemImage {
+                    Image(systemName: systemImage)
+                }
+                Text(title)
+                    .lineLimit(1)
+                if let count {
+                    Text("\(count)")
+                        .font(.caption2.monospacedDigit())
+                        .opacity(0.7)
+                }
+            }
+            .font(.footnote.weight(selected ? .semibold : .regular))
+            .foregroundStyle(selected ? Color.white : theme.textPrimary)
+            .padding(.horizontal, LegadoManageMetrics.chipHorizontalPadding)
+            .padding(.vertical, LegadoManageMetrics.chipVerticalPadding)
+            .frame(minHeight: LegadoManageMetrics.chipMinHeight)
+            .background(selected ? theme.accent : theme.surfaceElevated, in: .capsule)
+            .overlay(Capsule().strokeBorder(theme.separator, lineWidth: selected ? 0 : 0.5))
         }
         .buttonStyle(.plain)
         .modifier(OptionalIdentifierModifier(identifier: identifier))

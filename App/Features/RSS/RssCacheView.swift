@@ -139,7 +139,7 @@ struct RssCacheView: View {
             } label: {
                 Label("清空全部文章缓存", systemImage: "trash")
             }
-            .legadoDestructiveAction()
+            .legadoInlineDestructiveAction()
             .disabled(isWorking || stats.articleCount == 0)
             .accessibilityIdentifier("rssCache.clearArticles")
             Button(role: .destructive) {
@@ -147,7 +147,7 @@ struct RssCacheView: View {
             } label: {
                 Label("清空阅读记录", systemImage: "clock.arrow.circlepath")
             }
-            .legadoDestructiveAction()
+            .legadoInlineDestructiveAction()
             .disabled(isWorking || stats.readRecordCount == 0)
             .accessibilityIdentifier("rssCache.clearRecords")
         }

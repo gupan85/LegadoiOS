@@ -423,104 +423,66 @@ private struct ReaderChrome: View {
     }
 
     private var topBar: some View {
-        HStack(spacing: 10) {
-            Button(action: onClose) {
-                Image(systemName: "chevron.left")
-                    .font(.body.weight(.semibold))
-                    .frame(width: 38, height: 38)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(theme.accent)
-            .accessibilityLabel("返回")
-            .accessibilityIdentifier("reader.back")
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(model.book.name.isEmpty ? "阅读" : model.book.name)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(theme.textPrimary)
-                    .lineLimit(1)
-                Text(model.chapterTitle.isEmpty ? "第 \(model.chapterIndex + 1) 章" : model.chapterTitle)
-                    .font(.caption)
-                    .foregroundStyle(theme.textSecondary)
-                    .lineLimit(1)
-            }
+        HStack(spacing: 0) {
+            ReaderGlassCircleButton(
+                systemImage: "chevron.left",
+                label: "返回",
+                id: "reader.back",
+                iconSize: 18,
+                iconWeight: .semibold,
+                action: onClose
+            )
             Spacer(minLength: 8)
-            topBarButton("highlighter", label: "标注", id: "reader.highlights") {
-                model.openSheet(.highlights)
-            }
-            topBarButton(
-                model.currentPageHasBookmark ? "bookmark.fill" : "bookmark",
-                label: model.currentPageHasBookmark ? "移除书签" : "添加书签",
-                id: "reader.bookmark.toggle",
-                color: model.currentPageHasBookmark ? theme.accent : nil
-            ) {
-                model.toggleBookmark()
-            }
-            topBarButton("magnifyingglass", label: "搜索", id: "reader.search") {
-                model.openSheet(.search)
-            }
-            Menu {
-                Button {
-                    model.toggleAutoPage()
-                } label: {
-                    Label(model.isAutoPaging ? "停止自动翻页" : "自动翻页", systemImage: model.isAutoPaging ? "pause.circle" : "play.circle")
+            ReaderGlassCapsule {
+                ReaderGlassCapsuleButton(
+                    systemImage: model.currentPageHasBookmark ? "bookmark.fill" : "bookmark",
+                    label: model.currentPageHasBookmark ? "移除书签" : "添加书签",
+                    id: "reader.bookmark.toggle"
+                ) {
+                    model.toggleBookmark()
                 }
-                .accessibilityIdentifier("reader.autoPage")
-                Button {
-                    model.toggleParagraphMode()
-                } label: {
-                    Label("段落模式", systemImage: "list.bullet.below.rectangle")
-                }
-                .accessibilityIdentifier("reader.paragraphMode")
-                // 「本书备忘」「段落评论」的菜单入口暂时隐藏，相关状态、面板与持久化实现均保留。
-                Button {
-                    model.openSheet(.replace)
-                } label: {
-                    Label("替换净化", systemImage: "wand.and.stars")
-                }
-                .accessibilityIdentifier("reader.replace")
-                if !model.book.isLocal {
-                    Button {
-                        onChangeSource()
-                    } label: {
-                        Label("更换书源", systemImage: "arrow.triangle.2.circlepath")
-                    }
-                    .accessibilityIdentifier("reader.changeSource")
-                }
-            } label: {
-                Image(systemName: "ellipsis.circle")
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(theme.textPrimary)
-                    .frame(width: 38, height: 38)
-                    .contentShape(Rectangle())
+                moreMenu
             }
-            .accessibilityLabel("更多")
-            .accessibilityIdentifier("reader.more")
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
     }
 
-    /// 顶栏右侧图标按钮：统一 38×38、medium 图标与主题前景色，书签等可按需覆盖颜色。
-    private func topBarButton(
-        _ systemImage: String,
-        label: String,
-        id: String,
-        color: Color? = nil,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.body.weight(.medium))
-                .foregroundStyle(color ?? theme.textPrimary)
-                .frame(width: 38, height: 38)
+    private var moreMenu: some View {
+        Menu {
+            Button {
+                model.toggleAutoPage()
+            } label: {
+                Label(model.isAutoPaging ? "停止自动翻页" : "自动翻页", systemImage: model.isAutoPaging ? "pause.circle" : "play.circle")
+            }
+            .accessibilityIdentifier("reader.autoPage")
+            Button {
+                model.toggleParagraphMode()
+            } label: {
+                Label("段落模式", systemImage: "list.bullet.below.rectangle")
+            }
+            .accessibilityIdentifier("reader.paragraphMode")
+            Divider()
+            Button {
+                model.openSheet(.highlights)
+            } label: {
+                Label("标注笔记", systemImage: "highlighter")
+            }
+            .accessibilityIdentifier("reader.highlights")
+            // 「本书备忘」「段落评论」的菜单入口暂时隐藏，相关状态、面板与持久化实现均保留。
+            Button {
+                model.openSheet(.replace)
+            } label: {
+                Label("替换净化", systemImage: "wand.and.stars")
+            }
+            .accessibilityIdentifier("reader.replace")
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(theme.accent)
+                .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-        .accessibilityIdentifier(id)
+        .accessibilityLabel("更多")
+        .accessibilityIdentifier("reader.more")
     }
 
     private var bottomBar: some View {
@@ -532,7 +494,27 @@ private struct ReaderChrome: View {
                 sliderID: "reader.chapterProgress",
                 sliderLabel: "本章进度",
                 onSeek: { model.jumpToPage($0, persist: false) },
-                onSeekEnded: { Task { await model.persistProgressNow() } }
+                onSeekEnded: { Task { await model.persistProgressNow() } },
+                leading: {
+                    ReaderProgressStepButton(
+                        systemImage: "chevron.left",
+                        label: "上一章",
+                        id: "reader.prevChapter",
+                        enabled: model.chapterIndex > 0
+                    ) {
+                        model.goPrevChapter()
+                    }
+                },
+                trailing: {
+                    ReaderProgressStepButton(
+                        systemImage: "chevron.right",
+                        label: "下一章",
+                        id: "reader.nextChapter",
+                        enabled: model.chapterIndex + 1 < model.chapters.count
+                    ) {
+                        model.goNextChapter()
+                    }
+                }
             )
 
             playbackRow
@@ -542,33 +524,37 @@ private struct ReaderChrome: View {
                 .frame(height: 0.5)
 
             ReaderToolRow {
-                ReaderBottomToolButton("上一章", systemImage: "chevron.left.2", id: "reader.prevChapter", enabled: model.chapterIndex > 0) {
-                    model.goPrevChapter()
-                }
                 ReaderBottomToolButton("目录", systemImage: "list.bullet", id: "reader.toc") { model.openSheet(.toc) }
                 ReaderBottomToolButton("书签", systemImage: "bookmark", id: "reader.bookmarks") { model.openSheet(.bookmarks) }
+                ReaderBottomToolButton("搜索", systemImage: "magnifyingglass", id: "reader.search") { model.openSheet(.search) }
                 ReaderBottomToolButton("进度", systemImage: "slider.horizontal.3", id: "reader.progress") { model.openSheet(.progress) }
                 ReaderBottomToolButton("排版", systemImage: "textformat.size", id: "reader.settings") { model.openSheet(.settings) }
-                ReaderBottomToolButton("下一章", systemImage: "chevron.right.2", id: "reader.nextChapter", enabled: model.chapterIndex + 1 < model.chapters.count) {
-                    model.goNextChapter()
+                ReaderBottomToolButton(
+                    "换源",
+                    systemImage: "arrow.triangle.2.circlepath",
+                    id: "reader.changeSource",
+                    enabled: !model.book.isLocal
+                ) {
+                    onChangeSource()
                 }
             }
         }
     }
 
-    /// 播放控制行：停止（左端弱化）— 上一章/上一句/播放暂停/下一句/下一章（居中成组）— 朗读设置。
+    /// 播放控制行：停止 — 上一章/上一句/播放暂停/下一句/下一章（居中成组）— 朗读设置。
+    /// 除播放/暂停外，各控制按钮点击区不得小于停止与朗读设置的 40×48。
     private var playbackRow: some View {
         let aloud = model.app.readAloud
         return HStack(spacing: 0) {
-            transportButton("stop.fill", label: "停止", id: "reader.aloud.stop", enabled: model.isReadAloudActive, fontSize: 20, width: 40, muted: true) {
+            transportButton("stop.fill", label: "停止", id: "reader.aloud.stop", enabled: model.isReadAloudActive, fontSize: 20, width: 40) {
                 model.stopReadAloud()
             }
-            Spacer(minLength: 4)
-            HStack(spacing: 2) {
-                transportButton("backward.end.fill", label: "上一章", id: "reader.aloud.prevChapter", enabled: model.isReadAloudActive && aloud.canGoPrevChapter, fontSize: 26, width: 42) {
+            Spacer(minLength: 0)
+            HStack(spacing: 4) {
+                transportButton("backward.end.fill", label: "上一章", id: "reader.aloud.prevChapter", enabled: model.isReadAloudActive && aloud.canGoPrevChapter, fontSize: 22, width: 40) {
                     aloud.previousChapter()
                 }
-                transportButton("backward.frame.fill", label: "上一句", id: "reader.aloud.prevSentence", enabled: model.isReadAloudActive && aloud.canGoPrevItem, fontSize: 26, width: 42) {
+                transportButton("backward.frame.fill", label: "上一句", id: "reader.aloud.prevSentence", enabled: model.isReadAloudActive && aloud.canGoPrevItem, fontSize: 22, width: 40) {
                     _ = aloud.previousSentence()
                 }
                 transportButton(
@@ -576,21 +562,21 @@ private struct ReaderChrome: View {
                     label: model.isReadAloudPlaying ? "暂停" : "播放",
                     id: "reader.aloud.playPause",
                     enabled: true,
-                    fontSize: 35,
+                    fontSize: 30,
                     weight: .semibold,
-                    width: 52,
-                    height: 52
+                    width: 48,
+                    height: 48
                 ) {
                     model.handleReadAloudPlayPause()
                 }
-                transportButton("forward.frame.fill", label: "下一句", id: "reader.aloud.nextSentence", enabled: model.isReadAloudActive && aloud.canGoNextItem, fontSize: 26, width: 42) {
+                transportButton("forward.frame.fill", label: "下一句", id: "reader.aloud.nextSentence", enabled: model.isReadAloudActive && aloud.canGoNextItem, fontSize: 22, width: 40) {
                     _ = aloud.nextSentence()
                 }
-                transportButton("forward.end.fill", label: "下一章", id: "reader.aloud.nextChapter", enabled: model.isReadAloudActive && aloud.canGoNextChapter, fontSize: 26, width: 42) {
+                transportButton("forward.end.fill", label: "下一章", id: "reader.aloud.nextChapter", enabled: model.isReadAloudActive && aloud.canGoNextChapter, fontSize: 22, width: 40) {
                     aloud.nextChapter()
                 }
             }
-            Spacer(minLength: 4)
+            Spacer(minLength: 0)
             transportButton("waveform", label: "朗读", id: "reader.readAloud", enabled: true, fontSize: 20, width: 40, active: model.isReadAloudPlaying) {
                 model.openSheet(.readAloud)
             }
@@ -607,13 +593,12 @@ private struct ReaderChrome: View {
         width: CGFloat = 44,
         height: CGFloat = 48,
         active: Bool = false,
-        muted: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.system(size: fontSize, weight: weight))
-                .foregroundStyle(active ? theme.accent : (enabled ? (muted ? theme.textSecondary : theme.textPrimary) : theme.textSecondary.opacity(0.45)))
+                .foregroundStyle(active ? theme.accent : (enabled ? theme.textPrimary : theme.textSecondary.opacity(0.45)))
                 .frame(width: width, height: height)
                 .contentShape(Rectangle())
         }

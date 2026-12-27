@@ -94,9 +94,10 @@ struct WebDAVView: View {
                         Task { await app.refreshWebDavRemoteBackups() }
                     }
                     Spacer()
-                    Button("清理旧备份") {
+                    Button("清理旧备份", role: .destructive) {
                         Task { await app.pruneWebDavBackups() }
                     }
+                    .legadoInlineDestructiveAction()
                 }
                 ForEach(app.webDavRemoteBackups.filter { !$0.isDirectory }) { resource in
                     HStack {

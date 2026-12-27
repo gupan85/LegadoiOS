@@ -329,9 +329,9 @@ struct ReaderReviewSheet: View {
                     } label: {
                         Image(systemName: "trash")
                             .font(.caption)
-                            .foregroundStyle(theme.textSecondary)
                     }
                     .buttonStyle(.plain)
+                    .legadoInlineDestructiveAction()
                     .disabled(review.actionBusy)
                     .accessibilityLabel("删除评论")
                     .accessibilityIdentifier("review.delete.\(item.displayID)")

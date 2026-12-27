@@ -77,9 +77,6 @@ struct BookshelfView: View {
     @State private var isImportingFile = false
     @State private var showFileImporter = false
 
-    @ScaledMetric(relativeTo: .footnote) private var summaryTopSpacing: CGFloat = 4
-    @ScaledMetric(relativeTo: .footnote) private var summaryBottomSpacing: CGFloat = 4
-
     /// 兼容历史存储值 grid2/grid3：除 list 外均按网格渲染，切换布局后即写回标准 rawValue。
     private var layout: BookshelfLayout {
         layoutRaw == BookshelfLayout.list.rawValue ? .list : .grid
@@ -108,9 +105,6 @@ struct BookshelfView: View {
                 VStack(spacing: 0) {
                     if !app.books.isEmpty {
                         groupBar
-                    }
-                    if !visibleBooks.isEmpty {
-                        summaryBar
                     }
                     content
                 }
@@ -266,29 +260,18 @@ struct BookshelfView: View {
 
     private var groupBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                groupChip(title: "全部", count: app.books.count, selected: filter == .all) {
+            HStack(spacing: LegadoManageMetrics.chipSpacing) {
+                LegadoManageChip("全部", selected: filter == .all, count: app.books.count, identifier: "bookshelf.group.all") {
                     filter = .all
                 }
-                .accessibilityIdentifier("bookshelf.group.all")
                 if !app.bookGroups.isEmpty {
-                    groupChip(
-                        title: "默认",
-                        count: app.books.filter { $0.group == 0 }.count,
-                        selected: filter == .group(0)
-                    ) {
+                    LegadoManageChip("默认", selected: filter == .group(0), count: app.books.filter { $0.group == 0 }.count, identifier: "bookshelf.group.0") {
                         filter = .group(0)
                     }
-                    .accessibilityIdentifier("bookshelf.group.0")
                     ForEach(sortedGroups) { group in
-                        groupChip(
-                            title: group.groupName,
-                            count: app.books.filter { $0.group == group.groupId }.count,
-                            selected: filter == .group(group.groupId)
-                        ) {
+                        LegadoManageChip(group.groupName, selected: filter == .group(group.groupId), count: app.books.filter { $0.group == group.groupId }.count, identifier: "bookshelf.group.\(group.groupId)") {
                             filter = .group(group.groupId)
                         }
-                        .accessibilityIdentifier("bookshelf.group.\(group.groupId)")
                         .contextMenu {
                             Button(role: .destructive) {
                                 groupToDelete = group
@@ -304,50 +287,20 @@ struct BookshelfView: View {
                     showCreateGroup = true
                 } label: {
                     Label("新建分组", systemImage: "plus")
-                        .font(.caption.weight(.medium))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
+                        .font(.footnote.weight(.medium))
+                        .padding(.horizontal, LegadoManageMetrics.chipHorizontalPadding)
+                        .padding(.vertical, LegadoManageMetrics.chipVerticalPadding)
+                        .frame(minHeight: LegadoManageMetrics.chipMinHeight)
                         .foregroundStyle(theme.accent)
-                        .background(theme.surface, in: Capsule())
+                        .background(theme.surfaceElevated, in: Capsule())
                         .overlay(Capsule().strokeBorder(theme.separator, lineWidth: 0.5))
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("bookshelf.group.new")
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, LegadoLayoutMetrics.contentHorizontalInset)
             .padding(.vertical, 8)
         }
-    }
-
-    private func groupChip(title: String, count: Int, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 4) {
-                Text(title)
-                    .lineLimit(1)
-                Text("\(count)")
-                    .font(.caption2.monospacedDigit())
-                    .opacity(0.7)
-            }
-            .font(.caption.weight(selected ? .semibold : .regular))
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .foregroundStyle(selected ? Color.white : theme.textPrimary)
-            .background(selected ? theme.accent : theme.surface, in: Capsule())
-            .overlay(Capsule().strokeBorder(selected ? Color.clear : theme.separator, lineWidth: 0.5))
-        }
-        .buttonStyle(.plain)
-    }
-
-    // MARK: - Summary
-
-    private var summaryBar: some View {
-        Text("共 \(visibleBooks.count) 本藏书 · 书源 \(app.bookSourceCount) 个")
-            .font(.caption)
-            .foregroundStyle(theme.textSecondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 16)
-            .padding(.top, summaryTopSpacing)
-            .padding(.bottom, summaryBottomSpacing)
     }
 
     // MARK: - Content
@@ -380,7 +333,7 @@ struct BookshelfView: View {
                     bookCard(book)
                 }
             }
-            .padding(.horizontal, BookGridMetrics.spacing)
+            .padding(.horizontal, LegadoLayoutMetrics.contentHorizontalInset)
             .padding(.bottom, 28)
         }
         .refreshable { await app.refreshBooks() }
@@ -389,8 +342,7 @@ struct BookshelfView: View {
     private var listContent: some View {
         List {
             Section {
-                ForEach(visibleBooks.indices, id: \.self) { index in
-                    let book = visibleBooks[index]
+                ForEach(visibleBooks) { book in
                     Button {
                         handleBookTap(book)
                     } label: {
@@ -398,7 +350,7 @@ struct BookshelfView: View {
                             book: book,
                             isEditing: editMode.isEditing,
                             isSelected: selection.contains(book.bookUrl),
-                            showsSeparator: index < visibleBooks.count - 1
+                            showsSeparator: book.bookUrl != visibleBooks.last?.bookUrl
                         )
                     }
                     .buttonStyle(.plain)
@@ -488,91 +440,79 @@ struct BookshelfView: View {
 
     // MARK: - Empty state
 
+    /// 空书架使用原生分组 List：标题说明透明行呈现，操作入口为系统原生列表行，欢迎条为原生 NavigationLink 行。
     private var emptyState: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                if let error = app.storeError {
-                    LegadoGlassCard {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Label("数据库打开失败", systemImage: "exclamationmark.triangle")
-                                .font(.headline)
-                                .foregroundStyle(theme.accent)
-                            Text(error)
-                                .font(.footnote)
-                                .foregroundStyle(theme.textSecondary)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+        List {
+            if !app.settings.disclaimerAccepted {
+                Section {
+                    WelcomeBanner()
+                }
+            }
+            if let error = app.storeError {
+                Section {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Label("数据库打开失败", systemImage: "exclamationmark.triangle")
+                            .font(.headline)
+                            .foregroundStyle(theme.accent)
+                        Text(error)
+                            .font(.footnote)
+                            .foregroundStyle(theme.textSecondary)
                     }
                 }
-                WelcomeBanner {
-                    path.append(AppRoute.welcome)
-                }
+            }
+
+            Section {
                 ContentUnavailableView {
                     Label("书架还是空的", systemImage: "books.vertical")
                 } description: {
                     Text("导入本地 TXT/EPUB/PDF/MOBI/AZW3/UMD 书籍，或导入书源后从「发现」搜索想读的书并加入书架。")
-                } actions: {
-                    Button {
-                        showFileImporter = true
-                    } label: {
-                        Label("导入本地书籍（TXT/EPUB/PDF/MOBI/UMD）", systemImage: "square.and.arrow.down")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(theme.accent)
-                    .accessibilityIdentifier("bookshelf.empty.importLocal")
-
-                    if isUITestRun {
-                        Button {
-                            Task { await importFormatSamples() }
-                        } label: {
-                            Label("导入格式样书", systemImage: "doc.on.doc")
-                        }
-                        .buttonStyle(.bordered)
-                        .accessibilityIdentifier("bookshelf.empty.importFormats")
-
-                        Button {
-                            Task { await importTestSample() }
-                        } label: {
-                            Label("导入测试书", systemImage: "wand.and.stars")
-                        }
-                        .buttonStyle(.bordered)
-                        .accessibilityIdentifier("bookshelf.empty.importSample")
-                    }
-
-                    HStack(spacing: 12) {
-                        Button("管理书源") {
-                            path.append(AppRoute.sourceList)
-                        }
-                        .buttonStyle(.bordered)
-                        Button {
-                            Task { await importBundled() }
-                        } label: {
-                            if isImportingBundled {
-                                ProgressView()
-                            } else {
-                                Text("导入内置书源")
-                            }
-                        }
-                        .buttonStyle(.bordered)
-                        .disabled(isImportingBundled)
-                    }
                 }
-                .padding(.top, 40)
-
-                LegadoGlassCard {
-                    HStack(spacing: 20) {
-                        StatBadge(title: "藏书", value: "\(app.bookCount)", systemImage: "book.closed")
-                        Divider().frame(height: 32)
-                        StatBadge(title: "书源", value: "\(app.bookSourceCount)", systemImage: "square.stack.3d.up")
-                        Divider().frame(height: 32)
-                        StatBadge(title: "分组", value: "\(app.bookGroups.count)", systemImage: "folder")
-                    }
-                }
+                .legadoClearEmptyRow()
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .padding(.bottom, 24)
+
+            Section {
+                Button {
+                    showFileImporter = true
+                } label: {
+                    Label("导入本地书籍", systemImage: "square.and.arrow.down")
+                }
+                .accessibilityIdentifier("bookshelf.empty.importLocal")
+
+                if isUITestRun {
+                    Button {
+                        Task { await importFormatSamples() }
+                    } label: {
+                        Label("导入格式样书", systemImage: "doc.on.doc")
+                    }
+                    .accessibilityIdentifier("bookshelf.empty.importFormats")
+
+                    Button {
+                        Task { await importTestSample() }
+                    } label: {
+                        Label("导入测试书", systemImage: "wand.and.stars")
+                    }
+                    .accessibilityIdentifier("bookshelf.empty.importSample")
+                }
+
+                Button {
+                    path.append(AppRoute.sourceList)
+                } label: {
+                    Label("管理书源", systemImage: "square.stack.3d.up")
+                }
+
+                Button {
+                    Task { await importBundled() }
+                } label: {
+                    if isImportingBundled {
+                        ProgressView()
+                    } else {
+                        Label("导入内置示例书源", systemImage: "arrow.down.circle")
+                    }
+                }
+                .disabled(isImportingBundled)
+            }
         }
+        .legadoEmptyStateList(theme)
     }
 
     private var importingOverlay: some View {
@@ -682,7 +622,7 @@ struct BookshelfView: View {
                 Button {
                     Task { await importBundled() }
                 } label: {
-                    Label("导入内置书源", systemImage: "shippingbox")
+                    Label("导入内置示例书源", systemImage: "shippingbox")
                 }
                 Button {
                     Task { await app.refreshBooks() }
@@ -1020,28 +960,6 @@ private struct BookRow: View {
     }
 }
 
-private struct StatBadge: View {
-    let title: String
-    let value: String
-    let systemImage: String
-    @Environment(\.legadoTheme) private var theme
-
-    var body: some View {
-        VStack(spacing: 4) {
-            Image(systemName: systemImage)
-                .font(.subheadline)
-                .foregroundStyle(theme.primary)
-            Text(value)
-                .font(.title3.weight(.semibold).monospacedDigit())
-                .foregroundStyle(theme.textPrimary)
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(theme.textSecondary)
-        }
-        .frame(maxWidth: .infinity)
-    }
-}
-
 @MainActor
 @Observable
 final class BookshelfBatchBridge {
@@ -1060,19 +978,19 @@ struct BookshelfBatchBarContent: View {
     let bridge: BookshelfBatchBridge
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: LegadoAccessoryBarMetrics.rowSpacing) {
             Button(bridge.isAllSelected ? "取消全选" : "全选") {
                 bridge.onToggleSelectAll()
             }
             .buttonStyle(.plain)
-            .font(.footnote.weight(.semibold))
+            .font(LegadoAccessoryBarMetrics.actionFont.weight(.semibold))
             .foregroundStyle(theme.accent)
             .lineLimit(1)
-            .frame(minHeight: 44)
+            .frame(minHeight: LegadoAccessoryBarMetrics.minButtonHeight)
             .accessibilityIdentifier("bookshelf.selectAll")
 
             Text("已选 \(bridge.selectedCount) 本")
-                .font(.footnote)
+                .font(LegadoAccessoryBarMetrics.detailFont)
                 .foregroundStyle(theme.textSecondary)
                 .lineLimit(1)
                 .fixedSize()
@@ -1086,29 +1004,28 @@ struct BookshelfBatchBarContent: View {
                 }
             } label: {
                 Label("移动", systemImage: "folder")
-                    .font(.footnote.weight(.medium))
-                    .frame(minHeight: 44)
+                    .font(LegadoAccessoryBarMetrics.actionFont.weight(.medium))
+                    .frame(minHeight: LegadoAccessoryBarMetrics.minButtonHeight)
             }
             .tint(theme.accent)
             .disabled(bridge.selectedCount == 0)
             .accessibilityIdentifier("bookshelf.moveMenu")
 
-            Button {
+            Button(role: .destructive) {
                 bridge.onRemoveSelected()
             } label: {
                 Image(systemName: "trash")
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(Color.red.opacity(bridge.selectedCount > 0 ? 1 : 0.35))
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .legadoInlineDestructiveAction()
             .disabled(bridge.selectedCount == 0)
             .accessibilityLabel("移出")
             .accessibilityIdentifier("bookshelf.removeSelected")
         }
-        .padding(.leading, 16)
-        .padding(.trailing, 6)
+        .padding(.horizontal, LegadoAccessoryBarMetrics.horizontalPadding)
     }
 }
 

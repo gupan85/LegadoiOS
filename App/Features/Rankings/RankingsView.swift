@@ -29,7 +29,7 @@ struct RankingsView: View {
                         content
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, LegadoLayoutMetrics.contentHorizontalInset)
                 .padding(.top, 8)
                 .padding(.bottom, 24)
             }
@@ -95,7 +95,10 @@ struct RankingsView: View {
             .frame(maxWidth: .infinity)
             .padding(.top, 48)
         } else if let error = model.errorMessage, model.books.isEmpty {
-            errorCard(error)
+            LegadoLoadErrorView(message: error) {
+                model.retry(using: loader)
+            }
+            .padding(.top, 36)
         } else if model.books.isEmpty {
             ContentUnavailableView {
                 Label("该榜单暂无内容", systemImage: "chart.bar.xaxis")
@@ -130,50 +133,30 @@ struct RankingsView: View {
         }
     }
 
-    private func errorCard(_ message: String) -> some View {
-        LegadoGlassCard(cornerRadius: 20) {
-            VStack(alignment: .leading, spacing: 8) {
-                Label("加载失败", systemImage: "exclamationmark.triangle")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(theme.accent)
-                Text(message)
-                    .font(.footnote)
-                    .foregroundStyle(theme.textPrimary)
-                    .textSelection(.enabled)
-                Button("重试") {
-                    model.retry(using: loader)
-                }
-                .buttonStyle(.bordered)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
     private func refreshErrorBanner(_ message: String) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: "exclamationmark.triangle.fill")
+        GroupBox {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.footnote)
+                    .foregroundStyle(theme.accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("刷新失败，当前显示上次结果")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(theme.textPrimary)
+                    Text(message)
+                        .font(.caption)
+                        .foregroundStyle(theme.textSecondary)
+                        .lineLimit(2)
+                }
+                Spacer(minLength: 8)
+                Button("重试") {
+                    Task { await model.refresh(using: loader) }
+                }
                 .font(.footnote)
-                .foregroundStyle(theme.accent)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("刷新失败，当前显示上次结果")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(theme.textPrimary)
-                Text(message)
-                    .font(.caption)
-                    .foregroundStyle(theme.textSecondary)
-                    .lineLimit(2)
+                .buttonStyle(.bordered)
+                .controlSize(.small)
             }
-            Spacer(minLength: 8)
-            Button("重试") {
-                Task { await model.refresh(using: loader) }
-            }
-            .font(.footnote)
-            .buttonStyle(.bordered)
-            .controlSize(.small)
         }
-        .padding(12)
-        .background(theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(theme.separator, lineWidth: 0.5))
     }
 }
 

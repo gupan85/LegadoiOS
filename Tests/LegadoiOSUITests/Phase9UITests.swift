@@ -179,10 +179,19 @@ final class Phase9UITests: XCTestCase {
     private func scrollTo(_ element: XCUIElement, in app: XCUIApplication, maxSwipes: Int = 8) {
         let accessory = app.descendants(matching: .any)["accessory.continueReading"].firstMatch
         var swipes = 0
+        var lastSeenMinY: CGFloat?
         while swipes < maxSwipes {
             let limit = accessory.exists ? accessory.frame.minY - 8 : app.frame.height - 140
-            if element.exists && element.isHittable && element.frame.maxY <= limit { break }
-            if element.exists && element.frame.minY < 120 { app.swipeDown(velocity: .slow) } else { app.swipeUp(velocity: .slow) }
+            if element.exists {
+                lastSeenMinY = element.frame.minY
+                if element.isHittable && element.frame.maxY <= limit { break }
+            }
+            // 懒加载列表中目标滑出屏幕后 exists 为 false：按最后见到的位置反向回滚，避免朝一个方向越滑越远。
+            if element.exists ? element.frame.minY < 120 : (lastSeenMinY.map { $0 < 120 } ?? false) {
+                app.swipeDown(velocity: .slow)
+            } else {
+                app.swipeUp(velocity: .slow)
+            }
             swipes += 1
         }
     }

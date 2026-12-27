@@ -42,11 +42,8 @@ final class Phase4HighlightUITests: XCTestCase {
         anyElement(in: app, id: "reader.highlight.color.2").tap()
         XCTAssertTrue(waitForStatusContains(in: app, ".hl1.hr0", timeout: 8), "改色后标注数应保持 1")
 
-        // 打开标注页：显示原文与笔记
-        openMenu(in: app)
-        let highlightsButton = app.buttons["reader.highlights"].firstMatch
-        XCTAssertTrue(highlightsButton.waitForExistence(timeout: 5), "阅读菜单缺少标注入口")
-        highlightsButton.tap()
+        // 打开标注页（顶栏更多 → 标注笔记）：显示原文与笔记
+        openHighlightsSheet(in: app)
         XCTAssertTrue(app.navigationBars["标注 · 1"].waitForExistence(timeout: 8), "标注页未出现")
         let row = anyElement(in: app, prefix: "reader.highlight.row.")
         XCTAssertTrue(row.waitForExistence(timeout: 6), "标注页未显示标注行")
@@ -59,8 +56,7 @@ final class Phase4HighlightUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["标注 · 1"].waitForNonExistence(timeout: 6), "点击标注后面板未关闭")
 
         // 再次打开并删除标注
-        openMenu(in: app)
-        app.buttons["reader.highlights"].firstMatch.tap()
+        openHighlightsSheet(in: app)
         XCTAssertTrue(app.navigationBars["标注 · 1"].waitForExistence(timeout: 8), "标注页未再次出现")
         let deleteButton = anyElement(in: app, prefix: "reader.highlight.delete.")
         XCTAssertTrue(deleteButton.waitForExistence(timeout: 5), "缺少删除标注按钮")
@@ -102,8 +98,7 @@ final class Phase4HighlightUITests: XCTestCase {
         greenColor.tap()
         XCTAssertTrue(waitForStatusContains(in: app, ".hl1.hr0", timeout: 8), "双击选字后添加高亮失败")
 
-        openMenu(in: app)
-        app.buttons["reader.highlights"].firstMatch.tap()
+        openHighlightsSheet(in: app)
         XCTAssertTrue(app.navigationBars["标注 · 1"].waitForExistence(timeout: 8), "标注页未出现")
         let row = anyElement(in: app, prefix: "reader.highlight.row.")
         XCTAssertTrue(row.waitForExistence(timeout: 6), "缺少标注行")
@@ -182,8 +177,7 @@ final class Phase4HighlightUITests: XCTestCase {
         deleteMenu.tap()
         XCTAssertTrue(waitForStatusContains(in: app, ".hl0.hr0", timeout: 8), "部分选区删除未移除整条标注")
 
-        openMenu(in: app)
-        app.buttons["reader.highlights"].firstMatch.tap()
+        openHighlightsSheet(in: app)
         XCTAssertTrue(app.navigationBars["标注 · 0"].waitForExistence(timeout: 8), "标注页应显示 0 条标注")
         XCTAssertTrue(anyElement(in: app, id: "reader.highlights.empty").waitForExistence(timeout: 5), "标注页应显示空标注提示")
     }
@@ -217,8 +211,7 @@ final class Phase4HighlightUITests: XCTestCase {
         greenColor.tap()
         XCTAssertTrue(waitForStatusContains(in: app, ".hl1.hr0", timeout: 8), "长按选词添加高亮失败")
 
-        openMenu(in: app)
-        app.buttons["reader.highlights"].firstMatch.tap()
+        openHighlightsSheet(in: app)
         XCTAssertTrue(app.navigationBars["标注 · 1"].waitForExistence(timeout: 8), "标注页未出现")
         let row = anyElement(in: app, prefix: "reader.highlight.row.")
         XCTAssertTrue(row.waitForExistence(timeout: 6), "缺少标注行")
@@ -427,6 +420,18 @@ final class Phase4HighlightUITests: XCTestCase {
             }
         }
         XCTAssertTrue(app.buttons["reader.toc"].waitForExistence(timeout: 6), "阅读菜单未出现")
+    }
+
+    /// 标注笔记入口已移至顶栏「更多」菜单；菜单项 identifier 偶发丢失时按文案兜底。
+    @MainActor
+    private func openHighlightsSheet(in app: XCUIApplication) {
+        openMenu(in: app)
+        anyElement(in: app, id: "reader.more").tap()
+        let entry = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == %@ OR label == %@", "reader.highlights", "标注笔记"
+        )).firstMatch
+        XCTAssertTrue(entry.waitForExistence(timeout: 5), "更多菜单缺少标注笔记入口")
+        entry.tap()
     }
 
     @MainActor

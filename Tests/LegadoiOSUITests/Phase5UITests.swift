@@ -41,6 +41,12 @@ final class Phase5UITests: XCTestCase {
         XCTAssertFalse(nextSentence.isEnabled, "未朗读时下一句按钮应禁用")
         XCTAssertTrue(playPause.isEnabled && readAloudEntry.isEnabled)
         XCTAssertLessThan(playPause.frame.midY, app.buttons["reader.toc"].firstMatch.frame.minY, "播放控制行应位于底栏功能行上方")
+        // 除播放/暂停外，各控制按钮点击区不得小于停止与朗读设置的 40×48；播放/暂停略大。
+        for button in [nextChapter, nextSentence, stop, readAloudEntry] {
+            XCTAssertGreaterThanOrEqual(button.frame.width, 40, "播放控制按钮宽度不应小于 40")
+            XCTAssertGreaterThanOrEqual(button.frame.height, 48, "播放控制按钮高度不应小于 48")
+        }
+        XCTAssertGreaterThanOrEqual(playPause.frame.width, stop.frame.width, "播放/暂停按钮不应小于停止按钮")
 
         // 底栏播放 → 下一句
         playPause.tap()

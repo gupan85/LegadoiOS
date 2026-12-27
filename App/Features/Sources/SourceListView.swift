@@ -43,11 +43,7 @@ struct SourceListView: View {
     private var sourceList: some View {
         List(selection: $selection) {
             if filteredSources.isEmpty {
-                Section {
-                    emptyState
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                }
+                emptyState
             } else {
                 Section {
                     ForEach(filteredSources) { source in
@@ -182,23 +178,58 @@ struct SourceListView: View {
 
     // MARK: - Subviews
 
+    @ViewBuilder
     private var emptyState: some View {
-        ContentUnavailableView {
-            Label(app.bookSources.isEmpty ? "还没有书源" : "没有匹配的书源", systemImage: "square.stack.3d.up.slash")
-        } description: {
-            Text(app.bookSources.isEmpty
-                 ? "导入书源 JSON 后即可搜索、发现与阅读。也可以先导入内置书源体验流程。"
-                 : "换个关键词或分组试试。")
-        } actions: {
-            if app.bookSources.isEmpty {
-                Button("导入内置书源") {
-                    Task { await importBundled() }
-                }
-                .buttonStyle(.borderedProminent)
-                Button("粘贴 JSON 导入") { showPasteSheet = true }
+        Section {
+            ContentUnavailableView {
+                Label(app.bookSources.isEmpty ? "还没有书源" : "没有匹配的书源", systemImage: "square.stack.3d.up.slash")
+            } description: {
+                Text(app.bookSources.isEmpty
+                     ? "导入书源 JSON 后即可搜索、发现与阅读。也可以先导入内置示例书源体验流程。"
+                     : "换个关键词或分组试试。")
+            }
+            .legadoClearEmptyRow()
+        }
+        if app.bookSources.isEmpty {
+            Section {
+                sourceImportEntries
             }
         }
-        .padding(.top, 32)
+    }
+
+    /// 空态导入区与右上角更多菜单共用的同一份入口（顺序、文案、图标保持一致；网络/二维码导入暂未实现）。
+    @ViewBuilder
+    private var sourceImportEntries: some View {
+        Button {
+            showNewEditor = true
+        } label: {
+            Label("新建书源", systemImage: "plus")
+        }
+        Button {
+            Task { await importBundled() }
+        } label: {
+            Label("导入内置示例书源", systemImage: "shippingbox")
+        }
+        Button {
+            showFileImporter = true
+        } label: {
+            Label("从文件导入", systemImage: "folder")
+        }
+        Button {
+            showPasteSheet = true
+        } label: {
+            Label("粘贴JSON/JS导入", systemImage: "doc.on.clipboard")
+        }
+        Button {} label: {
+            Label("网络导入", systemImage: "globe")
+                .foregroundStyle(.secondary)
+        }
+        .disabled(true)
+        Button {} label: {
+            Label("二维码导入", systemImage: "qrcode")
+                .foregroundStyle(.secondary)
+        }
+        .disabled(true)
     }
 
     @ToolbarContentBuilder
@@ -217,26 +248,7 @@ struct SourceListView: View {
         }
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
-                Button {
-                    showNewEditor = true
-                } label: {
-                    Label("新建书源", systemImage: "plus")
-                }
-                Button {
-                    Task { await importBundled() }
-                } label: {
-                    Label("导入内置书源", systemImage: "shippingbox")
-                }
-                Button {
-                    showFileImporter = true
-                } label: {
-                    Label("从文件导入", systemImage: "folder")
-                }
-                Button {
-                    showPasteSheet = true
-                } label: {
-                    Label("粘贴 JSON / JS 书源导入", systemImage: "doc.on.clipboard")
-                }
+                sourceImportEntries
                 Divider()
                 if let text = exportText(for: selection.isEmpty ? app.bookSources : app.bookSources.filter { selection.contains($0.bookSourceUrl) }) {
                     ShareLink(item: text) {

@@ -19,13 +19,13 @@ final class Phase4SearchUITests: XCTestCase {
 
         openMenu(in: app)
         let searchButton = app.buttons["reader.search"].firstMatch
-        XCTAssertTrue(searchButton.waitForExistence(timeout: 5), "顶栏缺少搜索入口")
-        XCTAssertEqual(searchButton.label, "搜索", "顶栏搜索按钮无障碍名称应为「搜索」")
-        XCTAssertEqual(app.buttons.matching(identifier: "reader.search").count, 1, "搜索入口应只保留顶栏一处")
-        let bookmarkToggle = app.buttons["reader.bookmark.toggle"].firstMatch
-        let moreButton = anyElement(in: app, id: "reader.more")
-        XCTAssertGreaterThan(searchButton.frame.minX, bookmarkToggle.frame.maxX - 1, "搜索按钮应位于顶栏书签右侧")
-        XCTAssertLessThan(searchButton.frame.maxX, moreButton.frame.minX + 1, "搜索按钮应位于顶栏更多按钮左侧")
+        XCTAssertTrue(searchButton.waitForExistence(timeout: 5), "底栏缺少搜索入口")
+        XCTAssertEqual(searchButton.label, "搜索", "底栏搜索按钮无障碍名称应为「搜索」")
+        XCTAssertEqual(app.buttons.matching(identifier: "reader.search").count, 1, "搜索入口应只保留底栏一处")
+        let bookmarksButton = app.buttons["reader.bookmarks"].firstMatch
+        let progressButton = app.buttons["reader.progress"].firstMatch
+        XCTAssertGreaterThan(searchButton.frame.minX, bookmarksButton.frame.maxX - 1, "搜索按钮应位于底栏书签右侧")
+        XCTAssertLessThan(searchButton.frame.maxX, progressButton.frame.minX + 1, "搜索按钮应位于底栏进度左侧")
         searchButton.tap()
         XCTAssertTrue(app.navigationBars["书内搜索"].waitForExistence(timeout: 8), "书内搜索面板未出现")
         attachScreenshot(named: "55-reader-search-idle")

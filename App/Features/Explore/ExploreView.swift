@@ -177,7 +177,7 @@ struct ExploreView: View {
                     }
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, LegadoLayoutMetrics.contentHorizontalInset)
             .padding(.top, 8)
             .padding(.bottom, 24)
         }
@@ -421,27 +421,39 @@ struct ExploreView: View {
 
     // MARK: - Explore content
 
+    @ViewBuilder
     private var exploreContent: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 14) {
+        if exploreSources.isEmpty {
+            // 无可用发现书源时与书源管理/书架空态一致：原生分组 List 头行 + 原生导入/管理按钮行。
+            List {
                 if !model.history.isEmpty {
-                    historySection
+                    Section {
+                        historySection
+                            .legadoClearEmptyRow()
+                    }
                 }
-                if exploreSources.isEmpty {
-                    emptySourcesState
-                } else {
+                emptySourcesState
+            }
+            .legadoEmptyStateList(theme)
+        } else {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 14) {
+                    if !model.history.isEmpty {
+                        historySection
+                            .padding(.horizontal, LegadoLayoutMetrics.contentHorizontalInset)
+                    }
                     sourceChips
                     if !selectableKinds.isEmpty {
                         kindChips
                     }
                     exploreBody
+                        .padding(.horizontal, LegadoLayoutMetrics.contentHorizontalInset)
                 }
+                .padding(.top, 8)
+                .padding(.bottom, 24)
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .padding(.bottom, 24)
+            .scrollDismissesKeyboard(.interactively)
         }
-        .scrollDismissesKeyboard(.interactively)
     }
 
     private var historySection: some View {
@@ -451,25 +463,17 @@ struct ExploreView: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(theme.textPrimary)
                 Spacer()
-                Button("清除") { Task { await model.clearHistory(app: app) } }
+                Button("清除", role: .destructive) { Task { await model.clearHistory(app: app) } }
                     .font(.footnote)
                     .buttonStyle(.borderless)
+                    .legadoInlineDestructiveAction()
             }
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
+                HStack(spacing: LegadoManageMetrics.chipSpacing) {
                     ForEach(model.history, id: \.self) { keyword in
-                        Button {
+                        LegadoManageChip(keyword, selected: false, systemImage: "clock.arrow.circlepath") {
                             model.submitSearch(keyword, app: app)
-                        } label: {
-                            Label(keyword, systemImage: "clock.arrow.circlepath")
-                                .font(.footnote)
-                                .foregroundStyle(theme.textPrimary)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .background(theme.surfaceElevated, in: .capsule)
-                                .overlay(Capsule().strokeBorder(theme.separator, lineWidth: 0.5))
                         }
-                        .buttonStyle(.plain)
                     }
                 }
             }
@@ -477,21 +481,28 @@ struct ExploreView: View {
     }
 
     private var emptySourcesState: some View {
-        ContentUnavailableView {
-            Label("暂无可用的发现书源", systemImage: "square.grid.2x2")
-        } description: {
-            Text("导入书源并启用带「发现」规则的书源后，可在此按分类浏览。")
-        } actions: {
-            Button("管理书源") {
-                path.append(AppRoute.sourceList)
+        Group {
+            Section {
+                ContentUnavailableView {
+                    Label("暂无可用的发现书源", systemImage: "square.grid.2x2")
+                } description: {
+                    Text("导入书源并启用带「发现」规则的书源后，可在此按分类浏览。")
+                }
+                .legadoClearEmptyRow()
             }
-            .buttonStyle(.borderedProminent)
-            .tint(theme.accent)
-            Button("导入内置书源") {
-                Task { await importBundled() }
+            Section {
+                Button {
+                    path.append(AppRoute.sourceList)
+                } label: {
+                    Label("管理书源", systemImage: "square.stack.3d.up")
+                }
+                Button {
+                    Task { await importBundled() }
+                } label: {
+                    Label("导入内置示例书源", systemImage: "shippingbox")
+                }
             }
         }
-        .padding(.top, 36)
     }
 
     private var sourceChips: some View {
@@ -499,6 +510,7 @@ struct ExploreView: View {
             items: exploreSources,
             title: { $0.bookSourceName.isEmpty ? "未命名书源" : $0.bookSourceName },
             isSelected: { model.selectedSourceUrl == $0.bookSourceUrl },
+            horizontalContentInset: LegadoLayoutMetrics.contentHorizontalInset,
             onSelect: { source in
                 guard model.selectedSourceUrl != source.bookSourceUrl else { return }
                 isBatchSelecting = false
@@ -517,6 +529,7 @@ struct ExploreView: View {
             items: selectableKinds,
             title: \.title,
             isSelected: { model.selectedKind?.id == $0.id },
+            horizontalContentInset: LegadoLayoutMetrics.contentHorizontalInset,
             onSelect: { kind in
                 isBatchSelecting = false
                 selectedBookIDs.removeAll()
@@ -537,22 +550,10 @@ struct ExploreView: View {
             .frame(maxWidth: .infinity)
             .padding(.top, 48)
         } else if let error = model.exploreError {
-            LegadoGlassCard(cornerRadius: 20) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Label("加载失败", systemImage: "exclamationmark.triangle")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(theme.accent)
-                    Text(error)
-                        .font(.footnote)
-                        .foregroundStyle(theme.textPrimary)
-                        .textSelection(.enabled)
-                    Button("重试") {
-                        model.retryExplore(app: app)
-                    }
-                    .buttonStyle(.bordered)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+            LegadoLoadErrorView(message: error) {
+                model.retryExplore(app: app)
             }
+            .padding(.top, 32)
         } else if model.books.isEmpty {
             ContentUnavailableView {
                 Label("该分类暂无内容", systemImage: "books.vertical")
@@ -751,14 +752,14 @@ struct ExploreBatchBarContent: View {
     let bridge: ExploreBatchBridge
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: LegadoAccessoryBarMetrics.rowSpacing) {
             Button(bridge.isAllSelected ? "取消全选" : "全选") {
                 bridge.onToggleSelectAll()
             }
             .buttonStyle(.plain)
-            .font(.footnote.weight(.semibold))
+            .font(LegadoAccessoryBarMetrics.actionFont.weight(.semibold))
             .foregroundStyle(theme.accent)
-            .frame(minHeight: 44)
+            .frame(minHeight: LegadoAccessoryBarMetrics.minButtonHeight)
             .accessibilityIdentifier("explore.selectAll")
 
             Spacer(minLength: 8)
@@ -774,16 +775,16 @@ struct ExploreBatchBarContent: View {
                         Label("加入书架（\(bridge.selectedCount)）", systemImage: "plus.circle.fill")
                     }
                 }
-                .font(.subheadline.weight(.medium))
+                .font(LegadoAccessoryBarMetrics.actionFont.weight(.medium))
                 .foregroundStyle(theme.accent)
-                .frame(minHeight: 44)
+                .frame(minHeight: LegadoAccessoryBarMetrics.minButtonHeight)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(bridge.isAdding || bridge.selectedCount == 0)
             .accessibilityIdentifier("explore.batchAdd")
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, LegadoAccessoryBarMetrics.horizontalPadding)
     }
 }
 

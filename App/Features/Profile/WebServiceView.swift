@@ -162,7 +162,7 @@ struct WebServiceView: View {
                     } label: {
                         Label("重新生成", systemImage: "arrow.clockwise")
                     }
-                    .legadoDestructiveAction()
+                    .legadoInlineDestructiveAction()
                     .accessibilityIdentifier("web.token.regenerate")
                 }
                 Toggle("保持屏幕常亮", isOn: Binding(

@@ -11,6 +11,8 @@ struct PdfReaderView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @State private var model: PdfReaderViewModel
+    /// 顶底栏显隐：点击 PDF 页面切换；显示时不叠遮罩。
+    @State private var chromeVisible = true
 
     init(app: AppEnvironment, book: Book, startChapterIndex: Int? = nil, startChapterPos: Int? = nil) {
         _model = State(initialValue: PdfReaderViewModel(
@@ -25,10 +27,11 @@ struct PdfReaderView: View {
         ZStack {
             theme.background.ignoresSafeArea()
             content(theme: theme)
-            // 底栏常驻显示；不叠全屏遮罩，避免常驻压暗 PDF 页面。
+            // 点击页面切换顶底栏显隐；不叠全屏遮罩，避免压暗 PDF 页面。
             ReaderBarsScaffold(
                 showsScrim: false,
-                topBar: { topBar(theme: theme) },
+                isVisible: chromeVisible,
+                topBar: { topBar },
                 bottomBar: {
                     if model.state == .ready {
                         bottomBar()
@@ -45,7 +48,7 @@ struct PdfReaderView: View {
                         .padding(.horizontal, 16)
                         .padding(.vertical, 10)
                         .glassEffect(.regular, in: Capsule())
-                        .padding(.bottom, 190)
+                        .padding(.bottom, chromeVisible ? 160 : 40)
                         .accessibilityIdentifier("pdf.toast")
                 }
                 .environment(\.colorScheme, theme.isDark ? .dark : .light)
@@ -56,6 +59,7 @@ struct PdfReaderView: View {
         }
         .legadoTheme(theme)
         .animation(.easeInOut(duration: 0.2), value: model.toast)
+        .animation(.easeInOut(duration: 0.2), value: chromeVisible)
         .task { await model.open() }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { Task { await model.persistProgressNow() } }
@@ -87,7 +91,11 @@ struct PdfReaderView: View {
                     document: document,
                     pageIndex: model.pageIndex,
                     zoom: model.zoom,
-                    onPageChanged: { model.handleViewPageChange($0) }
+                    onPageChanged: { model.handleViewPageChange($0) },
+                    onZoomChanged: { model.setZoom($0) },
+                    onTap: {
+                        withAnimation(.easeInOut(duration: 0.2)) { chromeVisible.toggle() }
+                    }
                 )
                 .ignoresSafeArea()
                 .accessibilityIdentifier("pdf.view")
@@ -141,83 +149,62 @@ struct PdfReaderView: View {
 
     // MARK: - Bars
 
-    private func topBar(theme: LegadoTheme) -> some View {
-        HStack(spacing: 10) {
-            Button(action: closeReader) {
-                Image(systemName: "chevron.left")
-                    .font(.body.weight(.semibold))
-                    .frame(width: 38, height: 38)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(theme.accent)
-            .accessibilityLabel("返回")
-            .accessibilityIdentifier("pdf.back")
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(model.book.name.isEmpty ? "PDF" : model.book.name)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(theme.textPrimary)
-                    .lineLimit(1)
-                Text(model.pageTitle.isEmpty ? "PDF" : model.pageTitle)
-                    .font(.caption)
-                    .foregroundStyle(theme.textSecondary)
-                    .lineLimit(1)
-            }
+    private var topBar: some View {
+        HStack(spacing: 0) {
+            ReaderGlassCircleButton(
+                systemImage: "chevron.left",
+                label: "返回",
+                id: "pdf.back",
+                iconSize: 18,
+                iconWeight: .semibold,
+                action: closeReader
+            )
             Spacer(minLength: 8)
-            Button {
-                model.showOutline = true
-            } label: {
-                Image(systemName: "list.bullet.indent")
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(theme.textPrimary)
-                    .frame(width: 38, height: 38)
-                    .contentShape(Rectangle())
+            ReaderGlassCapsule {
+                ReaderGlassCapsuleButton(systemImage: "list.bullet.indent", label: "大纲", id: "pdf.outline") {
+                    model.showOutline = true
+                }
+                ReaderGlassCapsuleButton(systemImage: "number", label: "页码", id: "pdf.pageJump") {
+                    model.jumpPageText = ""
+                    model.showPageJump = true
+                }
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("大纲")
-            .accessibilityIdentifier("pdf.outline")
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
     }
 
     private func bottomBar() -> some View {
         ReaderBottomBarSurface {
             ReaderBottomProgress(
-                title: model.pageTitle.isEmpty ? "第 \(model.pageIndex + 1) 页" : model.pageTitle,
+                title: model.book.name.isEmpty ? "PDF" : model.book.name,
                 pageIndex: model.pageIndex,
                 pageCount: max(1, model.pageCount),
                 sliderID: "pdf.pageSlider",
                 sliderLabel: "PDF 页码",
                 pageLabelID: "pdf.pageLabel",
+                titleID: "pdf.fileName",
                 onSeek: { model.goToPage($0, persist: false) },
-                onSeekEnded: { Task { await model.persistProgressNow() } }
+                onSeekEnded: { Task { await model.persistProgressNow() } },
+                leading: {
+                    ReaderProgressStepButton(
+                        systemImage: "chevron.left",
+                        label: "上一页",
+                        id: "pdf.prev",
+                        enabled: model.canGoPrevious
+                    ) {
+                        model.previousPage()
+                    }
+                },
+                trailing: {
+                    ReaderProgressStepButton(
+                        systemImage: "chevron.right",
+                        label: "下一页",
+                        id: "pdf.next",
+                        enabled: model.canGoNext
+                    ) {
+                        model.nextPage()
+                    }
+                }
             )
-
-            ReaderToolRow {
-                ReaderBottomToolButton("上一页", systemImage: "chevron.left", id: "pdf.prev", enabled: model.canGoPrevious) {
-                    model.previousPage()
-                }
-                ReaderBottomToolButton("页码", systemImage: "number", id: "pdf.pageJump") {
-                    model.jumpPageText = ""
-                    model.showPageJump = true
-                }
-                ReaderBottomToolButton("缩小", systemImage: "minus.magnifyingglass", id: "pdf.zoomOut", enabled: model.zoom > PdfPagePosition.minZoom + 0.001) {
-                    model.zoomOut()
-                }
-                ReaderBottomToolButton(id: "pdf.zoomReset", title: "缩放", accessibilityLabel: "重置缩放", action: { model.resetZoom() }) {
-                    Text(model.zoomPercentText)
-                        .font(.footnote.weight(.semibold).monospacedDigit())
-                }
-                ReaderBottomToolButton("放大", systemImage: "plus.magnifyingglass", id: "pdf.zoomIn", enabled: model.zoom < PdfPagePosition.maxZoom - 0.001) {
-                    model.zoomIn()
-                }
-                ReaderBottomToolButton("下一页", systemImage: "chevron.right", id: "pdf.next", enabled: model.canGoNext) {
-                    model.nextPage()
-                }
-            }
         }
     }
 
@@ -254,6 +241,8 @@ private struct PdfKitView: UIViewRepresentable {
     let pageIndex: Int
     let zoom: Double
     let onPageChanged: (Int) -> Void
+    let onZoomChanged: (Double) -> Void
+    let onTap: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -289,12 +278,14 @@ private struct PdfKitView: UIViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator: NSObject {
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var parent: PdfKitView
         weak var view: FitPDFView?
         private var appliedPage = -1
-        private var appliedZoom: Double = -1
         private var targetZoom: Double = 1
+        /// `go(to:)` 期间 PDFKit 会先把 scaleFactor 重置为适应页面，这期间发出的缩放通知不代表用户缩放。
+        private var isChangingPage = false
+        private weak var tapGesture: UITapGestureRecognizer?
 
         init(_ parent: PdfKitView) {
             self.parent = parent
@@ -304,6 +295,10 @@ private struct PdfKitView: UIViewRepresentable {
             NotificationCenter.default.addObserver(
                 self, selector: #selector(pageChanged(_:)), name: .PDFViewPageChanged, object: view
             )
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(scaleChanged(_:)), name: .PDFViewScaleChanged, object: view
+            )
+            installTap(on: view)
         }
 
         func stopObserving() {
@@ -312,7 +307,42 @@ private struct PdfKitView: UIViewRepresentable {
 
         func resetApplied() {
             appliedPage = -1
-            appliedZoom = -1
+        }
+
+        /// 单击切换顶底栏：不拦截触摸、与 PDFKit 手势并行；PDFKit 自身双击缩放时等其失败后再触发。
+        private func installTap(on view: FitPDFView) {
+            let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
+            tap.cancelsTouchesInView = false
+            tap.delegate = self
+            view.addGestureRecognizer(tap)
+            tapGesture = tap
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRequireFailureOf otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            guard gestureRecognizer === tapGesture,
+                  let other = otherGestureRecognizer as? UITapGestureRecognizer else { return false }
+            return other.numberOfTapsRequired >= 2
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            gestureRecognizer === tapGesture
+        }
+
+        @objc private func handleTap(_ gesture: UITapGestureRecognizer) {
+            guard let view = gesture.view as? PDFView else { return }
+            let point = gesture.location(in: view)
+            // 点在链接/批注上时交给 PDFKit 处理，不切换顶底栏。
+            if let page = view.page(for: point, nearest: true) {
+                let pagePoint = view.convert(point, to: page)
+                if page.annotation(at: pagePoint) != nil { return }
+            }
+            parent.onTap()
         }
 
         /// 页码同步：仅在目标页与当前已应用页不同时调用 `go(to:)`，避免与通知回调互相触发。
@@ -322,7 +352,9 @@ private struct PdfKitView: UIViewRepresentable {
             let clamped = min(max(0, pageIndex), doc.pageCount - 1)
             if appliedPage != clamped {
                 if let page = doc.page(at: clamped) {
+                    isChangingPage = true
                     view.go(to: page)
+                    isChangingPage = false
                 }
                 appliedPage = clamped
             }
@@ -339,9 +371,8 @@ private struct PdfKitView: UIViewRepresentable {
             let fit = view.scaleFactorForSizeToFit
             guard fit > 0, fit.isFinite else { return }
             let desired = fit * CGFloat(targetZoom)
-            if abs(view.scaleFactor - desired) > 0.01 || appliedZoom != targetZoom {
+            if abs(view.scaleFactor - desired) > 0.01 {
                 view.scaleFactor = desired
-                appliedZoom = targetZoom
             }
         }
 
@@ -351,6 +382,16 @@ private struct PdfKitView: UIViewRepresentable {
             guard index != NSNotFound, index != appliedPage else { return }
             appliedPage = index
             parent.onPageChanged(index)
+        }
+
+        /// 双指缩放/双击缩放后把相对倍率回写模型，保证进度持久化与 `.z` 探针不失真。
+        @objc private func scaleChanged(_ note: Notification) {
+            guard !isChangingPage, let view, let doc = view.document, doc.pageCount > 0 else { return }
+            let fit = view.scaleFactorForSizeToFit
+            guard fit > 0, fit.isFinite else { return }
+            let zoom = Double(view.scaleFactor / fit)
+            guard abs(zoom - targetZoom) > 0.01 else { return }
+            parent.onZoomChanged(zoom)
         }
     }
 }

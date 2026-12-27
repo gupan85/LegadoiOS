@@ -25,8 +25,8 @@ final class Phase2FlowUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["还没有书源"].waitForExistence(timeout: 8), "书源空态未出现")
         attachScreenshot(named: "02-source-empty")
 
-        // 2. 导入内置书源
-        app.buttons["导入内置书源"].firstMatch.tap()
+        // 2. 导入内置示例书源
+        app.buttons["导入内置示例书源"].firstMatch.tap()
         let alert = app.alerts.firstMatch
         XCTAssertTrue(alert.waitForExistence(timeout: 15), "导入结果提示未出现")
         attachScreenshot(named: "03-source-import-result")
@@ -117,8 +117,8 @@ final class Phase2FlowUITests: XCTestCase {
         app.buttons["管理书源"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["书源管理"].waitForExistence(timeout: 8), "未跳转到书源管理")
 
-        // 2. 导入内置书源并返回书架
-        app.buttons["导入内置书源"].firstMatch.tap()
+        // 2. 导入内置示例书源并返回书架
+        app.buttons["导入内置示例书源"].firstMatch.tap()
         let alert = app.alerts.firstMatch
         XCTAssertTrue(alert.waitForExistence(timeout: 15), "导入结果提示未出现")
         alert.buttons["好"].tap()

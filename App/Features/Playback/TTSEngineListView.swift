@@ -155,13 +155,14 @@ struct TTSEngineListView: View {
         Section {
             LabeledContent("缓存文件", value: "\(cacheStats.count) 个 · \(Self.formatBytes(cacheStats.bytes))")
                 .accessibilityIdentifier("ttsEngines.cacheStats")
-            Button("清理音频缓存") {
+            Button("清理音频缓存", role: .destructive) {
                 Task {
                     await app.clearAudioCache()
                     cacheStats = await app.audioCacheStats()
                     alertMessage = "音频缓存已清理"
                 }
             }
+            .legadoInlineDestructiveAction()
             .accessibilityIdentifier("ttsEngines.clearCache")
         } header: {
             Text("音频缓存")

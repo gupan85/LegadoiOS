@@ -18,18 +18,40 @@ final class Phase8UITests: XCTestCase {
 
         let status = anyElement(in: app, id: "pdf.status")
         XCTAssertTrue(waitForLabel(status, contains: "pdf.p1/5.z100", timeout: 20), "PDF 阅读器未就绪")
-        XCTAssertTrue(anyElement(in: app, id: "pdf.view").waitForExistence(timeout: 5), "PDF 渲染视图未出现")
+        let pdfView = anyElement(in: app, id: "pdf.view")
+        XCTAssertTrue(pdfView.waitForExistence(timeout: 5), "PDF 渲染视图未出现")
         attachScreenshot(named: "phase8-02-pdf-reader")
 
+        // 顶栏：返回圆钮 + 大纲/页码胶囊；底栏：文件名 + 页码 + 滑杆两侧翻页按钮；不再有缩放按钮。
+        XCTAssertTrue(anyElement(in: app, id: "pdf.back").waitForExistence(timeout: 5), "缺少返回按钮")
+        XCTAssertTrue(anyElement(in: app, id: "pdf.outline").exists, "缺少大纲按钮")
+        XCTAssertTrue(anyElement(in: app, id: "pdf.pageJump").exists, "缺少页码按钮")
+        let fileName = anyElement(in: app, id: "pdf.fileName")
+        XCTAssertTrue(waitForLabel(fileName, contains: "灯塔与海", timeout: 5), "底栏左侧应显示文件名")
+        let pageLabel = anyElement(in: app, id: "pdf.pageLabel")
+        XCTAssertTrue(waitForLabel(pageLabel, contains: "1/5", timeout: 4), "PDF 页码标签未更新")
+        for removed in ["pdf.zoomIn", "pdf.zoomOut", "pdf.zoomReset"] {
+            XCTAssertFalse(anyElement(in: app, id: removed).exists, "PDF 底栏不应再有缩放按钮 \(removed)")
+        }
+
+        // 点击页面切换顶底栏显隐；再点恢复，过程中不出现遮罩拦截。
+        pdfView.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(waitForGone(anyElement(in: app, id: "pdf.next"), timeout: 4), "点击页面后底栏应隐藏")
+        XCTAssertTrue(waitForGone(anyElement(in: app, id: "pdf.back"), timeout: 4), "点击页面后顶栏应隐藏")
+        XCTAssertTrue(pdfView.exists, "隐藏顶底栏后 PDF 视图应保持可见")
+        pdfView.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(anyElement(in: app, id: "pdf.next").waitForExistence(timeout: 4), "再次点击页面后底栏应恢复")
+        XCTAssertTrue(anyElement(in: app, id: "pdf.back").waitForExistence(timeout: 4), "再次点击页面后顶栏应恢复")
+
         let next = anyElement(in: app, id: "pdf.next")
-        XCTAssertTrue(next.waitForExistence(timeout: 5), "缺少下一页按钮")
         next.tap()
         XCTAssertTrue(waitForLabel(status, contains: "pdf.p2/5.z100", timeout: 5), "PDF 下一页未推进")
 
-        let zoomIn = anyElement(in: app, id: "pdf.zoomIn")
-        XCTAssertTrue(zoomIn.waitForExistence(timeout: 5), "缺少放大按钮")
-        zoomIn.tap()
-        XCTAssertTrue(waitForLabel(status, contains: "pdf.p2/5.z125", timeout: 5), "PDF 放大未生效")
+        // 缩放按钮已下线：双指缩放由 PDFKit 处理，倍率回写进度探针。
+        pdfView.pinch(withScale: 1.5, velocity: 1)
+        XCTAssertTrue(waitForZoomChange(from: 100, in: status, timeout: 6), "双指缩放后缩放倍率未同步")
+        let zoomedZoom = currentZoom(in: status.label) ?? 100
+        XCTAssertNotEqual(zoomedZoom, 100, "双指缩放后缩放倍率应变化")
 
         let outline = anyElement(in: app, id: "pdf.outline")
         outline.tap()
@@ -38,8 +60,7 @@ final class Phase8UITests: XCTestCase {
         XCTAssertTrue(outlineRow.waitForExistence(timeout: 5), "PDF 大纲缺少「第三章 风暴」")
         attachScreenshot(named: "phase8-03-pdf-outline")
         outlineRow.tap()
-        XCTAssertTrue(waitForLabel(status, contains: "pdf.p4/5.z125", timeout: 8), "PDF 大纲跳转未到第 4 页")
-        let pageLabel = anyElement(in: app, id: "pdf.pageLabel")
+        XCTAssertTrue(waitForLabel(status, contains: "pdf.p4/5.", timeout: 8), "PDF 大纲跳转未到第 4 页（当前：\(status.label)）")
         XCTAssertTrue(waitForLabel(pageLabel, contains: "4/5", timeout: 4), "PDF 页码标签未更新")
 
         anyElement(in: app, id: "pdf.pageJump").tap()
@@ -54,14 +75,16 @@ final class Phase8UITests: XCTestCase {
             // 表单里键盘仍在前台时，第一次点按钮可能只结束编辑；再点一次确认提交。
             go.tap()
         }
-        XCTAssertTrue(waitForLabel(status, contains: "pdf.p5/5.z125", timeout: 8), "PDF 页码跳转未到第 5 页")
+        XCTAssertTrue(waitForLabel(status, contains: "pdf.p5/5.", timeout: 8), "PDF 页码跳转未到第 5 页（当前：\(status.label)）")
+        let savedZoom = currentZoom(in: status.label) ?? 100
+        XCTAssertNotEqual(savedZoom, 100, "跳页后应保持缩放倍率")
         attachScreenshot(named: "phase8-04-pdf-page5")
 
         anyElement(in: app, id: "pdf.back").tap()
         XCTAssertTrue(app.navigationBars["书架"].waitForExistence(timeout: 8), "未返回书架")
         XCTAssertTrue(card.waitForExistence(timeout: 5), "返回后书架未显示《灯塔与海》")
         card.tap()
-        XCTAssertTrue(waitForLabel(status, contains: "pdf.p5/5.z125", timeout: 20), "PDF 进度未恢复")
+        XCTAssertTrue(waitForLabel(status, contains: "pdf.p5/5.z\(savedZoom)", timeout: 20), "PDF 进度未恢复（期望 z\(savedZoom)，当前：\(status.label)）")
         attachScreenshot(named: "phase8-05-pdf-restored")
     }
 
@@ -155,17 +178,17 @@ final class Phase8UITests: XCTestCase {
             rects.filter { abs($0.minY - y) < 2 }.sorted { $0.minX < $1.minX }
         }
 
-        // 竖屏：4 本书按 3+1 排布，左边距 = 列间距 = 右边距 = 16。
+        // 竖屏：4 本书按 3+1 排布，左右页面边距 20（对齐系统 20pt 档），列间距保持 16。
         let portrait = frames()
         XCTAssertEqual(portrait.count, 4)
         let topRow = row(portrait, around: portrait.map(\.minY).min() ?? 0)
         XCTAssertEqual(topRow.count, 3, "竖屏网格不是 3 列：\(topRow.map { $0.minX })")
         XCTAssertGreaterThan(portrait.map(\.minY).max() ?? 0, topRow[0].minY + 10, "第 4 本书未换行")
-        XCTAssertEqual(topRow[0].minX, 16, accuracy: 1.5)
+        XCTAssertEqual(topRow[0].minX, 20, accuracy: 1.5)
         for i in 0..<(topRow.count - 1) {
             XCTAssertEqual(topRow[i + 1].minX - topRow[i].maxX, 16, accuracy: 1.5, "第 \(i) 处列间距不等于 16")
         }
-        XCTAssertEqual(app.frame.width - topRow[2].maxX, 16, accuracy: 1.5)
+        XCTAssertEqual(app.frame.width - topRow[2].maxX, 20, accuracy: 1.5)
         attachScreenshot(named: "phase8-grid-portrait")
 
         // 横屏：自适应增列（4 本书落在同一行）且边距/间距仍一致；轮询跳过系统旋转动画中间帧。
@@ -191,10 +214,15 @@ final class Phase8UITests: XCTestCase {
             for i in 0..<(landscapeRow.count - 1) {
                 XCTAssertEqual(landscapeRow[i + 1].minX - landscapeRow[i].maxX, 16, accuracy: 1.5, "横屏列间距不等于 16")
             }
-            // 横屏刘海安全区使首卡绝对 minX = safeArea + 16；用满 7 列网格的右端校核左右外边距对称。
+            // 横屏刘海安全区与 20pt 外边距决定首卡位置；自适应列数可能随宽度变化，按真实列数推导整行右缘校核左右对称。
             let pitch = landscapeRow[1].minX - landscapeRow[0].minX
-            let fullGridRight = landscapeRow[0].minX + 7 * pitch - 16
-            XCTAssertEqual(landscapeRow[0].minX, app.frame.width - fullGridRight, accuracy: 2.5, "横屏网格左右外边距不对称")
+            let leftInset = landscapeRow[0].minX
+            let symmetric = (2...12).contains { columns in
+                let fullGridRight = leftInset + CGFloat(columns) * pitch - 16
+                let rightInset = app.frame.width - fullGridRight
+                return abs(leftInset - rightInset) < 2.5
+            }
+            XCTAssertTrue(symmetric, "横屏网格左右外边距不对称：left=\(leftInset), pitch=\(pitch)")
             XCTAssertLessThan(landscapeRow[0].width, 120, "横屏封面被过度拉伸")
         }
         attachScreenshot(named: "phase8-grid-landscape")
@@ -281,6 +309,22 @@ final class Phase8UITests: XCTestCase {
             RunLoop.current.run(until: Date().addingTimeInterval(0.2))
         }
         return !element.exists
+    }
+
+    /// 从 `pdf.status` 探针里解析缩放百分比（`...z125` → 125）。
+    private func currentZoom(in label: String) -> Int? {
+        guard let range = label.range(of: ".z") else { return nil }
+        return Int(label[range.upperBound...].prefix(while: { $0.isNumber }))
+    }
+
+    @MainActor
+    private func waitForZoomChange(from initial: Int, in element: XCUIElement, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if element.exists, let zoom = currentZoom(in: element.label), zoom != initial { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        return element.exists && (currentZoom(in: element.label) ?? initial) != initial
     }
 
     @MainActor
