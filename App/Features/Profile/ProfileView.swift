@@ -10,7 +10,7 @@ struct ProfileView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("内容") {
+                Section {
                     NavigationLink(value: AppRoute.sourceList) {
                         HStack {
                             Label("书源管理", systemImage: "square.stack.3d.up")
@@ -72,7 +72,7 @@ struct ProfileView: View {
                     .accessibilityIdentifier("profile.keyboardAssist")
                 }
 
-                Section("订阅与规则") {
+                Section {
                     NavigationLink(value: AppRoute.rssArticles) {
                         HStack {
                             Label("订阅文章", systemImage: "newspaper")
@@ -135,7 +135,7 @@ struct ProfileView: View {
                     .accessibilityIdentifier("profile.rssCache")
                 }
 
-                Section("工具与帮助") {
+                Section {
                     NavigationLink(value: AppRoute.webService) {
                         HStack {
                             Label("Web 与 MCP 服务", systemImage: "network")
@@ -172,7 +172,7 @@ struct ProfileView: View {
                     .accessibilityIdentifier("profile.updates")
                 }
 
-                Section("外观") {
+                Section {
                     Picker("显示模式", selection: appearanceBinding) {
                         ForEach(AppearanceMode.allCases) { mode in
                             Label(mode.label, systemImage: mode.systemImage).tag(mode)
@@ -210,7 +210,7 @@ struct ProfileView: View {
                     .accessibilityIdentifier("profile.appIcon")
                 }
 
-                Section("数据") {
+                Section {
                     infoRow("藏书", icon: "books.vertical", value: "\(app.bookCount) 本")
                     infoRow("书源", icon: "link", value: "\(app.bookSourceCount) 个")
                     infoRow("数据库", icon: "cylinder.split.1x2", value: app.store == nil ? (app.storeError == nil ? "打开中…" : "不可用") : "已连接")
@@ -256,7 +256,7 @@ struct ProfileView: View {
                     .accessibilityIdentifier("profile.autoTask")
                 }
 
-                Section("关于") {
+                Section {
                     infoRow("版本", icon: "info.app", value: appVersion)
                     infoRow("开源许可", icon: "text.rectangle.page", value: "GPL-3.0")
                     NavigationLink(value: AppRoute.welcome) {

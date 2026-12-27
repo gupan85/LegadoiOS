@@ -39,14 +39,13 @@ final class TabAndThemeUITests: XCTestCase {
 
         // 3. 我的 + 外观模式切换
         tabButton("我的", in: app).tap()
-        // Phase 10 在「我的」顶部新增了「工具与帮助」区块，List 懒加载下「外观」不再出现在首屏层级里；
-        // 向上滚动直到它被渲染出来。
+        // 列表较长，外观分段控件可能不在首屏；向上滚动直到它被渲染出来。
         var profileSwipes = 0
-        while profileSwipes < 10 && !app.staticTexts["外观"].exists {
+        while profileSwipes < 10 && !app.buttons["白天"].exists {
             app.swipeUp(velocity: .slow)
             profileSwipes += 1
         }
-        XCTAssertTrue(app.staticTexts["外观"].waitForExistence(timeout: 5), "我的页未出现")
+        XCTAssertTrue(app.buttons["白天"].waitForExistence(timeout: 5), "我的页未出现外观设置")
         attachScreenshot(named: "04-profile-light")
 
         for (label, shot) in [("夜间", "05-profile-dark"), ("墨水屏", "06-profile-eink"), ("跟随系统", "07-profile-system")] {
@@ -56,7 +55,7 @@ final class TabAndThemeUITests: XCTestCase {
             scrollToClearArea(segment, in: app)
             segment.tap()
             // 等待界面与主题切换稳定
-            _ = app.staticTexts["外观"].waitForExistence(timeout: 2)
+            _ = app.buttons["白天"].waitForExistence(timeout: 2)
             attachScreenshot(named: shot)
         }
 
