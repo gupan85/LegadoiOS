@@ -112,6 +112,13 @@ final class ReaderReviewModel {
 
     var hasSummary: Bool { summaryPhase == .loaded && !summary.isEmpty }
 
+    /// 供性能压测在本地书（无书源段评规则）中注入章节段评摘要。
+    func injectSummaryForTesting(_ result: ReviewRuleParser.SummaryResult) {
+        summaryTask?.cancel()
+        summary = result
+        summaryPhase = result.isEmpty ? .idle : .loaded
+    }
+
     var canVote: Bool {
         guard let source else { return false }
         if source.isJsSource {

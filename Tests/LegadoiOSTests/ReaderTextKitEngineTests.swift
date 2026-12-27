@@ -196,4 +196,106 @@ struct ReaderTextKitEngineTests {
         ).pages.first?.textPage.lines.first(where: { !$0.isTitle && !$0.isImage }))
         #expect(normalFirst.startX == plainFirst.startX)
     }
+
+    @Test("双击命中计算选中当前字而非后一个字，且边界与映射不越界")
+    func localCharacterIndexSelectsTappedCharacter() throws {
+        let chars = Array("甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥天地玄黄宇宙洪荒日月盈昃辰宿列张律吕调阳云腾致雨露结为霜")
+        let text = String(chars) + "。"
+        let processed = ContentProcessor.process(html: "<p>\(text)</p>", title: "标题")
+        let plan = makePlan()
+        let doc = ReaderTextKitContentBuilder.build(processed: processed, chapterIndex: 0, plan: plan, images: [:])
+        let page = try #require(doc.pages.first)
+        var offsets: [Int?] = []
+        for i in 0..<page.visibleLength {
+            let attrIndex = page.bodyStart + i
+            if let seg = doc.mapping.segment(containing: attrIndex), let start = seg.chapterStart {
+                offsets.append(start + (attrIndex - seg.attrRange.location))
+            } else { offsets.append(nil) }
+        }
+        let display = ReaderPageDisplayContent(
+            chapterIndex: 0, pageIndex: 0, column: 0, scheme: .light,
+            titleAttributed: page.titleAttributed, titleHeight: page.titleHeight,
+            bodyAttributed: doc.styledPageBody(page: page, overlay: HighlightOverlay()),
+            visibleLength: page.visibleLength, chapterOffsets: offsets,
+            manualHighlights: [], contentRect: plan.geometry.contentRect(column: 0),
+            bodyAvailableHeight: page.bodyAvailableHeight
+        )
+        let window = UIWindow(frame: CGRect(origin: .zero, size: plan.geometry.pageSize))
+        window.rootViewController = UIViewController()
+        let body = ReaderPageTextView(content: display)
+        body.frame = CGRect(x: 0, y: 0, width: display.contentRect.width, height: display.bodyAvailableHeight)
+        window.rootViewController?.view.addSubview(body)
+        window.makeKeyAndVisible()
+        body.layoutIfNeeded()
+        // 只允许自有的 1 个双击手势处于启用状态（系统 UITextTapRecognizer req2 已禁用）。
+        let enabledDoubleTaps = (body.gestureRecognizers ?? []).compactMap { $0 as? UITapGestureRecognizer }.filter { $0.isEnabled && $0.numberOfTapsRequired == 2 }
+        #expect(enabledDoubleTaps.count == 1)
+
+        // 覆盖首行全部可见字及行尾字，左/中/右三点都应命中当前字而非下一个插入点边界。
+        for i in 0..<min(30, display.visibleLength) {
+            guard let s = body.position(from: body.beginningOfDocument, offset: i),
+                  let e = body.position(from: s, offset: 1),
+                  let range = body.textRange(from: s, to: e) else { continue }
+            let r = body.firstRect(for: range)
+            for fx in [0.15, 0.5, 0.85] {
+                let pt = CGPoint(x: r.minX + r.width * fx, y: r.midY)
+                #expect(body.localCharacterIndex(at: pt) == i, "第 \(i) 字 fx=\(fx) 点 \(pt) 命中 \(String(describing: body.localCharacterIndex(at: pt)))")
+            }
+            // 选区映射到章节偏移也应是当前字本身，不出现 +1 偏移。
+            let local = body.localCharacterIndex(at: CGPoint(x: r.maxX - 0.5, y: r.midY))
+            #expect(local.flatMap { display.chapterOffset(atLocal: $0) } == display.chapterOffset(atLocal: i))
+        }
+
+        // 页面最后一个可见字：点最右边缘也不应越界到 visibleLength 之外。
+        let last = display.visibleLength - 1
+        guard let s = body.position(from: body.beginningOfDocument, offset: last),
+              let e = body.position(from: s, offset: 1),
+              let range = body.textRange(from: s, to: e) else {
+            Issue.record("无法获取末字位置")
+            return
+        }
+        let lastRect = body.firstRect(for: range)
+        let hitLast = body.localCharacterIndex(at: CGPoint(x: lastRect.maxX, y: lastRect.midY))
+        #expect(hitLast == last)
+    }
+
+    @Test("长按分词锚定命中字本身：点「雾」任意位置取词都为「薄雾」而非「还」")
+    func localWordRangeAnchorsAtTappedCharacter() throws {
+        let text = "清晨的薄雾还没有散去，青石铺成的长街上已经传来脚步声。"
+        let processed = ContentProcessor.process(html: "<p>\(text)</p>", title: "标题")
+        let plan = makePlan()
+        let doc = ReaderTextKitContentBuilder.build(processed: processed, chapterIndex: 0, plan: plan, images: [:])
+        let page = try #require(doc.pages.first)
+        let display = ReaderPageDisplayContent(
+            chapterIndex: 0, pageIndex: 0, column: 0, scheme: .light,
+            titleAttributed: page.titleAttributed, titleHeight: page.titleHeight,
+            bodyAttributed: page.displayAttributed, visibleLength: page.visibleLength,
+            chapterOffsets: Array(0..<page.visibleLength).map { Int?($0) },
+            manualHighlights: [], contentRect: plan.geometry.contentRect(column: 0),
+            bodyAvailableHeight: page.bodyAvailableHeight
+        )
+        let body = ReaderPageTextView(content: display)
+        body.frame = CGRect(x: 0, y: 0, width: display.contentRect.width, height: display.bodyAvailableHeight)
+        let ns = body.text ?? ""
+        let boIdx = (ns as NSString).range(of: "薄").location
+        let wuIdx = (ns as NSString).range(of: "雾").location
+        #expect(boIdx != NSNotFound && wuIdx == boIdx + 1)
+        let expected = NSRange(location: boIdx, length: 2)
+        #expect(body.localWordRange(atLocal: boIdx) == expected)
+        #expect(body.localWordRange(atLocal: wuIdx) == expected)
+
+        // 端到端落点：取「雾」字右半矩形点 → localCharacterIndex → localWordRange 仍得「薄雾」
+        guard let sPos = body.position(from: body.beginningOfDocument, offset: wuIdx),
+              let ePos = body.position(from: sPos, offset: 1),
+              let tRange = body.textRange(from: sPos, to: ePos) else {
+            Issue.record("无法取得「雾」文本范围")
+            return
+        }
+        let rect = body.firstRect(for: tRange)
+        #expect(rect.width > 0)
+        let rightPt = CGPoint(x: rect.maxX - 1, y: rect.midY)
+        let hit = body.localCharacterIndex(at: rightPt)
+        #expect(hit == wuIdx)
+        #expect(hit.flatMap { body.localWordRange(atLocal: $0) } == expected)
+    }
 }

@@ -71,6 +71,161 @@ final class Phase4HighlightUITests: XCTestCase {
         XCTAssertTrue(waitForStatusContains(in: app, ".hl0.hr0", timeout: 8), "删除标注后探针未回到 hl0")
     }
 
+    // MARK: - Test 1b: 双击字右半应选中当前字
+
+    @MainActor
+    func testDoubleTapRightHalfSelectsCurrentCharacter() throws {
+        let app = launchFresh()
+        importSampleBook(in: app)
+        let card = app.buttons["bookshelf.book.测试样书"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        card.tap()
+        XCTAssertTrue(waitForStatus(in: app, prefix: "ch1.p1/", timeout: 30), "阅读器未就绪")
+        _ = app.textViews.firstMatch.waitForExistence(timeout: 10)
+        Thread.sleep(forTimeInterval: 0.6)
+
+        guard let bodyFrame = app.textViews.allElementsBoundByIndex.first(where: { $0.frame.height > 200 })?.frame else {
+            XCTFail("未找到正文视图")
+            return
+        }
+        // 默认排版首行「　　清晨的薄雾还没有散去」：「雾」约在 bodyFrame.minX+134~155，点其右半（约 152 处）。
+        // 回归前原生双击在右半会选成下一个字「还」。
+        let point = app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: bodyFrame.minX + 152, dy: bodyFrame.minY + 14))
+        point.doubleTap()
+        let highlightAction = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "高亮标记")).firstMatch
+        XCTAssertTrue(highlightAction.waitForExistence(timeout: 4), "双击后未弹出编辑菜单")
+        highlightAction.tap()
+
+        let greenColor = anyElement(in: app, id: "reader.highlight.color.1")
+        XCTAssertTrue(greenColor.waitForExistence(timeout: 5), "选色菜单未出现")
+        greenColor.tap()
+        XCTAssertTrue(waitForStatusContains(in: app, ".hl1.hr0", timeout: 8), "双击选字后添加高亮失败")
+
+        openMenu(in: app)
+        app.buttons["reader.highlights"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["标注 · 1"].waitForExistence(timeout: 8), "标注页未出现")
+        let row = anyElement(in: app, prefix: "reader.highlight.row.")
+        XCTAssertTrue(row.waitForExistence(timeout: 6), "缺少标注行")
+        XCTAssertTrue(row.label.contains("雾"), "双击「雾」右半实际标记为：\(row.label)")
+        XCTAssertFalse(row.label.contains("还"), "双击「雾」右半误选了后一个字「还」：\(row.label)")
+    }
+
+    // MARK: - Test 1c: 调色条删除/笔记联动/部分选区整条删除
+
+    @MainActor
+    func testHighlightWholeDeleteNoteLinkAndPaletteActions() throws {
+        let app = launchFresh()
+        importSampleBook(in: app)
+        let card = app.buttons["bookshelf.book.测试样书"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        card.tap()
+        XCTAssertTrue(waitForStatus(in: app, prefix: "ch1.p1/", timeout: 30), "阅读器未就绪")
+        _ = app.textViews.firstMatch.waitForExistence(timeout: 10)
+        Thread.sleep(forTimeInterval: 0.6)
+
+        let paragraphPoint = app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.4))
+
+        func addHighlightViaLongPress() {
+            paragraphPoint.press(forDuration: 1.4)
+            let action = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "高亮标记")).firstMatch
+            XCTAssertTrue(action.waitForExistence(timeout: 8), "长按后未出现「高亮标记」")
+            action.tap()
+            let green = anyElement(in: app, id: "reader.highlight.color.1")
+            XCTAssertTrue(green.waitForExistence(timeout: 5))
+            green.tap()
+            XCTAssertTrue(waitForStatusContains(in: app, ".hl1.hr0", timeout: 8), "添加高亮失败")
+            XCTAssertTrue(waitForNonExistence(anyElement(in: app, id: "reader.highlight.color.0"), timeout: 5), "调色条未收起")
+        }
+
+        func openExistingPalette() {
+            paragraphPoint.tap()
+            XCTAssertTrue(anyElement(in: app, id: "reader.highlight.palette.delete").waitForExistence(timeout: 6), "已有标注调色条缺少删除按钮")
+            XCTAssertTrue(anyElement(in: app, id: "reader.highlight.palette.note").exists, "已有标注调色条缺少笔记按钮")
+        }
+
+        // 1. 已有标注调色条：删除按钮存在、色圆变小（20pt，原 26pt），点删除整条移除
+        addHighlightViaLongPress()
+        openExistingPalette()
+        let circle = anyElement(in: app, id: "reader.highlight.color.0")
+        XCTAssertLessThanOrEqual(circle.frame.width, 24.5, "色圆按钮未调小，实测按钮宽 \(circle.frame.width)")
+        attachScreenshot(named: "47a-existing-palette-small-delete")
+        anyElement(in: app, id: "reader.highlight.palette.delete").tap()
+        XCTAssertTrue(waitForStatusContains(in: app, ".hl0.hr0", timeout: 8), "调色条删除后标注未清零")
+
+        // 2. 调色条笔记入口 → 保存笔记 → 再进笔记点「删除笔记」→ 笔记与底色一起删除
+        addHighlightViaLongPress()
+        openExistingPalette()
+        anyElement(in: app, id: "reader.highlight.palette.note").tap()
+        let noteAlert = app.alerts["标注笔记"]
+        XCTAssertTrue(noteAlert.waitForExistence(timeout: 5), "笔记弹窗未出现")
+        let noteField = noteAlert.textFields.firstMatch
+        XCTAssertTrue(noteField.waitForExistence(timeout: 5), "笔记弹窗缺少输入框")
+        noteField.tap()
+        noteField.typeText("UI笔记")
+        noteAlert.buttons["保存"].firstMatch.tap()
+        Thread.sleep(forTimeInterval: 0.8)
+
+        openExistingPalette()
+        anyElement(in: app, id: "reader.highlight.palette.note").tap()
+        XCTAssertTrue(noteAlert.waitForExistence(timeout: 5), "第二次打开笔记弹窗失败")
+        let deleteNoteButton = noteAlert.buttons["删除笔记"].firstMatch
+        XCTAssertTrue(deleteNoteButton.waitForExistence(timeout: 5), "已有笔记时未显示「删除笔记」按钮")
+        deleteNoteButton.tap()
+        XCTAssertTrue(waitForStatusContains(in: app, ".hl0.hr0", timeout: 8), "删除笔记后底色未同步删除")
+
+        // 3. 双击只选中高亮内一个字 → 编辑菜单「删除标记」→ 整条标注删除
+        addHighlightViaLongPress()
+        paragraphPoint.doubleTap()
+        let deleteMenu = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "删除标记")).firstMatch
+        XCTAssertTrue(deleteMenu.waitForExistence(timeout: 6), "高亮内双击未出现「删除标记」菜单")
+        deleteMenu.tap()
+        XCTAssertTrue(waitForStatusContains(in: app, ".hl0.hr0", timeout: 8), "部分选区删除未移除整条标注")
+
+        openMenu(in: app)
+        app.buttons["reader.highlights"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["标注 · 0"].waitForExistence(timeout: 8), "标注页应显示 0 条标注")
+        XCTAssertTrue(anyElement(in: app, id: "reader.highlights.empty").waitForExistence(timeout: 5), "标注页应显示空标注提示")
+    }
+
+    @MainActor
+    func testLongPressRightHalfSelectsWordContainingTappedChar() throws {
+        let app = launchFresh()
+        importSampleBook(in: app)
+        let card = app.buttons["bookshelf.book.测试样书"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        card.tap()
+        XCTAssertTrue(waitForStatus(in: app, prefix: "ch1.p1/", timeout: 30), "阅读器未就绪")
+        _ = app.textViews.firstMatch.waitForExistence(timeout: 10)
+        Thread.sleep(forTimeInterval: 0.6)
+
+        guard let bodyFrame = app.textViews.allElementsBoundByIndex.first(where: { $0.frame.height > 200 })?.frame else {
+            XCTFail("未找到正文视图")
+            return
+        }
+        // 「雾」右半（x≈151，字宽约 21pt）：原生长按从插入点边界切词会漏掉「薄雾」只选中「还」
+        let point = app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: bodyFrame.minX + 151, dy: bodyFrame.minY + 14))
+        point.press(forDuration: 1.2)
+        let highlightAction = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "高亮标记")).firstMatch
+        XCTAssertTrue(highlightAction.waitForExistence(timeout: 6), "长按字右半后未弹出「高亮标记」菜单")
+        attachScreenshot(named: "47b-long-press-right-half-word")
+        highlightAction.tap()
+
+        let greenColor = anyElement(in: app, id: "reader.highlight.color.1")
+        XCTAssertTrue(greenColor.waitForExistence(timeout: 5), "选色菜单未出现")
+        greenColor.tap()
+        XCTAssertTrue(waitForStatusContains(in: app, ".hl1.hr0", timeout: 8), "长按选词添加高亮失败")
+
+        openMenu(in: app)
+        app.buttons["reader.highlights"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["标注 · 1"].waitForExistence(timeout: 8), "标注页未出现")
+        let row = anyElement(in: app, prefix: "reader.highlight.row.")
+        XCTAssertTrue(row.waitForExistence(timeout: 6), "缺少标注行")
+        XCTAssertTrue(row.label.contains("薄雾"), "长按「雾」右半实际标记未含「薄雾」：\(row.label)")
+        XCTAssertFalse(row.label.contains("还"), "长按「雾」右半误选到下一个词「还」：\(row.label)")
+    }
+
     // MARK: - Test 2: 全局高亮规则管理 + 阅读器自动高亮
 
     @MainActor

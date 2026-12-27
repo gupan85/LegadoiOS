@@ -229,6 +229,14 @@ final class ReaderPagesController: UIViewController, UIPageViewControllerDataSou
             Task { @MainActor in await model.recolorNativeHighlight(highlight, style: style) }
             _ = self
         }
+        controller.onEditHighlightNote = { [weak model] highlight in
+            model?.startNoteEditing(highlight)
+        }
+        controller.onDeleteHighlight = { [weak self, weak model] highlight in
+            guard let self, let model else { return }
+            Task { @MainActor in await model.deleteHighlight(highlight) }
+            _ = self
+        }
         controller.onReplace = { [weak self, weak model] text in
             guard let self, let model else { return }
             model.openReplaceSheet(prefilling: text)
@@ -402,6 +410,8 @@ final class ReaderPageViewController: UIViewController {
     var onHighlight: ((NSRange, HighlightStyle, String) -> Void)?
     var onDeleteHighlights: ((NSRange) -> Void)?
     var onRecolorHighlight: ((BookHighlight, HighlightStyle) -> Void)?
+    var onEditHighlightNote: ((BookHighlight) -> Void)?
+    var onDeleteHighlight: ((BookHighlight) -> Void)?
     var onReplace: ((String) -> Void)?
     var onCopy: ((String) -> Void)?
     var onPageTap: ((CGPoint) -> Void)?
@@ -480,6 +490,12 @@ final class ReaderPageViewController: UIViewController {
             }
             body.onRecolorHighlight = { [weak self] highlight, style in
                 self?.onRecolorHighlight?(highlight, style)
+            }
+            body.onEditHighlightNote = { [weak self] highlight in
+                self?.onEditHighlightNote?(highlight)
+            }
+            body.onDeleteHighlight = { [weak self] highlight in
+                self?.onDeleteHighlight?(highlight)
             }
             body.onReplaceSelection = { [weak self] text in
                 self?.onReplace?(text)

@@ -86,6 +86,8 @@ final class ReaderPageTextView: UITextView, UITextViewDelegate {
     var onHighlightSelection: ((NSRange, HighlightStyle, String) -> Void)?
     var onDeleteSelectionHighlights: ((NSRange) -> Void)?
     var onRecolorHighlight: ((BookHighlight, HighlightStyle) -> Void)?
+    var onEditHighlightNote: ((BookHighlight) -> Void)?
+    var onDeleteHighlight: ((BookHighlight) -> Void)?
     var onReplaceSelection: ((String) -> Void)?
     var onCopySelection: ((String) -> Void)?
     var onSelectionStateChanged: ((Bool) -> Void)?
@@ -100,7 +102,10 @@ final class ReaderPageTextView: UITextView, UITextViewDelegate {
     private var paletteTarget: PaletteTarget?
     private var isAdjustingSelection = false
     private var tapRecognizer: UITapGestureRecognizer?
-    /// 延迟执行的单击动作：给原生双击选词留出识别窗口，选中后取消。
+    private var doubleTapRecognizer: UITapGestureRecognizer?
+    private var longPressRecognizer: UILongPressGestureRecognizer?
+    private var menuInteraction: UIEditMenuInteraction?
+    /// 延迟执行的单击动作：给双击识别留出窗口，选中后取消。
     private var pendingTap: DispatchWorkItem?
 
     init(content: ReaderPageDisplayContent) {
@@ -129,8 +134,34 @@ final class ReaderPageTextView: UITextView, UITextViewDelegate {
         attributedText = content.bodyAttributed
         let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
         tap.cancelsTouchesInView = false
+        let doubleTap = UITapGestureRecognizer(target: self, action: #selector(handleDoubleTap(_:)))
+        doubleTap.numberOfTapsRequired = 2
+        doubleTap.cancelsTouchesInView = false
+        // 单击等双击失败后再触发，避免双击第一下弹出调色条/翻页、第二下又清掉选区。
+        tap.require(toFail: doubleTap)
         addGestureRecognizer(tap)
+        addGestureRecognizer(doubleTap)
         tapRecognizer = tap
+        doubleTapRecognizer = doubleTap
+        let longPress = UILongPressGestureRecognizer(target: self, action: #selector(handleLongPress(_:)))
+        longPress.cancelsTouchesInView = false
+        longPress.delegate = self
+        addGestureRecognizer(longPress)
+        longPressRecognizer = longPress
+        let menuInteraction = UIEditMenuInteraction(delegate: self)
+        addInteraction(menuInteraction)
+        self.menuInteraction = menuInteraction
+        suppressSystemDoubleTap()
+    }
+
+    /// 接管原生双击：原生在 TextKit 2 下用 `closestPosition`（插入点边界）配合正向亲和扩展选区，
+    /// 点在字右半会选中后一个字。禁用系统双击 tap 手势，保留长按选词与手柄。
+    private func suppressSystemDoubleTap() {
+        for recognizer in gestureRecognizers ?? [] {
+            guard recognizer !== tapRecognizer, recognizer !== doubleTapRecognizer,
+                  let tap = recognizer as? UITapGestureRecognizer, tap.numberOfTapsRequired == 2 else { continue }
+            tap.isEnabled = false
+        }
     }
 
     func update(content: ReaderPageDisplayContent) {
@@ -138,6 +169,7 @@ final class ReaderPageTextView: UITextView, UITextViewDelegate {
                 || content.bodyAttributed != self.content.bodyAttributed else { return }
         self.content = content
         hidePalette()
+        menuInteraction?.dismissMenu()
         isAdjustingSelection = true
         selectedRange = NSRange(location: 0, length: 0)
         isAdjustingSelection = false
@@ -155,6 +187,7 @@ final class ReaderPageTextView: UITextView, UITextViewDelegate {
                 isSelectable = false
             } else {
                 isSelectable = true
+                suppressSystemDoubleTap()
             }
         }
     }
@@ -163,6 +196,7 @@ final class ReaderPageTextView: UITextView, UITextViewDelegate {
         pendingTap?.cancel()
         pendingTap = nil
         hidePalette()
+        menuInteraction?.dismissMenu()
         isAdjustingSelection = true
         if selectedRange.length > 0 { selectedRange = NSRange(location: 0, length: 0) }
         isAdjustingSelection = false
@@ -194,6 +228,10 @@ final class ReaderPageTextView: UITextView, UITextViewDelegate {
         editMenuForTextInRanges ranges: [NSValue],
         suggestedActions: [UIMenuElement]
     ) -> UIMenu? {
+        selectionMenu()
+    }
+
+    private func selectionMenu() -> UIMenu? {
         let local = content.clampedSelection(selectedRange)
         guard local.length > 0, let chapterRange = content.chapterRange(forLocal: local) else { return nil }
         let hasHighlight = content.manualHighlights.contains { NSIntersectionRange($0.range, chapterRange).length > 0 }
@@ -273,17 +311,38 @@ final class ReaderPageTextView: UITextView, UITextViewDelegate {
         showPalette(anchor: rect)
     }
 
+    private func editPaletteNote() {
+        guard case .existing(let item) = paletteTarget else { return }
+        paletteTarget = nil
+        hidePalette()
+        clearSelection()
+        onEditHighlightNote?(item.highlight)
+    }
+
+    private func deletePaletteHighlight() {
+        guard case .existing(let item) = paletteTarget else { return }
+        paletteTarget = nil
+        hidePalette()
+        clearSelection()
+        onDeleteHighlight?(item.highlight)
+    }
+
     private func showPalette(anchor: CGRect) {
+        menuInteraction?.dismissMenu()
         hidePalette(keepTarget: true)
-        let view = ReaderHighlightPaletteView { [weak self] style in
-            self?.applyStyle(style)
-        }
+        let isExisting: Bool
+        if case .existing = paletteTarget { isExisting = true } else { isExisting = false }
+        let view = ReaderHighlightPaletteView(
+            onPick: { [weak self] style in self?.applyStyle(style) },
+            onEditNote: isExisting ? { [weak self] in self?.editPaletteNote() } : nil,
+            onDelete: isExisting ? { [weak self] in self?.deletePaletteHighlight() } : nil
+        )
         addSubview(view)
         palette = view
         layoutIfNeeded()
         let size = view.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
-        let width = max(size.width, 190)
-        let height = max(size.height, 46)
+        let width = min(size.width, bounds.width - 8)
+        let height = size.height
         let midX = anchor.isNull ? bounds.midX : anchor.midX
         let x = max(4, min(midX - width / 2, max(4, bounds.width - width - 4)))
         var y = anchor.isNull ? 8 : anchor.minY - height - 8
@@ -307,14 +366,93 @@ final class ReaderPageTextView: UITextView, UITextViewDelegate {
         return union
     }
 
+    /// 命中 point 所在字符的本地 UTF-16 下标。
+    /// `closestPosition(to:)` 返回的是插入点边界（左半为 i、右半为 i+1，翻转点约在字宽中点），
+    /// 不能直接当下标用；这里结合候选字矩形 `firstRect` 与行盒 Y 判定真正包含该点的字。
+    func localCharacterIndex(at point: CGPoint) -> Int? {
+        let limit = content.visibleLength
+        guard limit > 0, let pos = closestPosition(to: point) else { return nil }
+        let boundary = offset(from: beginningOfDocument, to: pos)
+        let candidates = Array(Set([boundary - 1, boundary]).filter { $0 >= 0 && $0 < limit }).sorted()
+        var rects: [(index: Int, rect: CGRect)] = []
+        for idx in candidates {
+            guard let s = position(from: beginningOfDocument, offset: idx),
+                  let e = position(from: s, offset: 1),
+                  let range = textRange(from: s, to: e) else { continue }
+            let rect = firstRect(for: range)
+            if !rect.isNull, rect.width > 0 { rects.append((idx, rect)) }
+        }
+        guard !rects.isEmpty else { return nil }
+        let sameLine = rects.filter { point.y >= $0.rect.minY - 4 && point.y <= $0.rect.maxY + 4 }
+        let pool = sameLine.isEmpty ? rects : sameLine
+        if let hit = pool.first(where: { point.x >= $0.rect.minX && point.x <= $0.rect.maxX }) {
+            return hit.index
+        }
+        func xDistance(_ rect: CGRect) -> CGFloat {
+            if point.x < rect.minX { return rect.minX - point.x }
+            if point.x > rect.maxX { return point.x - rect.maxX }
+            return 0
+        }
+        return pool.min { xDistance($0.rect) < xDistance($1.rect) }?.index
+    }
+
     private func manualHighlight(at point: CGPoint) -> ReaderPageManualHighlight? {
-        guard let position = closestPosition(to: point) else { return nil }
-        let offset = self.offset(from: beginningOfDocument, to: position)
-        guard let chapterOffset = content.chapterOffset(atLocal: offset) else { return nil }
+        guard let local = localCharacterIndex(at: point),
+              let chapterOffset = content.chapterOffset(atLocal: local) else { return nil }
         return content.manualHighlights.first { chapterOffset >= $0.range.location && chapterOffset < $0.range.location + $0.range.length }
     }
 
+    /// 以命中字符自身为锚做系统分词取词区间。
+    /// 锚点是字符左边界，而边界归属取决于方向：必须向右，词首字才会归入自身所在的词；
+    /// 向左会把词首字判给上一个词（实测「薄」→「的」、「还」→「薄雾」、「青」→ nil）。
+    func localWordRange(atLocal local: Int) -> NSRange? {
+        guard local >= 0, local < content.visibleLength else { return nil }
+        var raw = NSRange(location: local, length: 1)
+        if let start = position(from: beginningOfDocument, offset: local),
+           let word = tokenizer.rangeEnclosingPosition(start, with: .word, inDirection: .layout(.right)) {
+            let s = offset(from: beginningOfDocument, to: word.start)
+            let e = offset(from: beginningOfDocument, to: word.end)
+            if e > s { raw = NSRange(location: s, length: e - s) }
+        }
+        let clamped = content.clampedSelection(raw)
+        return clamped.length > 0 ? clamped : nil
+    }
+
     // MARK: Tap handling
+
+    @objc private func handleLongPress(_ recognizer: UILongPressGestureRecognizer) {
+        guard recognizer.state == .began, allowsSelection else { return }
+        pendingTap?.cancel()
+        pendingTap = nil
+        hidePalette()
+        menuInteraction?.dismissMenu()
+        let point = recognizer.location(in: self)
+        guard let local = localCharacterIndex(at: point),
+              let range = localWordRange(atLocal: local) else {
+            clearSelection()
+            return
+        }
+        // 与双击同源：系统长按也从插入点边界切词导致点右半漏选本字，故同样接管起点选词。
+        if !isFirstResponder { _ = becomeFirstResponder() }
+        selectedRange = range
+        menuInteraction?.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: point))
+    }
+
+    @objc private func handleDoubleTap(_ recognizer: UITapGestureRecognizer) {
+        guard recognizer.state == .ended, allowsSelection else { return }
+        pendingTap?.cancel()
+        pendingTap = nil
+        hidePalette()
+        let point = recognizer.location(in: self)
+        guard let local = localCharacterIndex(at: point) else {
+            clearSelection()
+            return
+        }
+        // 非编辑态 UITextView 需先成为 first responder 才会绘制选区；系统菜单绑定原生手势，故用自有 interaction 弹出。
+        if !isFirstResponder { _ = becomeFirstResponder() }
+        selectedRange = NSRange(location: local, length: 1)
+        menuInteraction?.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: point))
+    }
 
     @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {
         guard recognizer.state == .ended else { return }
@@ -348,14 +486,55 @@ final class ReaderPageTextView: UITextView, UITextViewDelegate {
 
 }
 
-// MARK: - Highlight color palette
+// MARK: - Gesture coordination & edit menu
 
-/// 5 个高亮颜色小圆的横向胶囊条（高亮标记/点击已有高亮时显示）。
+extension ReaderPageTextView: @MainActor UIGestureRecognizerDelegate {
+    /// 让系统长按（loupe 手势）等自有长按失败后再识别：自有长按一旦识别成功，系统长按即失败退出，
+    /// 避免系统从错误插入点边界再次改写选区；不直接禁用任何系统手势对象。
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
+        gestureRecognizer === longPressRecognizer
+            && otherGestureRecognizer !== longPressRecognizer
+            && otherGestureRecognizer is UILongPressGestureRecognizer
+    }
+}
+
+extension ReaderPageTextView: @MainActor UIEditMenuInteractionDelegate {
+    func editMenuInteraction(
+        _ interaction: UIEditMenuInteraction,
+        menuFor configuration: UIEditMenuConfiguration,
+        suggestedActions: [UIMenuElement]
+    ) -> UIMenu? {
+        selectionMenu()
+    }
+
+    func editMenuInteraction(
+        _ interaction: UIEditMenuInteraction,
+        targetRectFor configuration: UIEditMenuConfiguration
+    ) -> CGRect {
+        guard let start = position(from: beginningOfDocument, offset: selectedRange.location),
+              let end = position(from: start, offset: selectedRange.length),
+              let range = textRange(from: start, to: end) else { return .null }
+        var union = CGRect.null
+        for rect in selectionRects(for: range).map(\.rect) where !rect.isNull && rect.height > 0 {
+            union = union.isNull ? rect : union.union(rect)
+        }
+        return union
+    }
+}
+
+/// 高亮调色条：小色圆横向胶囊；已有标注时附带笔记与删除按钮（onEditNote/onDelete 非空即显示）。
 final class ReaderHighlightPaletteView: UIView {
     var onPick: ((HighlightStyle) -> Void)?
+    var onEditNote: (() -> Void)?
+    var onDelete: (() -> Void)?
 
-    init(onPick: @escaping (HighlightStyle) -> Void) {
+    init(onPick: @escaping (HighlightStyle) -> Void, onEditNote: (() -> Void)? = nil, onDelete: (() -> Void)? = nil) {
         self.onPick = onPick
+        self.onEditNote = onEditNote
+        self.onDelete = onDelete
         super.init(frame: .zero)
         setup()
     }
@@ -364,13 +543,19 @@ final class ReaderHighlightPaletteView: UIView {
 
     private func setup() {
         accessibilityIdentifier = "reader.highlight.palette"
-        layer.cornerRadius = 23
+        let height: CGFloat = 36
+        layer.cornerRadius = height / 2
         layer.cornerCurve = .continuous
         layer.masksToBounds = false
+        layer.shadowColor = UIColor.black.cgColor
+        layer.shadowOpacity = 0.12
+        layer.shadowRadius = 8
+        layer.shadowOffset = CGSize(width: 0, height: 3)
         let blur = UIVisualEffectView(effect: UIBlurEffect(style: .systemThickMaterial))
-        blur.layer.cornerRadius = 23
+        blur.layer.cornerRadius = height / 2
         blur.layer.cornerCurve = .continuous
         blur.clipsToBounds = true
+        blur.contentView.backgroundColor = UIColor.systemBackground.withAlphaComponent(0.88)
         blur.translatesAutoresizingMaskIntoConstraints = false
         addSubview(blur)
         NSLayoutConstraint.activate([
@@ -382,37 +567,81 @@ final class ReaderHighlightPaletteView: UIView {
         let stack = UIStackView()
         stack.axis = .horizontal
         stack.alignment = .center
-        stack.spacing = 14
+        stack.spacing = 11
         stack.translatesAutoresizingMaskIntoConstraints = false
         blur.contentView.addSubview(stack)
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: blur.contentView.leadingAnchor, constant: 16),
-            stack.trailingAnchor.constraint(equalTo: blur.contentView.trailingAnchor, constant: -16),
-            stack.topAnchor.constraint(equalTo: blur.contentView.topAnchor, constant: 10),
-            stack.bottomAnchor.constraint(equalTo: blur.contentView.bottomAnchor, constant: -10),
+            stack.leadingAnchor.constraint(equalTo: blur.contentView.leadingAnchor, constant: 13),
+            stack.trailingAnchor.constraint(equalTo: blur.contentView.trailingAnchor, constant: -13),
+            stack.topAnchor.constraint(equalTo: blur.contentView.topAnchor, constant: 8),
+            stack.bottomAnchor.constraint(equalTo: blur.contentView.bottomAnchor, constant: -8),
         ])
         for (index, preset) in HighlightStyle.manualPresets.enumerated() {
             let button = UIButton(type: .custom)
             button.tag = index
             button.translatesAutoresizingMaskIntoConstraints = false
             NSLayoutConstraint.activate([
-                button.widthAnchor.constraint(equalToConstant: 26),
-                button.heightAnchor.constraint(equalToConstant: 26),
+                button.widthAnchor.constraint(equalToConstant: 24),
+                button.heightAnchor.constraint(equalToConstant: 24),
             ])
+            let dot = UIView()
+            dot.isUserInteractionEnabled = false
+            dot.translatesAutoresizingMaskIntoConstraints = false
             let color = UIColor(preset.style.fillRGBA ?? ReaderRGBA(r: 1, g: 0.9, b: 0.4))
-            button.backgroundColor = color
-            button.layer.cornerRadius = 13
-            button.layer.borderWidth = 1
-            button.layer.borderColor = UIColor.label.withAlphaComponent(0.25).cgColor
+            dot.backgroundColor = color
+            dot.layer.cornerRadius = 10
+            dot.layer.borderWidth = 1
+            dot.layer.borderColor = UIColor.label.withAlphaComponent(0.25).cgColor
+            button.addSubview(dot)
+            NSLayoutConstraint.activate([
+                dot.centerXAnchor.constraint(equalTo: button.centerXAnchor),
+                dot.centerYAnchor.constraint(equalTo: button.centerYAnchor),
+                dot.widthAnchor.constraint(equalToConstant: 20),
+                dot.heightAnchor.constraint(equalToConstant: 20),
+            ])
             button.accessibilityLabel = "高亮\(preset.name)"
             button.accessibilityIdentifier = "reader.highlight.color.\(index)"
             button.addTarget(self, action: #selector(didTapColor(_:)), for: .touchUpInside)
             stack.addArrangedSubview(button)
         }
+        if onEditNote != nil {
+            stack.addArrangedSubview(iconButton(
+                systemName: "note.text", tint: .label,
+                label: "编辑笔记", identifier: "reader.highlight.palette.note",
+                action: #selector(didTapNote)
+            ))
+        }
+        if onDelete != nil {
+            stack.addArrangedSubview(iconButton(
+                systemName: "trash", tint: .systemRed,
+                label: "删除标记", identifier: "reader.highlight.palette.delete",
+                action: #selector(didTapDelete)
+            ))
+        }
+    }
+
+    private func iconButton(
+        systemName: String, tint: UIColor, label: String, identifier: String, action: Selector
+    ) -> UIButton {
+        let button = UIButton(type: .system)
+        button.setImage(UIImage(systemName: systemName, withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .medium)), for: .normal)
+        button.tintColor = tint
+        button.accessibilityLabel = label
+        button.accessibilityIdentifier = identifier
+        button.addTarget(self, action: action, for: .touchUpInside)
+        button.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            button.widthAnchor.constraint(equalToConstant: 20),
+            button.heightAnchor.constraint(equalToConstant: 20),
+        ])
+        return button
     }
 
     @objc private func didTapColor(_ sender: UIButton) {
         guard HighlightStyle.manualPresets.indices.contains(sender.tag) else { return }
         onPick?(HighlightStyle.manualPresets[sender.tag].style)
     }
+
+    @objc private func didTapNote() { onEditNote?() }
+    @objc private func didTapDelete() { onDelete?() }
 }

@@ -208,6 +208,10 @@ struct ReaderView: View {
             ))
             .accessibilityIdentifier("reader.highlight.noteField")
             Button("取消", role: .cancel) { model.cancelNoteEditing() }
+            if let editing = model.noteEditingHighlight, let note = editing.note, !note.isEmpty {
+                Button("删除笔记", role: .destructive) { model.deleteNoteEditing() }
+                    .accessibilityIdentifier("reader.highlight.noteDelete")
+            }
             Button("保存") { model.saveNoteEditing() }
                 .accessibilityIdentifier("reader.highlight.noteSave")
         } message: {

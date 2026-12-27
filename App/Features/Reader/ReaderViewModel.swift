@@ -168,9 +168,9 @@ final class ReaderViewModel {
 
     @ObservationIgnored let imageLoader = ReaderImageLoader()
     @ObservationIgnored private let pageImageCache = NSCache<NSString, UIImage>()
-    /// 当前章节的统一 TextKit 排版文档（含分页与原生页面富文本）。
-    @ObservationIgnored private var textDocument: ReaderTextKitDocument?
-    @ObservationIgnored private var textDocumentKey = ""
+    /// TextKit 排版文档缓存：键只含章节与 renderKey（不含高亮/图片版本），按当前章 ±1 淘汰。
+    /// 预取与当前章各自写入独立键，不会互相覆盖；高亮变化只刷显示叠加，不使分页失效。
+    @ObservationIgnored private var textDocumentCache: [TextDocumentCacheKey: ReaderTextKitDocument] = [:]
     /// 原生选字进行中：锁定卷曲/边界/点击翻页。
     private(set) var hasTextSelection = false
     /// 从选字菜单进入替换净化时预填的手动规则「查找内容」。
@@ -647,8 +647,7 @@ final class ReaderViewModel {
         }
         plans = resolved
         if let light = resolved[.light] { plan = light }
-        textDocument = nil
-        textDocumentKey = ""
+        textDocumentCache.removeAll()
     }
 
     // MARK: - Chapter loading & pagination
@@ -667,8 +666,8 @@ final class ReaderViewModel {
         let index = chapterIndex
         let layoutPlan = plan
         do {
-            let processed = try await processedContent(for: index)
-            let newPages = await pages(for: processed, chapterIndex: index, layoutPlan: layoutPlan)
+            _ = try await processedContent(for: index)
+            let newPages = textDocument(forChapter: index, renderPlan: layoutPlan, source: "pagesFor")?.pages.map(\.textPage) ?? []
             guard generation == repaginateGeneration, index == chapterIndex else { return }
             pages = newPages
             pagesRevision += 1
@@ -701,7 +700,7 @@ final class ReaderViewModel {
         do {
             let processed = try await processedContent(for: index)
             let layoutPlan = plan
-            let newPages = await pages(for: processed, chapterIndex: index, layoutPlan: layoutPlan)
+            let newPages = textDocument(forChapter: index, renderPlan: layoutPlan, source: "pagesFor")?.pages.map(\.textPage) ?? []
             guard generation == repaginateGeneration else { return }
             let rawIndex: Int
             switch target {
@@ -857,7 +856,8 @@ final class ReaderViewModel {
         return overlay
     }
 
-    /// 标注/搜索高亮变化后重建全部叠加缓存并让当前页位图失效（不重新分页）。
+    /// 标注/搜索/朗读高亮变化后重建叠加缓存并推进显示版本号。
+    /// 只驱动 `renderToken` 刷新页面富文本叠加，不动分页文档与底图缓存，因此不重新分页。
     private func rebuildHighlightOverlays() {
         overlayCache.removeAll()
         for (index, processed) in contentCache {
@@ -866,8 +866,23 @@ final class ReaderViewModel {
                 result: result, manual: extraHighlightRanges(chapterIndex: index, processed: processed)
             )
         }
-        pageImageCache.removeAllObjects()
         imageVersion += 1
+    }
+
+    /// 供 PerfProbe 压测读取已缓存章节的正文字符数与目录规模。
+    func benchmarkCachedChapterInfo(_ index: Int) -> [String: Any]? {
+        guard let processed = contentCache[index] else { return nil }
+        return [
+            "plainTextLength": (processed.plainText as NSString).length,
+            "paragraphCount": processed.paragraphs.count,
+            "tocCount": chapters.count,
+            "chapterTitle": chapters.indices.contains(index) ? chapters[index].title : "",
+        ]
+    }
+
+    /// 供 PerfProbe 直接触发高亮叠加层重建，验证 `imageVersion` 变化不再使分页文档缓存失效。
+    func benchmarkRebuildHighlightOverlays() {
+        rebuildHighlightOverlays()
     }
 
     /// 当前搜索命中在本章的页内高亮区间（黄色底纹，仅当前章）。
@@ -908,14 +923,9 @@ final class ReaderViewModel {
             + readAloudRanges(chapterIndex: chapterIndex, processed: processed)
     }
 
-    private func pages(for processed: ProcessedContent, chapterIndex: Int, layoutPlan: ReaderLayoutPlan) async -> [TextPage] {
-        let doc = ReaderTextKitContentBuilder.build(
-            processed: processed, chapterIndex: chapterIndex, plan: layoutPlan,
-            images: chapterImages(for: processed)
-        )
-        textDocument = doc
-        textDocumentKey = "\(chapterIndex)#\(layoutPlan.renderKey)#\(imageVersion)"
-        return doc.pages.map(\.textPage)
+    private struct TextDocumentCacheKey: Hashable {
+        let chapterIndex: Int
+        let renderKey: String
     }
 
     func pageIndex(forChapterPosition position: Int, in pages: [TextPage]) -> Int {
@@ -938,18 +948,32 @@ final class ReaderViewModel {
         return map
     }
 
-    /// 当前章的 TextKit 排版文档（按方案配色/图片版本缓存）。
+    /// 当前章指定配色的 TextKit 排版文档（缓存未命中才构建，不依赖高亮版本）。
     private func textDocument(for scheme: ReaderColorScheme) -> ReaderTextKitDocument? {
-        let renderPlan = plans[scheme] ?? plan
-        let key = "\(chapterIndex)#\(renderPlan.renderKey)#\(imageVersion)"
-        if let doc = textDocument, textDocumentKey == key { return doc }
-        guard let processed = contentCache[chapterIndex] else { return textDocument }
+        textDocument(forChapter: chapterIndex, renderPlan: plans[scheme] ?? plan, source: "displayMiss")
+    }
+
+    /// 唯一 TextKit 排版文档缓存查询/构建入口：分页、预取、显示共用。
+    /// 缓存键只含 (章, renderKey)，不含高亮版本：邻章预取不会覆盖当前章文档，高亮变化也不会触发重排。
+    private func textDocument(forChapter index: Int, renderPlan: ReaderLayoutPlan, source: String) -> ReaderTextKitDocument? {
+        let key = TextDocumentCacheKey(chapterIndex: index, renderKey: renderPlan.renderKey)
+        if let cached = textDocumentCache[key] {
+            PerfProbe.shared.noteDocumentCacheHit(chapterIndex: index)
+            return cached
+        }
+        guard let processed = contentCache[index] else { return nil }
+        let buildStart = CFAbsoluteTimeGetCurrent()
         let doc = ReaderTextKitContentBuilder.build(
-            processed: processed, chapterIndex: chapterIndex, plan: renderPlan,
+            processed: processed, chapterIndex: index, plan: renderPlan,
             images: chapterImages(for: processed)
         )
-        textDocument = doc
-        textDocumentKey = key
+        PerfProbe.shared.noteDocumentBuild(
+            source: source, chapterIndex: index,
+            durationMs: (CFAbsoluteTimeGetCurrent() - buildStart) * 1000, pageCount: doc.pages.count
+        )
+        textDocumentCache[key] = doc
+        // 与 contentCache 同窗口策略：只保留本次构建章 ±1，配色方案数固定故缓存天然有界。
+        textDocumentCache = textDocumentCache.filter { abs($0.key.chapterIndex - index) <= 1 }
         return doc
     }
 
@@ -1049,7 +1073,7 @@ final class ReaderViewModel {
                             title: raw.title, content: raw.content
                         )
                     }
-                    _ = await self.pages(for: processed, chapterIndex: target, layoutPlan: layoutPlan)
+                    _ = self.textDocument(forChapter: target, renderPlan: layoutPlan, source: "pagesFor")
                 } catch {
                     // 预取失败不影响当前章阅读，翻页时按需加载并给出错误提示
                 }
@@ -1140,7 +1164,7 @@ final class ReaderViewModel {
         }
     }
 
-    /// 原生选字「删除标记」：从选区相交的手动高亮中减去选区（两侧保留并拆分）。
+    /// 原生选字「删除标记」：凡与选区相交的手动标注（含其上笔记）整条删除，不再按选区截断拆分。
     func deleteNativeHighlights(intersecting range: NSRange) async {
         guard let processed = contentCache[chapterIndex], range.length > 0 else { return }
         let plain = processed.plainText
@@ -1151,15 +1175,23 @@ final class ReaderViewModel {
         guard target.length > 0 else { return }
         let overlapped = anchoredManualHighlights(chapterIndex: chapterIndex)
             .filter { NSIntersectionRange($0.range, target).length > 0 }
-        guard !overlapped.isEmpty else { return }
+        var seen = Set<String>()
+        let ids = overlapped.compactMap { item -> String? in
+            let id = item.highlight.id ?? "\(item.highlight.bookUrl)|\(item.highlight.chapterIndex)|\(item.highlight.chapterPos)|\(item.highlight.chapterPosEnd)"
+            return seen.insert(id).inserted ? id : nil
+        }
+        guard !ids.isEmpty else { return }
         do {
-            for item in overlapped {
-                try await replaceManualHighlightWithRemainder(item.highlight, anchored: item.range, subtracting: target)
+            for id in ids {
+                try await app.deleteHighlight(id: id)
             }
             await loadHighlights()
             rebuildHighlightOverlays()
-            showToast("已删除标记")
+            showToast(ids.count > 1 ? "已删除 \(ids.count) 条标记" : "已删除标记")
         } catch {
+            // 部分删除已落库时同步一次 UI，避免残留已删标注
+            await loadHighlights()
+            rebuildHighlightOverlays()
             showToast("删除标注失败")
         }
     }
@@ -1168,7 +1200,8 @@ final class ReaderViewModel {
         await updateHighlightStyle(style, for: highlight)
     }
 
-    /// 删除/拆分一条手动标注：去掉 `cut` 区间，必要时写入左右剩余片段（笔记归左侧）。
+    /// 新增高亮覆盖旧标注时的归一拆分：去掉选区 `cut`，必要时写入左右剩余片段（笔记归左侧）。
+    /// 仅 `applyNativeHighlight` 使用；删除标记走整条删除，不经过这里。
     private func replaceManualHighlightWithRemainder(_ highlight: BookHighlight, anchored: NSRange, subtracting cut: NSRange) async throws {
         if let oldID = highlight.id {
             try await app.deleteHighlight(id: oldID)
@@ -1323,6 +1356,7 @@ final class ReaderViewModel {
         let anchor = state == .ready ? currentAnchorPosition : pendingPosition
         rawContentCache.removeAll()
         contentCache.removeAll()
+        textDocumentCache.removeAll()
         replaceSummaries.removeAll()
         ruleMatchesCache.removeAll()
         overlayCache.removeAll()
@@ -1450,12 +1484,16 @@ final class ReaderViewModel {
     }
 
     func deleteHighlight(_ highlight: BookHighlight) async {
+        await removeHighlight(highlight, toast: "已删除标注")
+    }
+
+    private func removeHighlight(_ highlight: BookHighlight, toast message: String) async {
         guard let id = highlight.id else { return }
         do {
             try await app.deleteHighlight(id: id)
             await loadHighlights()
             rebuildHighlightOverlays()
-            showToast("已删除标注")
+            showToast(message)
         } catch {
             showToast("删除标注失败")
         }
@@ -1492,13 +1530,30 @@ final class ReaderViewModel {
         noteDraft = ""
     }
 
+    /// 保存笔记：非空则仅更新笔记；清空已有笔记保存视为「删笔记」，连同底色标记一起删除。
     func saveNoteEditing() {
-        guard var highlight = noteEditingHighlight else { return }
+        guard let highlight = noteEditingHighlight else { return }
         let text = noteDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        highlight.note = text.isEmpty ? nil : text
+        guard !text.isEmpty else {
+            let hadNote = !(highlight.note ?? "").isEmpty
+            cancelNoteEditing()
+            if hadNote {
+                Task { await removeHighlight(highlight, toast: "已删除笔记和标记") }
+            }
+            return
+        }
+        var updated = highlight
+        updated.note = text
         noteEditingHighlight = nil
         noteDraft = ""
-        Task { await persistHighlightUpdate(highlight, toast: "笔记已保存") }
+        Task { await persistHighlightUpdate(updated, toast: "笔记已保存") }
+    }
+
+    /// 在笔记弹窗显式删除笔记：与清空笔记保存一致，连同底色标记一起删除。
+    func deleteNoteEditing() {
+        guard let highlight = noteEditingHighlight else { return }
+        cancelNoteEditing()
+        Task { await removeHighlight(highlight, toast: "已删除笔记和标记") }
     }
 
     func copyHighlightText(_ text: String) {
@@ -2348,8 +2403,7 @@ final class ReaderViewModel {
 
     private func handleRemoteImageLoaded() {
         pageImageCache.removeAllObjects()
-        textDocument = nil
-        textDocumentKey = ""
+        textDocumentCache.removeAll()
         imageVersion += 1
     }
 
