@@ -187,11 +187,10 @@ struct BookshelfView: View {
         .environment(\.editMode, $editMode)
     }
 
-    /// 根滚动内容 + 固定分组胶囊头：保持 ScrollView/List 为导航根内容，大标题可随滚动折叠为 inline，
-    /// Duo 顶部滚动边缘效果也能按系统原生状态工作。
+    /// 根滚动内容：分组胶囊头作为滚动视图内的 pinned section header，不额外增加顶部安全区，
+    /// 大标题保持系统原生位置并可随滚动折叠为 inline，Duo 顶部滚动边缘效果也按系统原生状态工作。
     private var shelfContent: some View {
         content
-            .pinnedFilterHeader(isPresented: !app.books.isEmpty) { groupBar }
             .background(theme.background)
             .scrollToTop(when: filter, position: $scrollPosition)
     }
@@ -313,12 +312,19 @@ struct BookshelfView: View {
             emptyState
         } else if visibleBooks.isEmpty {
             ScrollView {
-                ContentUnavailableView {
-                    Label("该分组还没有书", systemImage: "folder")
-                } description: {
-                    Text("切换到「全部」，或在编辑模式下把书移动到这个分组。")
+                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                    Section {
+                        ContentUnavailableView {
+                            Label("该分组还没有书", systemImage: "folder")
+                        } description: {
+                            Text("切换到「全部」，或在编辑模式下把书移动到这个分组。")
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 56)
+                    } header: {
+                        PinnedFilterHeader { groupBar }
+                    }
                 }
-                .padding(.top, 56)
             }
             .refreshable { await app.refreshBooks() }
         } else if layout == .list {
@@ -330,13 +336,19 @@ struct BookshelfView: View {
 
     private var gridContent: some View {
         ScrollView {
-            BookGridView {
-                ForEach(visibleBooks) { book in
-                    bookCard(book)
+            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                Section {
+                    BookGridView {
+                        ForEach(visibleBooks) { book in
+                            bookCard(book)
+                        }
+                    }
+                    .padding(.horizontal, LegadoLayoutMetrics.contentHorizontalInset)
+                    .padding(.bottom, 28)
+                } header: {
+                    PinnedFilterHeader { groupBar }
                 }
             }
-            .padding(.horizontal, LegadoLayoutMetrics.contentHorizontalInset)
-            .padding(.bottom, 28)
         }
         .refreshable { await app.refreshBooks() }
     }
@@ -378,6 +390,9 @@ struct BookshelfView: View {
                     }
                     .contextMenu { bookMenu(book) }
                 }
+            } header: {
+                PinnedFilterHeader { groupBar }
+                    .listRowInsets(EdgeInsets())
             }
         }
         .listStyle(.plain)

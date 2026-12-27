@@ -20,25 +20,33 @@ struct RankingsView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 14) {
-                    if model.platforms.isEmpty {
-                        ContentUnavailableView {
-                            Label("暂无可用榜单", systemImage: "chart.bar.xaxis")
-                        } description: {
-                            Text("内置榜单配置缺失或已损坏，请更新 App。")
+                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                    Section {
+                        VStack(alignment: .leading, spacing: 14) {
+                            if model.platforms.isEmpty {
+                                ContentUnavailableView {
+                                    Label("暂无可用榜单", systemImage: "chart.bar.xaxis")
+                                } description: {
+                                    Text("内置榜单配置缺失或已损坏，请更新 App。")
+                                }
+                                .frame(maxWidth: .infinity)
+                                .padding(.horizontal, LegadoLayoutMetrics.contentHorizontalInset)
+                                .padding(.top, 36)
+                            } else {
+                                content
+                                    .padding(.horizontal, LegadoLayoutMetrics.contentHorizontalInset)
+                            }
                         }
-                        .padding(.horizontal, LegadoLayoutMetrics.contentHorizontalInset)
-                        .padding(.top, 36)
-                    } else {
-                        content
-                            .padding(.horizontal, LegadoLayoutMetrics.contentHorizontalInset)
+                    } header: {
+                        if !model.platforms.isEmpty {
+                            PinnedFilterHeader {
+                                platformChips
+                                rankingChips
+                            }
+                        }
                     }
                 }
                 .padding(.bottom, 24)
-            }
-            .pinnedFilterHeader(isPresented: !model.platforms.isEmpty) {
-                platformChips
-                rankingChips
             }
             .background(theme.background)
             .scrollToTop(when: filterScrollToken, position: $scrollPosition)

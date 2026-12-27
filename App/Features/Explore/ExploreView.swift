@@ -442,21 +442,26 @@ struct ExploreView: View {
             .legadoEmptyStateList(theme)
         } else {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 14) {
-                    if !model.history.isEmpty {
-                        historySection
-                            .padding(.horizontal, LegadoLayoutMetrics.contentHorizontalInset)
+                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                    Section {
+                        VStack(alignment: .leading, spacing: 14) {
+                            if !model.history.isEmpty {
+                                historySection
+                                    .padding(.horizontal, LegadoLayoutMetrics.contentHorizontalInset)
+                            }
+                            exploreBody
+                                .padding(.horizontal, LegadoLayoutMetrics.contentHorizontalInset)
+                        }
+                    } header: {
+                        PinnedFilterHeader {
+                            sourceChips
+                            if !selectableKinds.isEmpty {
+                                kindChips
+                            }
+                        }
                     }
-                    exploreBody
-                        .padding(.horizontal, LegadoLayoutMetrics.contentHorizontalInset)
                 }
                 .padding(.bottom, 24)
-            }
-            .pinnedFilterHeader {
-                sourceChips
-                if !selectableKinds.isEmpty {
-                    kindChips
-                }
             }
             .scrollToTop(when: exploreFilterScrollToken, position: $exploreScrollPosition)
             .scrollDismissesKeyboard(.interactively)
