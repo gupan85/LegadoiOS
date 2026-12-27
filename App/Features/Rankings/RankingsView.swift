@@ -11,6 +11,11 @@ struct RankingsView: View {
     let onSearch: (String) -> Void
 
     @State private var model = RankingsModel()
+    @State private var scrollPosition = ScrollPosition(edge: .top)
+
+    private var filterScrollToken: String {
+        "\(model.selectedPlatformID)|\(model.selectedRankingID)"
+    }
 
     var body: some View {
         NavigationStack {
@@ -25,8 +30,6 @@ struct RankingsView: View {
                         .padding(.horizontal, LegadoLayoutMetrics.contentHorizontalInset)
                         .padding(.top, 36)
                     } else {
-                        platformChips
-                        rankingChips
                         content
                             .padding(.horizontal, LegadoLayoutMetrics.contentHorizontalInset)
                     }
@@ -34,7 +37,12 @@ struct RankingsView: View {
                 .padding(.top, 8)
                 .padding(.bottom, 24)
             }
+            .pinnedFilterHeader(isPresented: !model.platforms.isEmpty) {
+                platformChips
+                rankingChips
+            }
             .background(theme.background)
+            .scrollToTop(when: filterScrollToken, position: $scrollPosition)
             .navigationTitle("榜单")
             .toolbar { toolbarContent }
             .task { model.loadIfNeeded(using: loader) }

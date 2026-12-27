@@ -21,5 +21,58 @@ struct ChipRow<Item: Identifiable>: View {
             }
         }
         .contentMargins(.horizontal, horizontalContentInset, for: .scrollContent)
+        // 横向 ScrollView 在 safeAreaInset 中默认会吃满可用高度；固定为内容理想高度。
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+// MARK: - 固定筛选胶囊头
+
+/// 根滚动视图顶部的固定筛选胶囊头：配合 `.safeAreaInset(edge: .top)` 使用，内容从其下方滚过时保持可操作。
+/// 自带主题背景与底部分隔线，避免滚动内容透出；多行胶囊间距随高度紧凑度收紧。
+struct PinnedFilterHeader<Content: View>: View {
+    @Environment(\.legadoTheme) private var theme
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+        let compact = verticalSizeClass == .compact
+        VStack(spacing: compact ? 6 : 8) {
+            content
+        }
+        .padding(.vertical, compact ? 6 : 8)
+        .frame(maxWidth: .infinity)
+        .background(theme.background)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(theme.separator.opacity(0.6))
+                .frame(height: 0.5)
+        }
+    }
+}
+
+extension View {
+    /// 在根滚动视图（ScrollView / List）顶部固定筛选胶囊条，内容自动避让固定头高度。
+    func pinnedFilterHeader<Content: View>(
+        isPresented: Bool = true,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        safeAreaInset(edge: .top, spacing: 0) {
+            if isPresented {
+                PinnedFilterHeader(content: content)
+            }
+        }
+    }
+
+    /// 绑定滚动位置，并在 `trigger` 变化时滚回顶部（适用于 ScrollView / List）。
+    func scrollToTop<Trigger: Equatable>(when trigger: Trigger, position: Binding<ScrollPosition>) -> some View {
+        scrollPosition(position)
+            .onChange(of: trigger) { _, _ in
+                position.wrappedValue.scrollTo(edge: .top)
+            }
     }
 }

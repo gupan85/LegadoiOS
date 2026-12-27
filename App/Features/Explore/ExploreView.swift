@@ -20,6 +20,11 @@ struct ExploreView: View {
     /// 搜索结果一次只渲染前面一小段；其余通过「显示更多」逐段加载。
     /// 避免 1 万+ 条结果每次 5 秒批刷新都让 LazyVStack 做一次全量 diff。
     @State private var resultDisplayLimit = 80
+    @State private var exploreScrollPosition = ScrollPosition(edge: .top)
+
+    private var exploreFilterScrollToken: String {
+        "\(model.selectedSourceUrl ?? "")|\(model.selectedKind?.id ?? "")"
+    }
 
     var body: some View {
         @Bindable var model = model
@@ -442,16 +447,19 @@ struct ExploreView: View {
                         historySection
                             .padding(.horizontal, LegadoLayoutMetrics.contentHorizontalInset)
                     }
-                    sourceChips
-                    if !selectableKinds.isEmpty {
-                        kindChips
-                    }
                     exploreBody
                         .padding(.horizontal, LegadoLayoutMetrics.contentHorizontalInset)
                 }
                 .padding(.top, 8)
                 .padding(.bottom, 24)
             }
+            .pinnedFilterHeader {
+                sourceChips
+                if !selectableKinds.isEmpty {
+                    kindChips
+                }
+            }
+            .scrollToTop(when: exploreFilterScrollToken, position: $exploreScrollPosition)
             .scrollDismissesKeyboard(.interactively)
         }
     }

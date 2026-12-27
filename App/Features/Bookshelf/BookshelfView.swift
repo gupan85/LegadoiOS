@@ -62,6 +62,7 @@ struct BookshelfView: View {
     @AppStorage("legado.bookshelf.defaultGroup") private var defaultGroupRaw = -1
 
     @State private var filter: BookshelfGroupFilter = .all
+    @State private var scrollPosition = ScrollPosition(edge: .top)
     @State private var didApplyDefaultGroup = false
     @State private var editMode: EditMode = .inactive
     @State private var selection = Set<String>()
@@ -100,15 +101,7 @@ struct BookshelfView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            ZStack(alignment: .top) {
-                theme.background.ignoresSafeArea()
-                VStack(spacing: 0) {
-                    if !app.books.isEmpty {
-                        groupBar
-                    }
-                    content
-                }
-            }
+            shelfContent
             .navigationTitle("书架")
             .navigationDestination(for: AppRoute.self) { route in
                 AppRouteView(route: route)
@@ -192,6 +185,15 @@ struct BookshelfView: View {
             .task { await app.refreshBooks() }
         }
         .environment(\.editMode, $editMode)
+    }
+
+    /// 根滚动内容 + 固定分组胶囊头：保持 ScrollView/List 为导航根内容，大标题可随滚动折叠为 inline，
+    /// Duo 顶部滚动边缘效果也能按系统原生状态工作。
+    private var shelfContent: some View {
+        content
+            .pinnedFilterHeader(isPresented: !app.books.isEmpty) { groupBar }
+            .background(theme.background)
+            .scrollToTop(when: filter, position: $scrollPosition)
     }
 
     // MARK: - Default group on cold launch
@@ -298,9 +300,9 @@ struct BookshelfView: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("bookshelf.group.new")
             }
-            .padding(.horizontal, LegadoLayoutMetrics.contentHorizontalInset)
-            .padding(.vertical, 8)
         }
+        .contentMargins(.horizontal, LegadoLayoutMetrics.contentHorizontalInset, for: .scrollContent)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     // MARK: - Content
