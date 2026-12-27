@@ -8,10 +8,12 @@ public struct HTTPRequest: Sendable, Hashable {
     public var body: Data?
     public var timeout: TimeInterval
     public var followRedirects: Bool
+    /// 响应体最大字节数；设置后超限会尽早中止下载，避免大文件占满内存。
+    public var maxResponseBytes: Int?
 
     public init(
         url: URL, method: String = "GET", headers: [String: String] = [:], body: Data? = nil,
-        timeout: TimeInterval = 30, followRedirects: Bool = true
+        timeout: TimeInterval = 30, followRedirects: Bool = true, maxResponseBytes: Int? = nil
     ) {
         self.url = url
         self.method = method.uppercased()
@@ -19,6 +21,7 @@ public struct HTTPRequest: Sendable, Hashable {
         self.body = body
         self.timeout = timeout
         self.followRedirects = followRedirects
+        self.maxResponseBytes = maxResponseBytes
     }
 }
 
@@ -86,14 +89,9 @@ public final class URLSessionHTTPClient: NSObject, HTTPClient, URLSessionTaskDel
 
     public func send(_ request: HTTPRequest) async throws -> HTTPResponse {
         let start = Date()
-        var urlRequest = URLRequest(url: request.url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: request.timeout)
-        urlRequest.httpMethod = request.method
-        urlRequest.httpBody = request.body
-        for (key, value) in request.headers {
-            urlRequest.setValue(value, forHTTPHeaderField: key)
-        }
-        if urlRequest.value(forHTTPHeaderField: "User-Agent") == nil {
-            urlRequest.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 27_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 LegadoiOS/1.0", forHTTPHeaderField: "User-Agent")
+        let urlRequest = makeURLRequest(request)
+        if let maxBytes = request.maxResponseBytes {
+            return try await sendLimited(urlRequest: urlRequest, request: request, maxBytes: maxBytes, start: start)
         }
         let taskID = Int.random(in: 0..<Int.max)
         lock.withLock { redirectPolicy[taskID] = request.followRedirects }
@@ -104,12 +102,7 @@ public final class URLSessionHTTPClient: NSObject, HTTPClient, URLSessionTaskDel
             guard let http = response as? HTTPURLResponse else {
                 throw LegadoError.network("非 HTTP 响应")
             }
-            var headers: [String: String] = [:]
-            for (key, value) in http.allHeaderFields {
-                headers[String(describing: key)] = String(describing: value)
-            }
-            let duration = Int(Date().timeIntervalSince(start) * 1000)
-            return HTTPResponse(url: request.url, finalURL: http.url ?? request.url, statusCode: http.statusCode, headers: headers, data: data, durationMilliseconds: duration)
+            return makeResponse(request: request, http: http, data: data, start: start)
         } catch let error as LegadoError {
             throw error
         } catch let error as URLError where error.code == .timedOut {
@@ -119,6 +112,58 @@ public final class URLSessionHTTPClient: NSObject, HTTPClient, URLSessionTaskDel
         } catch {
             throw LegadoError.network(error.localizedDescription)
         }
+    }
+
+    /// 带上限的流式下载：逐字节累计，超过 `maxBytes` 立即停止读取并抛错。
+    private func sendLimited(urlRequest: URLRequest, request: HTTPRequest, maxBytes: Int, start: Date) async throws -> HTTPResponse {
+        do {
+            let (bytes, response) = try await session.bytes(for: urlRequest)
+            guard let http = response as? HTTPURLResponse else {
+                throw LegadoError.network("非 HTTP 响应")
+            }
+            var data = Data()
+            data.reserveCapacity(min(maxBytes, 256 * 1024))
+            for try await byte in bytes {
+                guard data.count < maxBytes else {
+                    throw LegadoError.network("响应内容超过大小限制（\(maxBytes / 1024 / 1024)MB）")
+                }
+                data.append(byte)
+            }
+            return makeResponse(request: request, http: http, data: data, start: start)
+        } catch let error as LegadoError {
+            throw error
+        } catch let error as URLError where error.code == .timedOut {
+            throw LegadoError.timeout(request.url.absoluteString)
+        } catch let error as URLError where error.code == .cancelled {
+            throw LegadoError.cancelled
+        } catch {
+            throw LegadoError.network(error.localizedDescription)
+        }
+    }
+
+    private func makeURLRequest(_ request: HTTPRequest) -> URLRequest {
+        var urlRequest = URLRequest(url: request.url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: request.timeout)
+        urlRequest.httpMethod = request.method
+        urlRequest.httpBody = request.body
+        for (key, value) in request.headers {
+            urlRequest.setValue(value, forHTTPHeaderField: key)
+        }
+        if urlRequest.value(forHTTPHeaderField: "User-Agent") == nil {
+            urlRequest.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 27_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 LegadoiOS/1.0", forHTTPHeaderField: "User-Agent")
+        }
+        return urlRequest
+    }
+
+    private func makeResponse(request: HTTPRequest, http: HTTPURLResponse, data: Data, start: Date) -> HTTPResponse {
+        var headers: [String: String] = [:]
+        for (key, value) in http.allHeaderFields {
+            headers[String(describing: key)] = String(describing: value)
+        }
+        let duration = Int(Date().timeIntervalSince(start) * 1000)
+        return HTTPResponse(
+            url: request.url, finalURL: http.url ?? request.url,
+            statusCode: http.statusCode, headers: headers, data: data, durationMilliseconds: duration
+        )
     }
 
     public func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {

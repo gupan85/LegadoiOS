@@ -106,6 +106,38 @@ final class Phase2FlowUITests: XCTestCase {
     }
 
     @MainActor
+    func testNetworkSourceImportSheet() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--uitest-reset", "--uitest-rss-fixture"]
+        app.launch()
+
+        tabButton("我的", in: app).tap()
+        let sourceEntry = app.staticTexts["书源管理"]
+        XCTAssertTrue(sourceEntry.waitForExistence(timeout: 10), "我的页缺少书源管理入口")
+        sourceEntry.tap()
+        XCTAssertTrue(app.navigationBars["书源管理"].waitForExistence(timeout: 8), "书源管理页未出现")
+
+        let networkImport = app.buttons["网络导入"].firstMatch
+        XCTAssertTrue(networkImport.waitForExistence(timeout: 5), "缺少网络导入入口")
+        XCTAssertTrue(networkImport.isEnabled, "网络导入入口不应置灰")
+        XCTAssertTrue(app.buttons["二维码导入"].firstMatch.isEnabled, "二维码导入入口不应置灰")
+        networkImport.tap()
+
+        XCTAssertTrue(app.navigationBars["网络导入"].waitForExistence(timeout: 5), "网络导入面板未出现")
+        let field = app.textFields["sourceNetworkImport.url"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "缺少书源链接输入框")
+        field.tap()
+        field.typeText("https://source.fixture.test/books.json")
+        app.buttons["sourceNetworkImport.import"].firstMatch.tap()
+
+        let alert = app.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 10), "网络导入结果提示未出现")
+        XCTAssertTrue(alert.staticTexts.containing(NSPredicate(format: "label CONTAINS '新增 1'")).firstMatch.exists)
+        alert.buttons["好"].tap()
+        XCTAssertTrue(app.staticTexts["夹具网络源"].waitForExistence(timeout: 8), "网络导入的书源未显示")
+    }
+
+    @MainActor
     func testExploreSearchAndBookshelfNavigation() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--uitest-reset"]

@@ -34,7 +34,6 @@ struct RankingsView: View {
                             .padding(.horizontal, LegadoLayoutMetrics.contentHorizontalInset)
                     }
                 }
-                .padding(.top, 8)
                 .padding(.bottom, 24)
             }
             .pinnedFilterHeader(isPresented: !model.platforms.isEmpty) {

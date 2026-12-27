@@ -450,7 +450,6 @@ struct ExploreView: View {
                     exploreBody
                         .padding(.horizontal, LegadoLayoutMetrics.contentHorizontalInset)
                 }
-                .padding(.top, 8)
                 .padding(.bottom, 24)
             }
             .pinnedFilterHeader {

@@ -44,7 +44,8 @@ struct PinnedFilterHeader<Content: View>: View {
         VStack(spacing: compact ? 6 : 8) {
             content
         }
-        .padding(.vertical, compact ? 6 : 8)
+        .padding(.top, compact ? 6 : 8)
+        .padding(.bottom, compact ? 12 : LegadoLayoutMetrics.pinnedFilterContentSpacing)
         .frame(maxWidth: .infinity)
         .background(theme.background)
         .overlay(alignment: .bottom) {

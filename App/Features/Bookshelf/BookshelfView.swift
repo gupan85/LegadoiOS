@@ -345,6 +345,7 @@ struct BookshelfView: View {
         List {
             Section {
                 ForEach(visibleBooks) { book in
+                    let isFirstRow = book.bookUrl == visibleBooks.first?.bookUrl
                     Button {
                         handleBookTap(book)
                     } label: {
@@ -357,7 +358,7 @@ struct BookshelfView: View {
                     }
                     .buttonStyle(.plain)
                     .listRowBackground(theme.background)
-                    .listRowInsets(EdgeInsets(top: 6, leading: LegadoLayoutMetrics.contentHorizontalInset, bottom: 6, trailing: LegadoLayoutMetrics.contentHorizontalInset))
+                    .listRowInsets(EdgeInsets(top: isFirstRow ? 0 : 6, leading: LegadoLayoutMetrics.contentHorizontalInset, bottom: 6, trailing: LegadoLayoutMetrics.contentHorizontalInset))
                     .listRowSeparator(.hidden)
                     .accessibilityIdentifier("bookshelf.book.\(book.name)")
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {

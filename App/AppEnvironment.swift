@@ -87,6 +87,8 @@ final class AppEnvironment {
     var transferMessage: String?
 
     let httpClient: URLSessionHTTPClient
+    /// 书源网络导入专用客户端：与规则引擎共用可注入 transport 与日志装饰器，单测可注入 Mock。
+    @ObservationIgnored private let sourceImportClient: HTTPClient
     let logs: JSLogCollector
     let ruleContext: RuleEngineContext
     let webBook: WebBook
@@ -136,7 +138,9 @@ final class AppEnvironment {
         self.crashReporter = crashReporter
         self.webHub = WebServiceHub(recorder: logRecorder)
         // 所有 HTTP 请求（规则引擎、封面、图片等）统一经日志装饰器，开启记录时写入脱敏环形缓冲。
-        let context = RuleEngineContext(http: HTTPLogRecordingClient(base: transport, recorder: logRecorder), logs: logs)
+        let loggingClient = HTTPLogRecordingClient(base: transport, recorder: logRecorder)
+        self.sourceImportClient = loggingClient
+        let context = RuleEngineContext(http: loggingClient, logs: logs)
         self.ruleContext = context
         self.webBook = WebBook(context: context)
         self.rssWebBook = RssWebBook(context: context)
@@ -228,6 +232,7 @@ final class AppEnvironment {
         UserDefaults.standard.removeObject(forKey: Self.footerMiddleBookNameMigrationKey)
         UserDefaults.standard.removeObject(forKey: Self.bookFooterMiddleBookNameMigrationKey)
         UserDefaults.standard.removeObject(forKey: "legado.bookshelf.defaultGroup")
+        UserDefaults.standard.removeObject(forKey: SourceImportHistory.storageKey)
         UserDefaults.standard.removeObject(forKey: WebServicePreferences.storageKey)
         crashReporter.clear()
         settings = Self.loadSettings()
@@ -354,15 +359,42 @@ final class AppEnvironment {
     @discardableResult
     func importSources(from data: Data) async throws -> SourceImportResult {
         let store = try requireStore()
-        let parsed = try SourceImportExport.parse(data: data)
         let existing = try await store.bookSources()
-        let merged = SourceImportExport.merge(imported: parsed.sources, existing: existing, invalid: parsed.invalid)
+        let merged = try await Task.detached(priority: .userInitiated) {
+            let parsed = try SourceImportExport.parse(data: data)
+            return SourceImportExport.merge(imported: parsed.sources, existing: existing, invalid: parsed.invalid)
+        }.value
         if !merged.toSave.isEmpty {
             try await store.saveBookSources(merged.toSave)
             for source in merged.toSave { ruleContext.invalidateRuntime(for: source) }
         }
         await refreshSources()
         return merged.result
+    }
+
+    /// 从网络地址下载并导入书源（复用现有解析、去重合并与落库流程）。
+    @discardableResult
+    func importSources(fromRemote url: URL) async throws -> SourceImportResult {
+        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = url.host, !host.isEmpty else {
+            throw SourceImportLinkError.invalidURL("请输入有效的 http:// 或 https:// 书源链接")
+        }
+        let request = HTTPRequest(
+            url: url,
+            headers: ["Accept": "application/json, text/plain, */*"],
+            timeout: 20,
+            followRedirects: true,
+            maxResponseBytes: SourceImportExport.maxRemoteBytes
+        )
+        let response = try await sourceImportClient.send(request)
+        guard (200..<300).contains(response.statusCode) else {
+            throw LegadoError.network("服务器返回 HTTP \(response.statusCode)")
+        }
+        guard !response.data.isEmpty else { throw SourceImportError.emptyInput }
+        guard response.data.count <= SourceImportExport.maxRemoteBytes else {
+            throw LegadoError.network("书源文件超过大小限制（\(SourceImportExport.maxRemoteBytes / 1024 / 1024)MB）")
+        }
+        return try await importSources(from: response.data)
     }
 
     /// 导入 App 内置的默认书源（APK `assets/defaultData/bookSources.json`）。

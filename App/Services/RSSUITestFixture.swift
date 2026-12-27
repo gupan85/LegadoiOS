@@ -25,6 +25,7 @@ enum RSSUITestFixture {
 
     static let feedURL = "https://rss.fixture.test/feed"
     static let ruleSubURL = "https://rule-sub.fixture.test/rss.json"
+    static let sourceFixtureJSON = #"[{"bookSourceUrl":"https://fixture.network.test","bookSourceName":"夹具网络源"}]"#
 
     static let feedXML = """
     <?xml version="1.0" encoding="UTF-8"?>
@@ -82,6 +83,7 @@ enum RSSUITestFixture {
         Route(prefix: feedURL, statusCode: 200, headers: ["Content-Type": "application/rss+xml; charset=utf-8"], body: feedXML),
         Route(prefix: "https://dict.fixture.test/lookup", statusCode: 200, headers: ["Content-Type": "text/html; charset=utf-8"], body: dictHTML),
         Route(prefix: ruleSubURL, statusCode: 200, headers: ["Content-Type": "application/json; charset=utf-8"], body: ruleSubJSON),
+        Route(prefix: "https://source.fixture.test/books.json", statusCode: 200, headers: ["Content-Type": "application/json; charset=utf-8"], body: sourceFixtureJSON),
         Route(prefix: "https://rss.fixture.test/post/", statusCode: 200, headers: ["Content-Type": "text/html; charset=utf-8"], body: "<html><body><div class=\"entry\"><p>夹具文章页面正文。</p></div></body></html>")
     ]
 

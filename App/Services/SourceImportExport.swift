@@ -37,6 +37,8 @@ enum SourceImportError: LocalizedError, Equatable {
 
 /// 书源 JSON 解析、合并与导出（对齐 Android 书源导入的宽松规则：数组/单对象均可，按 bookSourceUrl 去重）。
 enum SourceImportExport {
+    /// 网络导入书源响应体上限：覆盖大型书源合集，同时避免异常大文件占满内存。
+    static let maxRemoteBytes = 8 * 1024 * 1024
 
     /// 解析书源 JSON 数据：支持数组、单个书源对象；非法条目记入 invalid 而不是整体失败。
     /// Phase 9 扩展：非 JSON 文本按「JS 单文件书源」脚本处理（`JsSourceConfig.extract` 执行脚本读取 config）。

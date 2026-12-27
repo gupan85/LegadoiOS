@@ -14,6 +14,11 @@ struct SourceListView: View {
     @State private var selection = Set<String>()
     @State private var editMode: EditMode = .inactive
     @State private var showPasteSheet = false
+    @State private var pasteInitialText = ""
+    @State private var showNetworkImport = false
+    @State private var networkImportInitialURL = ""
+    @State private var showQRScanner = false
+    @State private var pendingQRImport: SourceImportLink?
     @State private var showFileImporter = false
     @State private var showNewEditor = false
     @State private var debugSource: BookSource?
@@ -120,8 +125,21 @@ struct SourceListView: View {
         }
         .background(theme.background)
         .sheet(isPresented: $showPasteSheet) {
-            PasteImportSheet { text in
+            PasteImportSheet(initialText: pasteInitialText) { text in
                 await importText(text)
+            }
+        }
+        .sheet(isPresented: $showNetworkImport) {
+            NetworkImportSheet(initialURL: networkImportInitialURL) { url in
+                try await app.importSources(fromRemote: url)
+            } onImported: { result in
+                alertMessage = result.summary
+            }
+        }
+        .fullScreenCover(isPresented: $showQRScanner, onDismiss: applyPendingQRImport) {
+            SourceQRScannerView { link in
+                pendingQRImport = link
+                showQRScanner = false
             }
         }
         .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.json, .plainText, .text, .data]) { result in
@@ -197,7 +215,7 @@ struct SourceListView: View {
         }
     }
 
-    /// 空态导入区与右上角更多菜单共用的同一份入口（顺序、文案、图标保持一致；网络/二维码导入暂未实现）。
+    /// 空态导入区与右上角更多菜单共用的同一份入口（顺序、文案、图标保持一致）。
     @ViewBuilder
     private var sourceImportEntries: some View {
         Button {
@@ -216,20 +234,36 @@ struct SourceListView: View {
             Label("从文件导入", systemImage: "folder")
         }
         Button {
+            pasteInitialText = ""
             showPasteSheet = true
         } label: {
             Label("粘贴JSON/JS导入", systemImage: "doc.on.clipboard")
         }
-        Button {} label: {
+        Button {
+            networkImportInitialURL = ""
+            showNetworkImport = true
+        } label: {
             Label("网络导入", systemImage: "globe")
-                .foregroundStyle(.secondary)
         }
-        .disabled(true)
-        Button {} label: {
+        Button {
+            showQRScanner = true
+        } label: {
             Label("二维码导入", systemImage: "qrcode")
-                .foregroundStyle(.secondary)
         }
-        .disabled(true)
+    }
+
+    /// 扫码结束后再呈现对应导入面板，避免 fullScreenCover 与 sheet 同时切换冲突。
+    private func applyPendingQRImport() {
+        guard let link = pendingQRImport else { return }
+        pendingQRImport = nil
+        switch link {
+        case .remote(let url):
+            networkImportInitialURL = url.absoluteString
+            showNetworkImport = true
+        case .inline(let text):
+            pasteInitialText = text
+            showPasteSheet = true
+        }
     }
 
     @ToolbarContentBuilder
@@ -455,9 +489,14 @@ private struct PasteImportSheet: View {
     @Environment(\.legadoTheme) private var theme
     let onImport: (String) async -> String
 
-    @State private var text = ""
+    @State private var text: String
     @State private var message: String?
     @State private var isImporting = false
+
+    init(initialText: String = "", onImport: @escaping (String) async -> String) {
+        self.onImport = onImport
+        _text = State(initialValue: initialText)
+    }
 
     var body: some View {
         NavigationStack {
