@@ -102,6 +102,7 @@ struct BookshelfView: View {
     var body: some View {
         NavigationStack(path: $path) {
             shelfContent
+            .opaqueTopChrome(theme)
             .navigationTitle("书架")
             .navigationDestination(for: AppRoute.self) { route in
                 AppRouteView(route: route)

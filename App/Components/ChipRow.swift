@@ -58,6 +58,13 @@ struct PinnedFilterHeader<Content: View>: View {
 }
 
 extension View {
+    /// 顶部导航栏与固定筛选胶囊统一为不透明主题底色：隐藏顶部滚动边缘玻璃效果，
+    /// 避免上滑时「半透明导航栏 + 实色胶囊条」出现材质接缝（与 `PinnedFilterHeader` 的 `theme.background` 对齐）。
+    func opaqueTopChrome(_ theme: LegadoTheme) -> some View {
+        toolbarBackground(theme.background, for: .navigationBar)
+            .scrollEdgeEffectHidden(true, for: .top)
+    }
+
     /// 绑定滚动位置，并在 `trigger` 变化时滚回顶部（适用于 ScrollView / List）。
     func scrollToTop<Trigger: Equatable>(when trigger: Trigger, position: Binding<ScrollPosition>) -> some View {
         scrollPosition(position)

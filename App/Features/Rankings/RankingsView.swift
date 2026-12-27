@@ -49,6 +49,7 @@ struct RankingsView: View {
                 .padding(.bottom, 24)
             }
             .background(theme.background)
+            .opaqueTopChrome(theme)
             .scrollToTop(when: filterScrollToken, position: $scrollPosition)
             .navigationTitle("榜单")
             .toolbar { toolbarContent }

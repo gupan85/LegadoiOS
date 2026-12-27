@@ -37,6 +37,7 @@ struct ExploreView: View {
                 }
             }
             .background(theme.background)
+            .opaqueTopChrome(theme)
             .background { SearchQueryResetObserver(model: model) }
             .navigationTitle("发现")
             .searchable(text: $model.query, placement: .navigationBarDrawer(displayMode: .always), prompt: "书名 / 作者")
