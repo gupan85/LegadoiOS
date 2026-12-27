@@ -17,8 +17,14 @@ struct ReaderChromeMetrics: Equatable {
     static let stepButtonWidth: CGFloat = 50
     static let defaultCornerRadius: CGFloat = 34
     static let microCornerThreshold: CGFloat = 20
-    /// 顶栏玻璃按钮高度（圆形返回按钮与胶囊按钮均为 44pt），用于把顶栏垂直中心对齐摄像头圆心。
-    static let topBarButtonHeight: CGFloat = 44
+    /// Duo 外屏摄像头底缘约 63pt（页眉带 70pt）：外屏顶栏按钮放到摄像头下方，从 70pt 起排布。
+    static let outerDisplayTopBarTop: CGFloat = 70
+    /// 底栏非紧凑纵向节奏：章节/页码顶距 16pt = 底部内边距 11pt + 工具按钮下内边距 5pt。
+    static let surfaceTopPadding: CGFloat = 16
+    static let surfaceBottomPadding: CGFloat = 11
+    static let toolButtonVerticalPadding: CGFloat = 5
+    /// 章节名/页码相对底栏玻璃左右外沿的内缩（对齐下方 `<`/`>` 箭头尖）。
+    static let progressSideInset: CGFloat = 8
 
     struct CornerRadii: Equatable {
         var topLeading: CGFloat
@@ -48,17 +54,19 @@ struct ReaderChromeMetrics: Equatable {
         safeArea: UIEdgeInsets,
         compactHeight: Bool = false,
         statusBarHidden: Bool = false,
-        cameraCenterY: CGFloat? = nil
+        outerDisplay: Bool = false
     ) -> ReaderChromeMetrics {
         let minEdge = minEdge(forWindowWidth: windowSize.width)
-        let leading = max(minEdge, safeArea.left + 16)
-        let trailing = max(minEdge, safeArea.right + 16)
-        // 外屏有摄像头圆心时顶栏按钮垂直中心对齐圆心；其余保持顶部安全区/最小 16pt 规则。
-        let top = cameraCenterY.map { max(16, $0 - topBarButtonHeight / 2) } ?? max(16, safeArea.top)
+        let regularLeading = max(minEdge, safeArea.left + 16)
+        let regularTrailing = max(minEdge, safeArea.right + 16)
+        // 外屏顶栏按钮排到摄像头下方（70pt 起），右侧不再为摄像头/系统栏留白；内屏与直板顶栏保持在顶部。
+        let top = outerDisplay ? outerDisplayTopBarTop : max(16, safeArea.top)
+        let leading = outerDisplay ? minEdge : regularLeading
+        let trailing = outerDisplay ? minEdge : regularTrailing
         let bottom = max(20, safeArea.bottom - 12)
         // 系统状态栏隐藏（外屏沉浸阅读）后侧边不再为系统栏留白，底栏按整屏宽度居中。
-        let bottomLeading = statusBarHidden ? minEdge : max(minEdge, safeArea.left + 16)
-        let bottomTrailing = statusBarHidden ? minEdge : max(minEdge, safeArea.right + 16)
+        let bottomLeading = statusBarHidden ? minEdge : regularLeading
+        let bottomTrailing = statusBarHidden ? minEdge : regularTrailing
         let available = max(0, windowSize.width - bottomLeading - bottomTrailing)
         let barWidth = min(available, compactHeight ? compactBarMaxWidth : barMaxWidth)
         let centeredInset = (available - barWidth) / 2
@@ -124,8 +132,8 @@ struct ReaderBarsScaffold<TopBar: View, BottomBar: View>: View {
     var isVisible: Bool = true
     /// 系统状态栏是否隐藏：隐藏时底栏不再为侧边系统栏留白，按整屏宽度居中。
     var statusBarHidden: Bool = false
-    /// 摄像头圆心（相对窗口顶部）：有值时顶栏按钮垂直中心对齐圆心，底栏外屏四角强制统一圆角。
-    var cameraCenterY: CGFloat? = nil
+    /// 是否为 Duo 外屏：顶栏按钮放到摄像头下方且右侧不再避让摄像头安全区。
+    var outerDisplay: Bool = false
     /// 强制底栏四角统一 34pt（外屏不跟随容器左下微圆角）。
     var uniformBottomBarCorners: Bool = false
     @ViewBuilder var topBar: () -> TopBar
@@ -140,7 +148,7 @@ struct ReaderBarsScaffold<TopBar: View, BottomBar: View>: View {
                 safeArea: safeInsets,
                 compactHeight: verticalSizeClass == .compact,
                 statusBarHidden: statusBarHidden,
-                cameraCenterY: cameraCenterY
+                outerDisplay: outerDisplay
             )
             ZStack {
                 if showsScrim {
@@ -285,8 +293,9 @@ struct ReaderBottomBarSurface<Content: View>: View {
             content()
         }
         .padding(.horizontal, compact ? 12 : 16)
-        .padding(.top, compact ? 8 : 16)
-        .padding(.bottom, compact ? 8 : 14)
+        .padding(.top, compact ? 8 : ReaderChromeMetrics.surfaceTopPadding)
+        // 非紧凑：顶部 16pt 与底部（内边距 11 + 工具按钮下内边距 5）统一，章节/页码顶距 = 目录等按钮底距。
+        .padding(.bottom, compact ? 8 : ReaderChromeMetrics.surfaceBottomPadding)
         .glassEffect(
             .regular,
             in: UnevenRoundedRectangle(
@@ -383,6 +392,7 @@ struct ReaderBottomProgress<Leading: View, Trailing: View>: View {
             .font(font)
             .foregroundStyle(theme.textPrimary)
             .lineLimit(1)
+            .padding(.leading, ReaderChromeMetrics.progressSideInset)
         return Group {
             if let titleID {
                 base.accessibilityIdentifier(titleID)
@@ -398,6 +408,7 @@ struct ReaderBottomProgress<Leading: View, Trailing: View>: View {
             .foregroundStyle(theme.textSecondary)
             .lineLimit(1)
             .minimumScaleFactor(0.8)
+            .padding(.trailing, ReaderChromeMetrics.progressSideInset)
         return Group {
             if let pageLabelID {
                 text.accessibilityIdentifier(pageLabelID)
@@ -521,7 +532,7 @@ struct ReaderBottomToolButton<TopSlot: View>: View {
             }
             .foregroundStyle(enabled ? theme.textPrimary : theme.textSecondary.opacity(0.45))
             .frame(maxWidth: .infinity)
-            .padding(.vertical, compact ? 0 : 5)
+            .padding(.vertical, compact ? 0 : ReaderChromeMetrics.toolButtonVerticalPadding)
             .frame(height: compact ? 40 : nil)
             .contentShape(Rectangle())
         }

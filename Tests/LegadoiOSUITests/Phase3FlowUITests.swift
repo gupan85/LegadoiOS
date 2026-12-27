@@ -20,7 +20,13 @@ final class Phase3FlowUITests: XCTestCase {
 
     @MainActor
     func testImportAndReaderThemesSettingsTOC() throws {
+        // Duo 内屏 / iPad 可旋转：从竖屏开始，保证竖屏单页流程与横屏策略断言有确定起点。
+        XCUIDevice.shared.orientation = .portrait
         let app = launchFresh()
+        let portraitDeadline = Date().addingTimeInterval(10)
+        while Date() < portraitDeadline, app.frame.width >= app.frame.height {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
         importSampleBook(in: app)
 
         // 书架网格展示导入的书
@@ -59,7 +65,7 @@ final class Phase3FlowUITests: XCTestCase {
         if let flatBookmark = firstRow.images.allElementsBoundByIndex.max(by: { $0.frame.maxX < $1.frame.maxX }) {
             XCTAssertEqual(firstRow.frame.maxX - flatBookmark.frame.maxX, 20, accuracy: 2.5, "普通目录书签右边距应为 20pt")
         }
-        // 紧凑宽度直板 iPhone 的系统搜索框抽屉内缩同为 ~20pt，可直接比对；iPad 与 Duo 外屏（466pt 宽）为 16pt 内缩。
+        // 紧凑宽度直板 iPhone 的系统搜索框抽屉内缩同为 20pt，可直接比对；iPad 与 Duo 外屏（466pt 宽）为 16pt 内缩。
         let isCompactSlabPhone = UIDevice.current.userInterfaceIdiom == .phone
             && min(app.frame.width, app.frame.height) < 450
         if isCompactSlabPhone {

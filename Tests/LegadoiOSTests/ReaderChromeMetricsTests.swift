@@ -131,36 +131,68 @@ struct ReaderChromeMetricsTests {
         ))
     }
 
-    @Test("Duo 外屏沉浸：顶栏中心对齐摄像头圆心，底栏忽略右侧系统栏按整屏居中")
+    @Test("底栏纵向节奏：章节页码顶距 16pt = 底部内边距 11pt + 工具按钮下内边距 5pt；章节页码内缩 8pt")
+    func bottomBarVerticalRhythm() {
+        #expect(ReaderChromeMetrics.surfaceTopPadding == 16)
+        #expect(ReaderChromeMetrics.surfaceBottomPadding == 11)
+        #expect(ReaderChromeMetrics.toolButtonVerticalPadding == 5)
+        #expect(ReaderChromeMetrics.surfaceTopPadding == ReaderChromeMetrics.surfaceBottomPadding + ReaderChromeMetrics.toolButtonVerticalPadding)
+        #expect(ReaderChromeMetrics.progressSideInset == 8)
+    }
+
+    @Test("Duo 外屏沉浸：顶栏移到摄像头下方且右侧不留白，底栏按整屏居中；内屏顶栏仍在顶部")
     func outerDisplayImmersiveChrome() {
-        // Duo 外屏 466×678，摄像头/右侧系统栏安全区 84pt，状态栏隐藏，摄像头圆心 y=45。
+        // Duo 外屏 466×678，摄像头/右侧系统栏安全区 84pt，状态栏隐藏。
         let outer = ReaderChromeMetrics.resolve(
             windowSize: CGSize(width: 466, height: 678),
             safeArea: UIEdgeInsets(top: 0, left: 0, bottom: 34, right: 84),
             compactHeight: false,
             statusBarHidden: true,
-            cameraCenterY: 45
+            outerDisplay: true
         )
+        #expect(outer.top == 70) // 摄像头底缘约 63pt：顶栏按钮从页眉带下方 70pt 起，右侧不再避让摄像头安全区
         #expect(outer.leading == 20)
-        #expect(outer.trailing == 100)
-        #expect(outer.top == 23) // 45 - 44/2：顶栏 44pt 按钮中心与摄像头圆心对齐
+        #expect(outer.trailing == 20)
         #expect(outer.bottom == 22)
         #expect(outer.barWidth == 426)
         #expect(outer.barLeading == 20)
         #expect(outer.barTrailing == 20)
 
-        // 若状态栏未隐藏，底栏仍避让右侧 84pt 安全区。
+        // 外屏若状态栏未隐藏，底栏仍避让右侧 84pt 安全区，但顶栏仍在摄像头下方并铺到右侧 20pt 边距。
         let visibleStatusBar = ReaderChromeMetrics.resolve(
             windowSize: CGSize(width: 466, height: 678),
             safeArea: UIEdgeInsets(top: 0, left: 0, bottom: 34, right: 84),
             compactHeight: false,
             statusBarHidden: false,
-            cameraCenterY: 45
+            outerDisplay: true
         )
-        #expect(visibleStatusBar.top == 23)
+        #expect(visibleStatusBar.top == 70)
+        #expect(visibleStatusBar.leading == 20)
+        #expect(visibleStatusBar.trailing == 20)
         #expect(visibleStatusBar.barWidth == 346)
         #expect(visibleStatusBar.barLeading == 20)
         #expect(visibleStatusBar.barTrailing == 100)
+
+        // Duo 内屏：非外屏模式，顶栏仍保持在顶部（安全区顶部或最小 16pt），不套用外屏 70pt 规则。
+        let inner = ReaderChromeMetrics.resolve(
+            windowSize: CGSize(width: 669, height: 951),
+            safeArea: UIEdgeInsets(top: 24, left: 0, bottom: 34, right: 0),
+            compactHeight: false,
+            statusBarHidden: false,
+            outerDisplay: false
+        )
+        #expect(inner.top == 24)
+        #expect(inner.leading == 20)
+        #expect(inner.trailing == 20)
+
+        let innerNoStatusBar = ReaderChromeMetrics.resolve(
+            windowSize: CGSize(width: 669, height: 951),
+            safeArea: UIEdgeInsets(top: 0, left: 0, bottom: 34, right: 0),
+            compactHeight: false,
+            statusBarHidden: true,
+            outerDisplay: false
+        )
+        #expect(innerNoStatusBar.top == 16)
     }
 }
 

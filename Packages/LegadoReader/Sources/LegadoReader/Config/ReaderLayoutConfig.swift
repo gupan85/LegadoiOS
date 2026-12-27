@@ -354,7 +354,8 @@ public struct ReaderLayoutPlan: Sendable, Hashable {
         insets: ReaderInsets = .zero,
         headerGuard: ReaderHeaderGuard? = nil,
         doublePage: Bool = false,
-        scheme: ReaderColorScheme = .light
+        scheme: ReaderColorScheme = .light,
+        alignsHeaderFooterToBody: Bool = false
     ) -> ReaderLayoutPlan {
         let style = ReaderTextStyle.resolve(config: config)
         let tipSize = CGFloat(max(8, config.tipTextSize))
@@ -369,6 +370,11 @@ public struct ReaderLayoutPlan: Sendable, Hashable {
         let footerHeight: CGFloat = footerVisible
             ? CGFloat(config.footerPaddingTop + config.footerPaddingBottom) + tipLineHeight + (config.showFooterLine ? 1 : 0)
             : 0
+        // 外屏沉浸阅读时页眉页脚不再叠加隐藏的水平内边距，直接与正文共享全局「左右边距」（paddingLeft/Right）。
+        let headerPadLeft: CGFloat = alignsHeaderFooterToBody ? 0 : CGFloat(config.headerPaddingLeft)
+        let headerPadRight: CGFloat = alignsHeaderFooterToBody ? 0 : CGFloat(config.headerPaddingRight)
+        let footerPadLeft: CGFloat = alignsHeaderFooterToBody ? 0 : CGFloat(config.footerPaddingLeft)
+        let footerPadRight: CGFloat = alignsHeaderFooterToBody ? 0 : CGFloat(config.footerPaddingRight)
         let geometry = ReaderPageGeometry(
             pageSize: pageSize,
             insets: insets,
@@ -381,12 +387,12 @@ public struct ReaderLayoutPlan: Sendable, Hashable {
             footerHeight: footerHeight,
             headerPaddingTop: CGFloat(config.headerPaddingTop),
             headerPaddingBottom: CGFloat(config.headerPaddingBottom),
-            headerPaddingLeft: CGFloat(config.headerPaddingLeft),
-            headerPaddingRight: CGFloat(config.headerPaddingRight),
+            headerPaddingLeft: headerPadLeft,
+            headerPaddingRight: headerPadRight,
             footerPaddingTop: CGFloat(config.footerPaddingTop),
             footerPaddingBottom: CGFloat(config.footerPaddingBottom),
-            footerPaddingLeft: CGFloat(config.footerPaddingLeft),
-            footerPaddingRight: CGFloat(config.footerPaddingRight),
+            footerPaddingLeft: footerPadLeft,
+            footerPaddingRight: footerPadRight,
             showHeaderLine: config.showHeaderLine,
             showFooterLine: config.showFooterLine,
             doublePage: doublePage,
@@ -437,6 +443,7 @@ public struct ReaderLayoutPlan: Sendable, Hashable {
         parts.append("in:\(g.insets.top),\(g.insets.bottom),\(g.insets.left),\(g.insets.right)")
         parts.append("pd:\(g.paddingTop),\(g.paddingBottom),\(g.paddingLeft),\(g.paddingRight)")
         parts.append("hf:\(g.headerHeight),\(g.footerHeight)")
+        parts.append("hpad:\(g.headerPaddingLeft),\(g.headerPaddingRight),\(g.footerPaddingLeft),\(g.footerPaddingRight)")
         if let guardValue = g.headerGuard {
             parts.append("hg:\(guardValue.minHeight),\(guardValue.leading),\(guardValue.trailing),\(guardValue.textCenterY ?? -1)")
         }

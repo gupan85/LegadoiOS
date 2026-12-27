@@ -73,7 +73,7 @@ struct ReaderView: View {
                 if model.menuVisible, model.state == .ready {
                     ReaderChrome(
                         model: model,
-                        cameraCenterY: isOuterDisplay ? ReaderPresentationPolicy.outerCameraCenterY : nil,
+                        outerDisplay: isOuterDisplay,
                         statusBarHidden: !showsSystemStatusBar,
                         uniformBottomBarCorners: isOuterDisplay,
                         onClose: closeReader,
@@ -426,7 +426,7 @@ struct ReaderView: View {
 private struct ReaderChrome: View {
     @Environment(\.legadoTheme) private var theme
     let model: ReaderViewModel
-    let cameraCenterY: CGFloat?
+    let outerDisplay: Bool
     let statusBarHidden: Bool
     let uniformBottomBarCorners: Bool
     let onClose: () -> Void
@@ -437,7 +437,7 @@ private struct ReaderChrome: View {
             scrimID: "reader.dim",
             onScrimTap: { model.toggleMenu() },
             statusBarHidden: statusBarHidden,
-            cameraCenterY: cameraCenterY,
+            outerDisplay: outerDisplay,
             uniformBottomBarCorners: uniformBottomBarCorners,
             topBar: { topBar },
             bottomBar: { bottomBar }

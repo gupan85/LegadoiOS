@@ -34,7 +34,7 @@ struct PdfReaderView: View {
                 showsScrim: false,
                 isVisible: chromeVisible,
                 statusBarHidden: isOuterDisplay,
-                cameraCenterY: isOuterDisplay ? ReaderPresentationPolicy.outerCameraCenterY : nil,
+                outerDisplay: isOuterDisplay,
                 uniformBottomBarCorners: isOuterDisplay,
                 topBar: { topBar },
                 bottomBar: {

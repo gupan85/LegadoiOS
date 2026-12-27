@@ -21,12 +21,10 @@ struct ReaderPresentationPolicy: Equatable {
     let isImmersive: Bool
     let pageInsets: ReaderInsets
     let headerGuard: ReaderHeaderGuard?
-    let cameraCenterY: CGFloat?
 
     init(isOuterDisplay: Bool, safeInsets: UIEdgeInsets) {
         if isOuterDisplay {
             isImmersive = true
-            cameraCenterY = Self.outerCameraCenterY
             // 外屏隐藏系统状态栏并铺满整屏：左右/顶部安全区不再占用正文，摄像头避让交给 headerGuard 在页眉带内处理。
             pageInsets = ReaderInsets(top: 0, bottom: max(0, safeInsets.bottom), left: 0, right: 0)
             headerGuard = ReaderHeaderGuard(
@@ -37,7 +35,6 @@ struct ReaderPresentationPolicy: Equatable {
             )
         } else {
             isImmersive = false
-            cameraCenterY = nil
             pageInsets = ReaderInsets(
                 top: max(0, safeInsets.top), bottom: max(0, safeInsets.bottom),
                 left: max(0, safeInsets.left), right: max(0, safeInsets.right)
@@ -698,7 +695,8 @@ final class ReaderViewModel {
                 insets: viewportInsets,
                 headerGuard: viewportHeaderGuard,
                 doublePage: doublePage,
-                scheme: scheme
+                scheme: scheme,
+                alignsHeaderFooterToBody: isOuterDisplayReading
             )
         }
         plans = resolved

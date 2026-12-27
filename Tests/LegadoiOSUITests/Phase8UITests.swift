@@ -305,7 +305,12 @@ final class Phase8UITests: XCTestCase {
 
         XCUIDevice.shared.orientation = .portrait
         defer { XCUIDevice.shared.orientation = .portrait }
-        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        // Duo 内屏 / iPad 可旋转：轮询等待窗口回到竖屏再继续（外屏与直板锁竖屏时立即满足）。
+        let portraitDeadline = Date().addingTimeInterval(10)
+        while Date() < portraitDeadline, app.frame.width >= app.frame.height {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        }
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
         let expectLandscape = UIDevice.current.userInterfaceIdiom == .pad || min(app.frame.width, app.frame.height) >= 600
 
         // 文本阅读器（EPUB 样书走 ReaderView）
@@ -342,7 +347,7 @@ final class Phase8UITests: XCTestCase {
         if let bookmarkIcon {
             XCTAssertEqual(childRow.frame.maxX - bookmarkIcon.frame.maxX, 20, accuracy: 2.5, "当前行书签图标右边距应为 20pt")
         }
-        // 紧凑宽度直板 iPhone 的系统搜索框抽屉内缩同为 ~20pt，可直接与搜索框左右外缘比对；
+        // 紧凑宽度直板 iPhone 的系统搜索框抽屉内缩同为 20pt，可直接与搜索框左右外缘比对；
         // iPad 与 Duo 外屏（466pt 宽）的系统搜索框抽屉固定 16pt 内缩，仅校验行自身 20pt 契约。
         let isCompactSlabPhone = UIDevice.current.userInterfaceIdiom == .phone
             && min(app.frame.width, app.frame.height) < 450

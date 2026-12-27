@@ -260,7 +260,6 @@ struct Phase4TipTests {
             safeInsets: UIEdgeInsets(top: 0, left: 0, bottom: 34, right: 84)
         )
         #expect(outer.isImmersive)
-        #expect(outer.cameraCenterY == 45)
         #expect(outer.pageInsets == ReaderInsets(top: 0, bottom: 34, left: 0, right: 0))
         #expect(outer.headerGuard == ReaderHeaderGuard(minHeight: 70, leading: 0, trailing: 84, textCenterY: 45))
 
@@ -269,7 +268,6 @@ struct Phase4TipTests {
             safeInsets: UIEdgeInsets(top: 62, left: 0, bottom: 34, right: 0)
         )
         #expect(!slab.isImmersive)
-        #expect(slab.cameraCenterY == nil)
         #expect(slab.pageInsets == ReaderInsets(top: 62, bottom: 34, left: 0, right: 0))
         #expect(slab.headerGuard == nil)
     }
@@ -292,7 +290,8 @@ struct Phase4TipTests {
             pageSize: CGSize(width: 466, height: 678),
             insets: ReaderInsets(top: 0, bottom: 34, left: 0, right: 0),
             headerGuard: ReaderHeaderGuard(minHeight: 70, leading: 0, trailing: 84, textCenterY: 45),
-            scheme: .light
+            scheme: .light,
+            alignsHeaderFooterToBody: true
         )
         let og = outerPlan.geometry
         #expect(og.headerHeight == 70)
@@ -302,6 +301,13 @@ struct Phase4TipTests {
         let expectedHeaderMaxX: CGFloat = 466 - 20 - 84
         #expect(og.headerRect().maxX == expectedHeaderMaxX) // 右侧避让摄像头/系统栏安全区
         #expect(og.headerTextRect().midY == 45)
+        // 外屏页眉页脚不叠加隐藏的 16pt 水平内边距：章节左缘与正文左缘对齐 20pt，时间/电量右缘贴近摄像头安全区（362pt）。
+        #expect(og.headerPaddingLeft == 0 && og.headerPaddingRight == 0)
+        #expect(og.footerPaddingLeft == 0 && og.footerPaddingRight == 0)
+        #expect(og.headerTextRect().minX == 20)
+        #expect(og.headerTextRect().maxX == expectedHeaderMaxX)
+        #expect(og.footerRect().minX == 20)
+        #expect(og.footerRect().maxX == 446)
     }
 
     @Test("双页页眉页脚取信息规则：单页空白页跳过；双页任一页为空仍用另一页信息绘制")
