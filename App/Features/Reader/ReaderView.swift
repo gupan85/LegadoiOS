@@ -71,26 +71,6 @@ struct ReaderView: View {
                     ReaderChrome(model: model, onClose: closeReader, onChangeSource: openChangeSource)
                         .transition(.opacity)
                 }
-                if let selection = model.highlightSelection {
-                    ReaderHighlightActionBar(
-                        existing: false,
-                        onColor: { style in Task { await model.confirmHighlight(style: style) } },
-                        onNote: { model.addHighlightWithNote() },
-                        onCopy: { model.copyHighlightText(selection.text) },
-                        onDelete: nil,
-                        onCancel: { model.cancelHighlightSelection() }
-                    )
-                }
-                if let target = model.highlightMenuTarget {
-                    ReaderHighlightActionBar(
-                        existing: true,
-                        onColor: { style in Task { await model.updateHighlightStyle(style, for: target) } },
-                        onNote: { model.startNoteEditing(target) },
-                        onCopy: { model.copyHighlightText(target.bookText) },
-                        onDelete: { Task { await model.deleteHighlight(target) } },
-                        onCancel: { model.dismissHighlightMenu() }
-                    )
-                }
                 if model.showsReadAloudReturnBar {
                     VStack {
                         Spacer()
@@ -190,7 +170,7 @@ struct ReaderView: View {
                 case .settings:
                     ReaderSettingsSheet(model: model, scheme: scheme)
                 case .replace:
-                    ReaderReplaceSheet(model: model)
+                    ReaderReplaceSheet(model: model, initialManualPattern: model.replaceSheetInitialPattern)
                 case .highlights:
                     ReaderHighlightsSheet(model: model)
                 case .search:
@@ -639,76 +619,6 @@ private struct ReaderChrome: View {
         .accessibilityIdentifier(id)
     }
 
-}
-
-// MARK: - 标注操作条
-
-/// 长按选段 / 点击已有标注后的浮动操作条：5 色预设 + 笔记/复制/删除/取消。
-private struct ReaderHighlightActionBar: View {
-    @Environment(\.legadoTheme) private var theme
-    let existing: Bool
-    let onColor: (HighlightStyle) -> Void
-    let onNote: () -> Void
-    let onCopy: () -> Void
-    let onDelete: (() -> Void)?
-    let onCancel: () -> Void
-
-    private var prefix: String { existing ? "reader.highlightMenu" : "reader.highlight" }
-
-    var body: some View {
-        VStack {
-            Spacer()
-            VStack(spacing: 10) {
-                HStack(spacing: 14) {
-                    ForEach(Array(HighlightStyle.manualPresets.enumerated()), id: \.element.id) { index, preset in
-                        Button {
-                            onColor(preset.style)
-                        } label: {
-                            Circle()
-                                .fill(Color(uiColor: UIColor(preset.style.fillRGBA ?? ReaderRGBA(r: 1, g: 0.9, b: 0.4))))
-                                .frame(width: 26, height: 26)
-                                .overlay(
-                                    Circle().strokeBorder(theme.textPrimary.opacity(0.25), lineWidth: 1)
-                                )
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("高亮\(preset.name)")
-                        .accessibilityIdentifier("\(prefix).color.\(index)")
-                    }
-                }
-                HStack(spacing: 10) {
-                    actionButton("笔记", icon: "note.text", id: "\(prefix).note", action: onNote)
-                    actionButton("复制", icon: "doc.on.doc", id: "\(prefix).copy", action: onCopy)
-                    if let onDelete {
-                        actionButton("删除", icon: "trash", id: "\(prefix).delete", action: onDelete)
-                    }
-                    actionButton("取消", icon: "xmark", id: "\(prefix).cancel", action: onCancel)
-                }
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .padding(.horizontal, 16)
-            .padding(.bottom, 92)
-        }
-        .environment(\.colorScheme, theme.isDark ? .dark : .light)
-    }
-
-    private func actionButton(_ title: String, icon: String, id: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 4) {
-                Image(systemName: icon).font(.caption)
-                Text(title).font(.caption.weight(.medium))
-            }
-            .foregroundStyle(theme.textPrimary)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title)
-        .accessibilityIdentifier(id)
-    }
 }
 
 #Preview {

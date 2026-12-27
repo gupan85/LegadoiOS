@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import LegadoCore
 import LegadoReader
 
 /// SwiftUI 桥接：把 `ReaderPagesController`（UIPageViewController 仿真翻页）嵌入阅读器。
@@ -64,6 +65,7 @@ final class ReaderPagesController: UIViewController, UIPageViewControllerDataSou
         let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
         tap.numberOfTapsRequired = 1
         tap.cancelsTouchesInView = false
+        tap.delegate = self
         view.addGestureRecognizer(tap)
         // 下拉书签手势：与卷曲 pan 并行识别，仅响应以向下为主的拖拽。
         let pullDown = UIPanGestureRecognizer(target: self, action: #selector(handlePullDown(_:)))
@@ -80,13 +82,6 @@ final class ReaderPagesController: UIViewController, UIPageViewControllerDataSou
         boundarySwipe.delegate = self
         boundarySwipeRecognizer = boundarySwipe
         view.addGestureRecognizer(boundarySwipe)
-        // 长按选段：用于手动标注（段落级选区），弹出高亮/笔记/复制操作条。
-        let longPress = UILongPressGestureRecognizer(target: self, action: #selector(handleLongPress(_:)))
-        longPress.minimumPressDuration = 0.45
-        longPress.numberOfTouchesRequired = 1
-        longPress.cancelsTouchesInView = true
-        view.addGestureRecognizer(longPress)
-
         sync()
     }
 
@@ -209,12 +204,59 @@ final class ReaderPagesController: UIViewController, UIPageViewControllerDataSou
     private func makePage(unit: Int, model: ReaderViewModel) -> ReaderPageViewController {
         let controller = ReaderPageViewController()
         controller.unit = unit
-        let image = model.image(forUnit: unit, scheme: scheme)
-        controller.configure(image: image, background: UIColor(model.palette(for: scheme).background))
+        let display = model.pageDisplayContents(forUnit: unit, scheme: scheme)
+        let chrome = model.image(forUnit: unit, scheme: scheme)
+        controller.onSelectionState = { [weak self, weak model] active in
+            guard let self, let model else { return }
+            model.handleNativeSelectionState(active)
+            // 选区态锁由 SwiftUI 回写 applyLock，这里同步一次保证立即禁用卷曲 pan。
+            self.applyLock(model.isCurlLocked)
+        }
+        controller.onHighlight = { [weak self, weak model] range, style, text in
+            guard let self, let model else { return }
+            Task { @MainActor in
+                await model.applyNativeHighlight(range: range, style: style, text: text)
+            }
+            _ = self
+        }
+        controller.onDeleteHighlights = { [weak self, weak model] range in
+            guard let self, let model else { return }
+            Task { @MainActor in await model.deleteNativeHighlights(intersecting: range) }
+            _ = self
+        }
+        controller.onRecolorHighlight = { [weak self, weak model] highlight, style in
+            guard let self, let model else { return }
+            Task { @MainActor in await model.recolorNativeHighlight(highlight, style: style) }
+            _ = self
+        }
+        controller.onReplace = { [weak self, weak model] text in
+            guard let self, let model else { return }
+            model.openReplaceSheet(prefilling: text)
+            _ = self
+        }
+        controller.onCopy = { [weak self, weak model] text in
+            guard let self, let model else { return }
+            model.copyNativeSelection(text)
+            _ = self
+        }
+        controller.onPageTap = { [weak self] windowPoint in
+            guard let self, let model = self.model else { return }
+            let point = self.view.convert(windowPoint, from: nil)
+            model.handleTap(at: point, in: self.view.bounds.size)
+        }
+        controller.configure(
+            chromeImage: chrome,
+            background: UIColor(model.palette(for: scheme).background),
+            pages: display,
+            plan: model.plan,
+            allowsSelection: true
+        )
         return controller
     }
 
     private func show(unit: Int, animated: Bool, direction: UIPageViewController.NavigationDirection, model: ReaderViewModel) {
+        // 页面替换会销毁旧的选字层，确保不会残留选区锁定状态。
+        model.handleNativeSelectionState(false)
         let controller = makePage(unit: unit, model: model)
         displayedUnit = unit
         displayedChapter = model.chapterIndex
@@ -292,11 +334,6 @@ final class ReaderPagesController: UIViewController, UIPageViewControllerDataSou
         model.handleTap(at: recognizer.location(in: view), in: view.bounds.size)
     }
 
-    @objc private func handleLongPress(_ recognizer: UILongPressGestureRecognizer) {
-        guard recognizer.state == .began, let model, !isTransitioning else { return }
-        model.handleLongPress(at: recognizer.location(in: view), in: view.bounds.size)
-    }
-
     @objc private func handlePullDown(_ recognizer: UIPanGestureRecognizer) {
         guard let model, !isTransitioning else { return }
         switch recognizer.state {
@@ -334,6 +371,17 @@ final class ReaderPagesController: UIViewController, UIPageViewControllerDataSou
 
     // MARK: - UIGestureRecognizerDelegate
 
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        // 正文原生文本视图自己处理点击（高亮调色条/退出选区/翻页转发），避免容器 tap 重复触发。
+        guard gestureRecognizer is UITapGestureRecognizer else { return true }
+        var view = touch.view
+        while let current = view {
+            if current is ReaderPageTextView { return false }
+            view = current.superview
+        }
+        return true
+    }
+
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         guard gestureRecognizer === pullDownRecognizer,
               let pan = gestureRecognizer as? UIPanGestureRecognizer else { return true }
@@ -346,38 +394,35 @@ final class ReaderPagesController: UIViewController, UIPageViewControllerDataSou
     }
 }
 
-/// 单页承载视图控制器：展示预渲染的整页位图；图片缺失（排版中/失败）时显示占位提示。
+/// 单页承载视图控制器：底图只画背景/页眉页脚，正文由原生可选中文本视图渲染并处理选字交互。
 @MainActor
 final class ReaderPageViewController: UIViewController {
     var unit = 0
-    private let imageView = UIImageView()
-    private let placeholderLabel = UILabel()
+    var onSelectionState: ((Bool) -> Void)?
+    var onHighlight: ((NSRange, HighlightStyle, String) -> Void)?
+    var onDeleteHighlights: ((NSRange) -> Void)?
+    var onRecolorHighlight: ((BookHighlight, HighlightStyle) -> Void)?
+    var onReplace: ((String) -> Void)?
+    var onCopy: ((String) -> Void)?
+    var onPageTap: ((CGPoint) -> Void)?
+
+    private let chromeView = UIImageView()
+    private var textViews: [ReaderPageTextView] = []
+    private var titleViews: [UITextView] = []
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .clear
         view.clipsToBounds = true
-        imageView.contentMode = .scaleAspectFill
-        imageView.clipsToBounds = true
-        imageView.frame = view.bounds
-        imageView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        imageView.isUserInteractionEnabled = false
-        view.addSubview(imageView)
-
-        placeholderLabel.text = "正在排版…"
-        placeholderLabel.font = .preferredFont(forTextStyle: .footnote)
-        placeholderLabel.textAlignment = .center
-        placeholderLabel.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(placeholderLabel)
-        NSLayoutConstraint.activate([
-            placeholderLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            placeholderLabel.centerYAnchor.constraint(equalTo: view.centerYAnchor)
-        ])
+        chromeView.contentMode = .scaleAspectFill
+        chromeView.clipsToBounds = true
+        chromeView.isUserInteractionEnabled = false
+        view.addSubview(chromeView)
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        imageView.frame = view.bounds
+        chromeView.frame = view.bounds
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -385,12 +430,70 @@ final class ReaderPageViewController: UIViewController {
         PerfProbe.shared.pageDidAppear()
     }
 
-    func configure(image: UIImage?, background: UIColor) {
+    func configure(
+        chromeImage: UIImage?, background: UIColor, pages: [ReaderPageDisplayContent],
+        plan: ReaderLayoutPlan, allowsSelection: Bool
+    ) {
+        loadViewIfNeeded()
         view.backgroundColor = background
-        imageView.image = image
-        imageView.isHidden = image == nil
-        placeholderLabel.isHidden = image != nil
-        placeholderLabel.textColor = background.isDark ? UIColor.white.withAlphaComponent(0.6) : UIColor.black.withAlphaComponent(0.45)
+        chromeView.image = chromeImage
+        chromeView.isHidden = chromeImage == nil
+        for view in textViews { view.removeFromSuperview() }
+        for view in titleViews { view.removeFromSuperview() }
+        textViews.removeAll()
+        titleViews.removeAll()
+
+        for content in pages {
+            let column = max(0, min(content.column, plan.geometry.doublePage ? 1 : 0))
+            let rect = plan.geometry.contentRect(column: column)
+            if let title = content.titleAttributed, content.titleHeight > 0 {
+                let titleView = UITextView()
+                titleView.isEditable = false
+                titleView.isSelectable = false
+                titleView.isScrollEnabled = false
+                titleView.backgroundColor = .clear
+                titleView.textContainerInset = .zero
+                titleView.textContainer.lineFragmentPadding = 0
+                titleView.isUserInteractionEnabled = false
+                titleView.attributedText = title
+                titleView.frame = CGRect(
+                    x: rect.minX, y: rect.minY,
+                    width: rect.width, height: max(1, content.titleHeight)
+                )
+                view.addSubview(titleView)
+                titleViews.append(titleView)
+            }
+            let body = ReaderPageTextView(content: content)
+            body.allowsSelection = allowsSelection
+            body.frame = CGRect(
+                x: rect.minX, y: rect.minY + content.titleHeight,
+                width: rect.width, height: max(1, content.bodyAvailableHeight)
+            )
+            body.onSelectionStateChanged = { [weak self] active in
+                self?.onSelectionState?(active)
+            }
+            body.onHighlightSelection = { [weak self] range, style, text in
+                self?.onHighlight?(range, style, text)
+            }
+            body.onDeleteSelectionHighlights = { [weak self] range in
+                self?.onDeleteHighlights?(range)
+            }
+            body.onRecolorHighlight = { [weak self] highlight, style in
+                self?.onRecolorHighlight?(highlight, style)
+            }
+            body.onReplaceSelection = { [weak self] text in
+                self?.onReplace?(text)
+            }
+            body.onCopySelection = { [weak self] text in
+                self?.onCopy?(text)
+            }
+            body.onTap = { [weak self, weak body] point in
+                guard let self, let body else { return }
+                self.onPageTap?(body.convert(point, to: nil))
+            }
+            view.addSubview(body)
+            textViews.append(body)
+        }
     }
 }
 

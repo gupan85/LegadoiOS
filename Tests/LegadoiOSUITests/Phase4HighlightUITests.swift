@@ -1,6 +1,6 @@
 import XCTest
 
-/// Phase 4 UI：阅读器长按标注（选色/笔记/标注页/跳转/删除）与全局高亮规则管理、阅读器自动高亮。
+/// Phase 4 UI：阅读器原生长按选字标注（菜单/调色条/标注页/跳转/删除）与全局高亮规则管理、阅读器自动高亮。
 final class Phase4HighlightUITests: XCTestCase {
 
     override func setUpWithError() throws {
@@ -10,7 +10,7 @@ final class Phase4HighlightUITests: XCTestCase {
     // MARK: - Test 1: 阅读器手动标注全流程
 
     @MainActor
-    func testReaderManualHighlightNoteAndAnnotationSheet() throws {
+    func testReaderManualHighlightAndAnnotationSheet() throws {
         let app = launchFresh()
         importSampleBook(in: app)
         let card = app.buttons["bookshelf.book.测试样书"].firstMatch
@@ -19,36 +19,28 @@ final class Phase4HighlightUITests: XCTestCase {
         XCTAssertTrue(waitForStatus(in: app, prefix: "ch1.p1/", timeout: 30), "阅读器未就绪")
         XCTAssertTrue(waitForStatusContains(in: app, ".hl0.hr0", timeout: 10), "初始标注探针应为 hl0.hr0")
 
-        // 长按正文段落 → 弹出新建标注操作条
+        // 长按正文 → 原生编辑菜单（高亮标记/替换净化/复制）
         let paragraphPoint = app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.4))
-        paragraphPoint.press(forDuration: 0.9)
-        let firstColor = anyElement(in: app, id: "reader.highlight.color.0")
-        XCTAssertTrue(firstColor.waitForExistence(timeout: 6), "长按后未出现标注颜色操作条")
+        paragraphPoint.press(forDuration: 1.4)
+        let highlightAction = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "高亮标记")).firstMatch
+        XCTAssertTrue(highlightAction.waitForExistence(timeout: 8), "长按后未出现原生菜单「高亮标记」")
         attachScreenshot(named: "44-reader-highlight-selection")
+        highlightAction.tap()
 
-        // 选择绿色底 → 生成标注并持久化
+        // 调色条 → 选择绿色底 → 生成标注并持久化
         let greenColor = anyElement(in: app, id: "reader.highlight.color.1")
-        XCTAssertTrue(greenColor.waitForExistence(timeout: 4), "缺少绿色标注预设")
+        XCTAssertTrue(greenColor.waitForExistence(timeout: 5), "缺少绿色标注预设")
         greenColor.tap()
         XCTAssertTrue(waitForStatusContains(in: app, ".hl1.hr0", timeout: 8), "添加标注后探针未变为 hl1")
         XCTAssertTrue(waitForNonExistence(anyElement(in: app, id: "reader.highlight.color.0"), timeout: 5), "选色后操作条未收起")
         attachScreenshot(named: "45-reader-highlight-applied")
 
-        // 点击已标注段落 → 已有标注操作条 → 写笔记
+        // 点击已标注文本 → 直接弹出 5 色调色条
         paragraphPoint.tap()
-        let noteButton = anyElement(in: app, id: "reader.highlightMenu.note")
-        XCTAssertTrue(noteButton.waitForExistence(timeout: 6), "点击标注后未出现标注操作条")
+        XCTAssertTrue(anyElement(in: app, id: "reader.highlight.color.2").waitForExistence(timeout: 6), "点击标注后未出现调色条")
         attachScreenshot(named: "46-reader-highlight-menu")
-        noteButton.tap()
-        let alert = app.alerts["标注笔记"].firstMatch
-        XCTAssertTrue(alert.waitForExistence(timeout: 6), "笔记编辑弹窗未出现")
-        let noteField = alert.textFields.firstMatch
-        XCTAssertTrue(noteField.waitForExistence(timeout: 4), "笔记输入框未出现")
-        noteField.tap()
-        noteField.typeText("这是一条测试笔记")
-        attachScreenshot(named: "47-reader-highlight-note-editor")
-        alert.buttons["保存"].firstMatch.tap()
-        XCTAssertTrue(alert.waitForNonExistence(timeout: 5), "笔记弹窗未关闭")
+        anyElement(in: app, id: "reader.highlight.color.2").tap()
+        XCTAssertTrue(waitForStatusContains(in: app, ".hl1.hr0", timeout: 8), "改色后标注数应保持 1")
 
         // 打开标注页：显示原文与笔记
         openMenu(in: app)
@@ -58,10 +50,8 @@ final class Phase4HighlightUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["标注 · 1"].waitForExistence(timeout: 8), "标注页未出现")
         let row = anyElement(in: app, prefix: "reader.highlight.row.")
         XCTAssertTrue(row.waitForExistence(timeout: 6), "标注页未显示标注行")
-        XCTAssertTrue(waitForLabel(row, contains: "这是一条测试笔记", timeout: 8), "标注行未显示笔记内容")
-        // 长按点 (0.3, 0.4) 在不同屏幕尺寸会落到第一段或第二段（Pro Max 落到第二段），
-        // 两者都是合法原文；断言行内出现了实际命中段的原文，而不是写死第一段。
-        XCTAssertTrue(waitForLabelAny(row, contains: ["清晨的薄雾", "少年站在书阁的廊下"], timeout: 8), "标注行未显示原文片段")
+        // 原生选字可能选中词语/短句/段落，断言行已有内容即可。
+        XCTAssertFalse(row.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "标注行未显示原文片段")
         attachScreenshot(named: "48-reader-highlight-list")
 
         // 点击标注行跳转并关闭面板

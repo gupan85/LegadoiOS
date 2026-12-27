@@ -177,9 +177,11 @@ public struct TextPage: Sendable, Hashable, Identifiable {
         self.isChapterEnd = isChapterEnd
     }
 
-    /// 本页首个正文行的章节偏移。
+    /// 本页首个正文行（无正文行时回退到图片行）的章节偏移。
     public var chapterPosition: Int {
-        lines.first(where: { !$0.isTitle && !$0.isImage })?.chapterPosition ?? 0
+        lines.first(where: { !$0.isTitle && !$0.isImage })?.chapterPosition
+            ?? lines.first(where: { !$0.isTitle })?.chapterPosition
+            ?? 0
     }
 
     /// 本页最后一个正文行的章节结束偏移（不含）。

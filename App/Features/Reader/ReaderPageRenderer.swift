@@ -86,8 +86,7 @@ final class ReaderImageLoader {
     }
 }
 
-/// 自绘页面：CoreText 逐行绘制（两端对齐/下划线/图片列）+ 页眉页脚 + 电池图标。
-/// 纯绘制（只依赖传入的文本/排版快照与已解析图片），可在后台线程执行，不阻塞主线程翻页动画。
+/// 页面底图绘制：只画背景、页眉页脚与电池图标；正文由原生 TextKit 页面视图绘制。
 enum ReaderPageRenderer {
     /// UIKit 绘图上下文 y 轴向下，CoreText 需翻转字形矩阵才正向显示。
     private static let textMatrix = CGAffineTransform(scaleX: 1, y: -1)
@@ -96,13 +95,11 @@ enum ReaderPageRenderer {
     /// - Parameters:
     ///   - images: 预先在主线程解析好的图片（key 为图片列 `src`）；缺失时绘制占位块。
     ///   - scale: 位图缩放（调用方在主线程读取屏幕 scale 后传入，后台线程不访问 `UIScreen`）。
-    static func render(
+    static func renderChrome(
         pages: [TextPage],
         infos: [ReaderRenderInfo],
         plan: ReaderLayoutPlan,
-        images: [String: UIImage],
-        scale: CGFloat,
-        overlay: HighlightOverlay = .empty
+        scale: CGFloat
     ) -> UIImage? {
         let geometry = plan.geometry
         let size = geometry.pageSize
@@ -121,7 +118,6 @@ enum ReaderPageRenderer {
                 guard !info.isBlank else { continue }
                 let column = geometry.doublePage ? index : 0
                 drawHeaderFooter(in: cg, plan: plan, info: info, column: column)
-                drawBody(in: cg, page: pages[index], plan: plan, column: column, images: images, overlay: overlay)
             }
         }
     }
@@ -337,281 +333,6 @@ enum ReaderPageRenderer {
             }
         }
         cg.restoreGState()
-    }
-
-    // MARK: - Body
-
-    private static func drawBody(
-        in cg: CGContext, page: TextPage, plan: ReaderLayoutPlan, column: Int,
-        images: [String: UIImage], overlay: HighlightOverlay
-    ) {
-        let style = plan.style
-        let geometry = plan.geometry
-        let content = geometry.contentRect(column: column)
-        let palette = plan.palette
-
-        let bodyFont = ReaderFontFactory.font(name: style.textFont, size: style.textSize, bold: style.textBold != 0)
-        let titleFontName = style.titleFont.isEmpty ? style.textFont : style.titleFont
-        let titleFont = ReaderFontFactory.font(name: titleFontName, size: style.titleSize, bold: style.titleBold != 0)
-        let numberFont = ReaderFontFactory.font(name: titleFontName, size: max(10, (style.titleSize * 0.8).rounded()), bold: style.titleBold != 0)
-        // 标题在章节内只出现在首页，按行累加 UTF-16 偏移即可与规则标题区间对齐。
-        var titleOffset = 0
-
-        for line in page.lines {
-            if line.isImage {
-                drawImageLine(in: cg, line: line, content: content, images: images, palette: palette)
-                continue
-            }
-            let font: CTFont
-            let color: ReaderRGBA
-            let kern: CGFloat
-            switch line.fontRole {
-            case .body:
-                font = bodyFont
-                color = palette.text
-                kern = style.letterSpacing * style.textSize
-            case .title:
-                font = titleFont
-                color = palette.title
-                kern = style.letterSpacing * style.titleSize
-            case .titleNumber:
-                font = numberFont
-                color = palette.title
-                kern = style.letterSpacing * CTFontGetSize(numberFont)
-            }
-            let runs: [HighlightRuleEngine.HighlightRun]
-            if line.isTitle {
-                runs = HighlightRuleEngine.runs(
-                    inLineLength: line.charLength, baseOffset: titleOffset,
-                    ranges: overlay.titleRanges, isTitle: true
-                )
-                titleOffset += line.charLength
-            } else {
-                runs = HighlightRuleEngine.runs(
-                    inLineLength: line.charLength, baseOffset: line.chapterPosition,
-                    ranges: overlay.bodyRanges, isTitle: false
-                )
-            }
-            let attributes: [NSAttributedString.Key: Any] = [
-                NSAttributedString.Key(rawValue: kCTFontAttributeName as String): font,
-                NSAttributedString.Key(rawValue: kCTKernAttributeName as String): NSNumber(value: Double(kern)),
-                NSAttributedString.Key(rawValue: kCTForegroundColorAttributeName as String): UIColor(color).cgColor
-            ]
-            let attributed = NSMutableAttributedString(string: line.text, attributes: attributes)
-            let textLength = (line.text as NSString).length
-            for run in runs {
-                let start = max(0, min(run.start, textLength))
-                let end = max(start, min(run.end, textLength))
-                guard end > start else { continue }
-                let range = NSRange(location: start, length: end - start)
-                if let foreground = run.style.textRGBA {
-                    attributed.addAttribute(
-                        NSAttributedString.Key(rawValue: kCTForegroundColorAttributeName as String),
-                        value: UIColor(foreground).cgColor, range: range
-                    )
-                }
-                if run.style.bold || run.style.italic {
-                    let styled = styledFont(base: font, bold: run.style.bold, italic: run.style.italic)
-                    attributed.addAttribute(
-                        NSAttributedString.Key(rawValue: kCTFontAttributeName as String),
-                        value: styled, range: range
-                    )
-                }
-            }
-            // 标点挤压：把排版阶段给出的逐字字距增量叠加到基准字距上（与断行测量一致）
-            if !line.punctuationKerns.isEmpty {
-                let kernKey = NSAttributedString.Key(rawValue: kCTKernAttributeName as String)
-                for adjustment in line.punctuationKerns
-                where adjustment.location >= 0 && adjustment.location < textLength {
-                    attributed.addAttribute(
-                        kernKey, value: NSNumber(value: Double(kern + adjustment.kern)),
-                        range: NSRange(location: adjustment.location, length: 1)
-                    )
-                }
-            }
-            let ctLine = CTLineCreateWithAttributedString(attributed)
-
-            let metrics = ReaderFontFactory.metrics(of: font)
-            let lineBox = line.lineBottom - line.lineTop
-            let baselineY = content.minY + line.lineTop + (lineBox - (metrics.ascent + metrics.descent)) / 2 + metrics.ascent
-            var drawLine: CTLine = ctLine
-            let drawX = content.minX + line.startX
-            var drawnWidth = line.lineWidth
-
-            let shouldJustify = style.textFullJustify
-                && line.fontRole == .body
-                && !line.isParagraphEnd
-                && line.charLength > 1
-                && line.lineWidth < line.indentWidth - 0.5
-            if shouldJustify, let justified = CTLineCreateJustifiedLine(ctLine, 1.0, Double(line.indentWidth)) {
-                drawLine = justified
-                drawnWidth = line.indentWidth
-            }
-
-            // 高亮底色（在文字下层绘制，按行内片段分别定位）
-            if !runs.isEmpty {
-                let top = content.minY + line.lineTop + 1.5
-                let bottom = content.minY + line.lineBottom - 1
-                for run in runs where run.style.fill != 0 {
-                    guard let fill = run.style.fillRGBA else { continue }
-                    let x0 = drawX + offset(for: run.start, in: drawLine, length: textLength)
-                    let x1 = drawX + offset(for: run.end, in: drawLine, length: textLength)
-                    guard x1 > x0, bottom > top else { continue }
-                    let rect = CGRect(x: x0, y: top, width: x1 - x0, height: bottom - top)
-                    let shape = (run.style.fillShape ?? "rectangle").lowercased()
-                    cg.saveGState()
-                    cg.setFillColor(UIColor(fill).cgColor)
-                    if shape == "rounded" || shape == "pill" || shape == "marker" {
-                        let radius = shape == "pill" ? rect.height / 2 : min(4, rect.height / 2)
-                        cg.addPath(CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil))
-                        cg.fillPath()
-                    } else if shape == "half" {
-                        cg.fill(CGRect(x: x0, y: rect.midY, width: rect.width, height: rect.height / 2))
-                    } else {
-                        cg.fill(rect)
-                    }
-                    cg.restoreGState()
-                }
-            }
-
-            cg.saveGState()
-            cg.textMatrix = Self.textMatrix
-            cg.textPosition = CGPoint(x: drawX, y: baselineY)
-            CTLineDraw(drawLine, cg)
-            cg.restoreGState()
-
-            // 高亮文字装饰：下划线 / 删除线 / 外框
-            if !runs.isEmpty {
-                let top = content.minY + line.lineTop
-                let bottom = content.minY + line.lineBottom
-                for run in runs {
-                    let x0 = drawX + offset(for: run.start, in: drawLine, length: textLength)
-                    let x1 = drawX + offset(for: run.end, in: drawLine, length: textLength)
-                    guard x1 > x0 + 0.5 else { continue }
-                    if let underline = run.style.underline, let stroke = run.style.underlineRGBA {
-                        let y = baselineY + CGFloat(underline.distance) + 2
-                        drawDecorationLine(
-                            in: cg, from: CGPoint(x: x0, y: y), to: CGPoint(x: x1, y: y),
-                            color: UIColor(stroke), width: max(0.8, CGFloat(underline.width)), kind: underline.kind
-                        )
-                    }
-                    if let strike = run.style.strikeRGBA {
-                        let y = baselineY - metrics.ascent * 0.35
-                        cg.saveGState()
-                        cg.setStrokeColor(UIColor(strike).cgColor)
-                        cg.setLineWidth(1)
-                        cg.move(to: CGPoint(x: x0, y: y))
-                        cg.addLine(to: CGPoint(x: x1, y: y))
-                        cg.strokePath()
-                        cg.restoreGState()
-                    }
-                    if let box = run.style.boxRGBA {
-                        let rect = CGRect(x: x0, y: top + 1, width: x1 - x0, height: max(2, bottom - top - 2))
-                        cg.saveGState()
-                        cg.setStrokeColor(UIColor(box).cgColor)
-                        cg.setLineWidth(1)
-                        cg.addPath(CGPath(roundedRect: rect, cornerWidth: 3, cornerHeight: 3, transform: nil))
-                        cg.strokePath()
-                        cg.restoreGState()
-                    }
-                }
-            }
-
-            // 下划线（对齐 Android underlineMode：0 无 / 1 实线）
-            if style.underlineMode != 0, line.fontRole == .body, drawnWidth > 1 {
-                let y = baselineY + style.underlineDistance
-                cg.saveGState()
-                cg.setStrokeColor(UIColor(palette.text).cgColor)
-                cg.setLineWidth(max(0.6, style.underlineWidth * 0.6))
-                cg.move(to: CGPoint(x: drawX, y: y))
-                cg.addLine(to: CGPoint(x: drawX + drawnWidth, y: y))
-                cg.strokePath()
-                cg.restoreGState()
-            }
-        }
-    }
-
-    /// 字符串下标（UTF-16）在已绘制行中的 x 偏移；行尾返回整行宽度。
-    private static func offset(for index: Int, in line: CTLine, length: Int) -> CGFloat {
-        if index <= 0 { return 0 }
-        if index >= length { return CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)) }
-        return CGFloat(CTLineGetOffsetForStringIndex(line, index, nil))
-    }
-
-    private static func styledFont(base: CTFont, bold: Bool, italic: Bool) -> CTFont {
-        var traits: CTFontSymbolicTraits = []
-        if bold { traits.insert(.boldTrait) }
-        if italic { traits.insert(.italicTrait) }
-        guard !traits.isEmpty else { return base }
-        return CTFontCreateCopyWithSymbolicTraits(base, CTFontGetSize(base), nil, traits, traits) ?? base
-    }
-
-    private static func drawDecorationLine(
-        in cg: CGContext, from: CGPoint, to: CGPoint, color: UIColor, width: CGFloat, kind: HighlightStyle.Underline.Kind
-    ) {
-        cg.saveGState()
-        cg.setStrokeColor(color.cgColor)
-        cg.setLineWidth(width)
-        switch kind {
-        case .solid:
-            break
-        case .dashed:
-            cg.setLineDash(phase: 0, lengths: [4, 2])
-        case .dotted:
-            cg.setLineDash(phase: 0, lengths: [1, 2])
-        case .wavy:
-            cg.setLineDash(phase: 0, lengths: [3, 1.5])
-        case .double:
-            // 双线：在原线下方再画一条偏移线
-            cg.move(to: from)
-            cg.addLine(to: to)
-            cg.move(to: CGPoint(x: from.x, y: from.y + 2))
-            cg.addLine(to: CGPoint(x: to.x, y: to.y + 2))
-            cg.strokePath()
-            cg.restoreGState()
-            return
-        }
-        cg.move(to: from)
-        cg.addLine(to: to)
-        cg.strokePath()
-        cg.restoreGState()
-    }
-
-    private static func drawImageLine(
-        in cg: CGContext, line: TextLine, content: CGRect,
-        images: [String: UIImage], palette: ReaderPalette
-    ) {
-        guard case .image(let column)? = line.columns.first else { return }
-        let target = CGRect(
-            x: content.minX + line.startX,
-            y: content.minY + line.lineTop,
-            width: min(column.width, content.width),
-            height: line.lineBottom - line.lineTop
-        )
-        if let image = images[column.src] {
-            let size = image.size
-            guard size.width > 0, size.height > 0 else { return }
-            let scale = min(target.width / size.width, target.height / size.height)
-            let drawSize = CGSize(width: size.width * scale, height: size.height * scale)
-            let rect = CGRect(
-                x: target.midX - drawSize.width / 2,
-                y: target.midY - drawSize.height / 2,
-                width: drawSize.width, height: drawSize.height
-            )
-            image.draw(in: rect)
-        } else {
-            // 占位（网络图加载中/失败或资源缺失）：不依赖 SF Symbol，便于后台线程绘制。
-            cg.saveGState()
-            let path = CGPath(roundedRect: target, cornerWidth: 6, cornerHeight: 6, transform: nil)
-            cg.setFillColor(UIColor(palette.text).withAlphaComponent(0.06).cgColor)
-            cg.addPath(path)
-            cg.fillPath()
-            cg.setStrokeColor(UIColor(palette.tip).withAlphaComponent(0.35).cgColor)
-            cg.setLineWidth(1)
-            cg.addPath(path)
-            cg.strokePath()
-            cg.restoreGState()
-        }
     }
 
     // MARK: - Text helpers

@@ -107,63 +107,59 @@ struct Phase4HighlightTests {
         #expect(model.currentHighlightCount == 0)
         #expect(model.highlights.isEmpty)
 
-        // 长按正文段落 → 选中整段
+        // 任意字符区间标注（原生长按选字后的高亮动作）
         let geometry = model.plan.geometry
         let line = try #require(model.pages.first?.lines.first(where: { !$0.isTitle && !$0.isImage }))
-        let size = CGSize(width: geometry.pageSize.width, height: geometry.pageSize.height)
-        let content = geometry.contentRect(column: 0)
-        let point = CGPoint(
-            x: content.minX + 30,
-            y: content.minY + line.lineTop + (line.lineBottom - line.lineTop) / 2
-        )
-        model.handleLongPress(at: point, in: size)
-        let selection = try #require(model.highlightSelection)
-        #expect(selection.chapterIndex == 0)
-        #expect(selection.end > selection.start)
-        #expect(!selection.text.isEmpty)
-        #expect(selection.paragraphNum == line.paragraphNum)
-
-        // 选择颜色 → 保存标注并持久化
-        await model.confirmHighlight(style: HighlightStyle.manualPresets[1].style)
-        #expect(model.highlightSelection == nil)
+        let range = NSRange(location: line.chapterPosition, length: max(1, line.charLength))
+        _ = geometry
+        await model.applyNativeHighlight(range: range, style: HighlightStyle.manualPresets[1].style, text: "")
         #expect(model.currentHighlightCount == 1)
         let stored = try await app.highlights(for: book.bookUrl)
         #expect(stored.count == 1)
-        #expect(stored.first?.bookText == selection.text)
-        #expect(stored.first?.chapterPos == selection.start)
-        #expect(stored.first?.chapterPosEnd == selection.end)
+        #expect(stored.first?.chapterPos == range.location)
+        #expect(stored.first?.chapterPosEnd == range.location + range.length)
+        #expect(stored.first?.bookText.isEmpty == false)
         #expect(stored.first?.style == HighlightStyle.manualPresets[1].style.jsonString())
 
-        // 点击已标注段落 → 弹出已有标注操作条
-        model.handleTap(at: point, in: size)
-        let target = try #require(model.highlightMenuTarget)
-        #expect(target.id == stored.first?.id)
-
-        // 切换样式
-        await model.updateHighlightStyle(HighlightStyle.manualPresets[2].style, for: target)
-        #expect(model.highlightMenuTarget == nil)
+        // 改色
+        let target = try #require(stored.first)
+        await model.recolorNativeHighlight(target, style: HighlightStyle.manualPresets[2].style)
         #expect(model.highlights.first?.style == HighlightStyle.manualPresets[2].style.jsonString())
 
-        // 再次点击并删除
-        model.handleTap(at: point, in: size)
-        let deleting = try #require(model.highlightMenuTarget)
-        await model.deleteHighlight(deleting)
+        // 删除选区覆盖的标注
+        await model.deleteNativeHighlights(intersecting: range)
         #expect(model.currentHighlightCount == 0)
         #expect(try await app.highlights(for: book.bookUrl).isEmpty)
 
         // 再写一条标注并重新打开数据库验证持久化
-        await model.confirmHighlightAfterLongPressForTest(point: point, size: size)
+        await model.applyNativeHighlight(range: range, style: HighlightStyle.manualPresets[1].style, text: "")
         #expect(model.currentHighlightCount == 1)
         let reopenedStore = try LegadoStore(path: path)
         let cached = try await reopenedStore.highlights(bookUrl: book.bookUrl)
         #expect(cached.count == 1)
-        #expect(cached.first?.bookText == selection.text)
+        #expect(cached.first?.bookText.isEmpty == false)
+
+        // 部分删除：区间相减，左侧保留（笔记归左），右侧拆分
+        let bodyLines = model.pages.first?.lines.filter { !$0.isTitle && !$0.isImage } ?? []
+        if bodyLines.count >= 2 {
+            let start = bodyLines[0].chapterPosition
+            let end = bodyLines[1].chapterPosition + max(1, bodyLines[1].charLength)
+            let whole = NSRange(location: start, length: max(2, end - start))
+            await model.applyNativeHighlight(range: whole, style: HighlightStyle.manualPresets[0].style, text: "")
+            if let h = model.highlights.first(where: { $0.chapterPos == whole.location }) {
+                model.startNoteEditing(h)
+                model.noteDraft = "原笔记"
+                model.saveNoteEditing()
+                for _ in 0..<50 where !model.highlights.contains(where: { $0.note == "原笔记" }) {
+                    try? await Task.sleep(nanoseconds: 20_000_000)
+                }
+            }
+            let cut = NSRange(location: whole.location + 1, length: 1)
+            await model.deleteNativeHighlights(intersecting: cut)
+            let remaining = model.highlights.filter { $0.chapterPosEnd > whole.location && $0.chapterPos < whole.location + whole.length }
+            #expect(remaining.count == 2)
+            #expect(remaining.first(where: { $0.chapterPos == whole.location })?.note == "原笔记")
+        }
     }
 }
 
-private extension ReaderViewModel {
-    func confirmHighlightAfterLongPressForTest(point: CGPoint, size: CGSize) async {
-        handleLongPress(at: point, in: size)
-        await confirmHighlight()
-    }
-}

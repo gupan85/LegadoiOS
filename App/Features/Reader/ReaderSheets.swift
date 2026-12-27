@@ -902,6 +902,8 @@ struct ReaderSettingsSheet: View {
 /// 替换净化面板：本书开关、仅本次预览临时跳过的规则、原文/净化后对比、本书手动替换规则增删。
 struct ReaderReplaceSheet: View {
     let model: ReaderViewModel
+    /// 从选字「替换净化」进入时预填到手动规则「查找内容」。
+    let initialManualPattern: String
     @Environment(\.legadoTheme) private var theme
     @Environment(\.dismiss) private var dismiss
 
@@ -910,14 +912,21 @@ struct ReaderReplaceSheet: View {
     @State private var showOriginal = false
     @State private var isLoading = false
     @State private var reloadToken = 0
-    @State private var manualPattern = ""
+    @State private var manualPattern: String
     @State private var manualReplacement = ""
     @State private var manualRegex = false
     @State private var manualScopeTitle = true
     @State private var manualScopeContent = true
     @State private var manualError: String?
     @State private var addingManual = false
+    @State private var didApplyInitialPattern = false
     @FocusState private var focusedManualField: ManualField?
+
+    init(model: ReaderViewModel, initialManualPattern: String = "") {
+        self.model = model
+        self.initialManualPattern = initialManualPattern
+        _manualPattern = State(initialValue: initialManualPattern)
+    }
 
     private enum ManualField: Hashable {
         case pattern, replacement
@@ -938,15 +947,25 @@ struct ReaderReplaceSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    enableCard
-                    summaryCard
-                    rulesCard
-                    comparisonCard
-                    manualSection
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        enableCard
+                        summaryCard
+                        rulesCard
+                        comparisonCard
+                        manualSection.id("replace.manual.section")
+                    }
+                    .padding(16)
                 }
-                .padding(16)
+                .onAppear {
+                    guard !didApplyInitialPattern, !initialManualPattern.isEmpty else { return }
+                    didApplyInitialPattern = true
+                    DispatchQueue.main.async {
+                        withAnimation { proxy.scrollTo("replace.manual.section", anchor: .top) }
+                        focusedManualField = .pattern
+                    }
+                }
             }
             .background(theme.background.ignoresSafeArea())
             .scrollDismissesKeyboard(.immediately)
