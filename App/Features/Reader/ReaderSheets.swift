@@ -945,6 +945,18 @@ struct ReaderReplaceSheet: View {
 
     private var applicableRules: [ReplaceRule] { preview?.rules ?? [] }
 
+    /// 对比区最多展示的字符数：整章正文可达数万字，全部塞进单个 Text 会让弹窗首帧过重。
+    static let comparisonPreviewCharacterLimit = 2000
+
+    /// 截取对比区展示文本；超长时返回前缀并标记截断。
+    static func comparisonSnippet(_ text: String) -> (text: String, truncated: Bool) {
+        guard let end = text.index(text.startIndex, offsetBy: comparisonPreviewCharacterLimit, limitedBy: text.endIndex),
+              end < text.endIndex else {
+            return (text, false)
+        }
+        return (String(text[..<end]), true)
+    }
+
     var body: some View {
         NavigationStack {
             ScrollViewReader { proxy in
@@ -961,9 +973,10 @@ struct ReaderReplaceSheet: View {
                 .onAppear {
                     guard !didApplyInitialPattern, !initialManualPattern.isEmpty else { return }
                     didApplyInitialPattern = true
+                    // 不在弹窗转场期间做动画滚动或抢键盘焦点：转场、键盘避让与滚动动画叠加曾导致整页无响应。
+                    // 下一轮 runloop 仅静态定位到手动规则区，输入由用户点击触发。
                     DispatchQueue.main.async {
-                        withAnimation { proxy.scrollTo("replace.manual.section", anchor: .top) }
-                        focusedManualField = .pattern
+                        proxy.scrollTo("replace.manual.section", anchor: .top)
                     }
                 }
             }
@@ -1148,7 +1161,7 @@ struct ReaderReplaceSheet: View {
             }
             if let preview {
                 let title = showOriginal ? preview.originalTitle : preview.title
-                let text = showOriginal ? preview.originalText : preview.replacedText
+                let snippet = Self.comparisonSnippet(showOriginal ? preview.originalText : preview.replacedText)
                 if preview.originalTitle != preview.title {
                     Text("标题：\(preview.originalTitle) → \(preview.title)")
                         .font(.caption)
@@ -1160,7 +1173,7 @@ struct ReaderReplaceSheet: View {
                     .foregroundStyle(theme.textPrimary)
                     .accessibilityIdentifier("replace.preview.title")
                 ScrollView {
-                    Text(text.isEmpty ? "（本章暂无正文）" : text)
+                    Text(snippet.text.isEmpty ? "（本章暂无正文）" : snippet.text)
                         .font(.footnote)
                         .foregroundStyle(theme.textPrimary)
                         .textSelection(.enabled)
@@ -1168,6 +1181,12 @@ struct ReaderReplaceSheet: View {
                         .accessibilityIdentifier("replace.preview.text")
                 }
                 .frame(maxHeight: 220)
+                if snippet.truncated {
+                    Text("仅展示前 \(Self.comparisonPreviewCharacterLimit) 字，完整净化结果以阅读页为准。")
+                        .font(.caption2)
+                        .foregroundStyle(theme.textSecondary)
+                        .accessibilityIdentifier("replace.preview.truncated")
+                }
             } else {
                 Text(isLoading ? "正在计算预览…" : "无法读取本章内容")
                     .font(.footnote)

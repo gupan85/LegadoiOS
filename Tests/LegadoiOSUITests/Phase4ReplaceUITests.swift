@@ -89,6 +89,36 @@ final class Phase4ReplaceUITests: XCTestCase {
         XCTAssertTrue(waitForStatusContains(in: app, ".r0.rm0", timeout: 10), "删除手动规则后探针未回到 r0.rm0")
     }
 
+    // MARK: - Test 1b: 选字菜单「替换净化」预填且面板可交互
+
+    @MainActor
+    func testReplaceFromSelectionPrefillsManualPattern() throws {
+        let app = launchFresh()
+        importSampleBook(in: app)
+        let card = app.buttons["bookshelf.book.测试样书"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "导入后书架未显示《测试样书》")
+        card.tap()
+        XCTAssertTrue(waitForStatus(in: app, prefix: "ch1.p1/", timeout: 30), "阅读器未就绪")
+
+        let paragraphPoint = app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.4))
+        paragraphPoint.press(forDuration: 1.4)
+        let replaceAction = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "替换净化")).firstMatch
+        XCTAssertTrue(replaceAction.waitForExistence(timeout: 8), "长按后未出现「替换净化」菜单")
+        replaceAction.tap()
+
+        let title = "替换净化 · 本章预览"
+        XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 10), "选字进入替换面板未出现")
+        let patternField = anyElement(in: app, id: "replace.manual.pattern")
+        XCTAssertTrue(patternField.waitForExistence(timeout: 5), "替换面板缺少手动规则输入框")
+        let value = (patternField.value as? String) ?? ""
+        XCTAssertFalse(value.isEmpty, "选字进入时查找内容未预填")
+        XCTAssertNotEqual(value, "查找内容（字面量或正则）", "查找内容仍是占位文案，未预填选中文字")
+        attachScreenshot(named: "38-reader-replace-from-selection")
+
+        // 面板必须可交互：完成按钮能正常关闭（回归整页无响应）
+        closeSheet(in: app, title: title)
+    }
+
     // MARK: - Test 2: 全局替换规则管理 + 阅读器生效
 
     @MainActor

@@ -262,7 +262,10 @@ final class ReaderPageTextView: UITextView, UITextViewDelegate {
         let text = content.localSelectionText(local).trimmingCharacters(in: .whitespacesAndNewlines)
         clearSelection()
         guard !text.isEmpty else { return }
-        onReplaceSelection?(text)
+        // 等编辑菜单本次动作与退场先结束，再由 SwiftUI 推面板，避免 UIKit 菜单退场与 sheet 转场互相等待。
+        DispatchQueue.main.async { [weak self] in
+            self?.onReplaceSelection?(text)
+        }
     }
 
     private func performCopy() {

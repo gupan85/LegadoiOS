@@ -217,4 +217,43 @@ struct Phase4ReplaceTests {
         #expect(app.manualReplaceRuleIDs.isEmpty)
         #expect(app.globalReplaceRules.map(\.id) == [rule.id])
     }
+
+    @Test("替换预览中超时的规则会真正自动禁用并持久化")
+    func previewTimeoutDisablesRule() async throws {
+        let (app, path) = try await makeEnvironment()
+        let book = try await app.importLocalBook(
+            data: Data((String(repeating: "a", count: 24) + "!").utf8),
+            fileName: "超时正则.txt"
+        )
+        let model = ReaderViewModel(app: app, book: book)
+        await model.start()
+        #expect(model.state == .ready)
+
+        let slow = try await app.saveReplaceRule(ReplaceRule(
+            id: 0, name: "慢正则", pattern: "(a+)+$", replacement: "!",
+            isRegex: true, scopeTitle: false, scopeContent: true, timeoutMillisecond: 10
+        ))
+        let preview = try #require(await model.previewReplace())
+        #expect(preview.timedOutRuleIDs.contains(slow.id))
+        #expect(app.replaceRules.first(where: { $0.id == slow.id })?.isEnabled == false)
+
+        let reopened = AppEnvironment(store: try LegadoStore(path: path))
+        await reopened.refreshReplaceRules()
+        #expect(reopened.replaceRules.first(where: { $0.id == slow.id })?.isEnabled == false)
+    }
+
+    @Test("替换预览对比区文本截断：仅展示前 N 字并标记截断")
+    func comparisonSnippetTruncation() {
+        let limit = ReaderReplaceSheet.comparisonPreviewCharacterLimit
+        let short = String(repeating: "字", count: limit)
+        let exact = ReaderReplaceSheet.comparisonSnippet(short)
+        #expect(exact.text == short)
+        #expect(!exact.truncated)
+
+        let long = String(repeating: "字", count: limit + 5)
+        let truncated = ReaderReplaceSheet.comparisonSnippet(long)
+        #expect(truncated.truncated)
+        #expect(truncated.text.count == limit)
+        #expect(long.hasPrefix(truncated.text))
+    }
 }

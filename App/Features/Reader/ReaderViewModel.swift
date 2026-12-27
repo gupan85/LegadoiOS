@@ -168,6 +168,11 @@ final class ReaderViewModel {
 
     @ObservationIgnored let imageLoader = ReaderImageLoader()
     @ObservationIgnored private let pageImageCache = NSCache<NSString, UIImage>()
+    /// 正文净化/高亮匹配专用队列：引擎内部用信号量做正则超时看门狗，会阻塞执行线程，
+    /// 不能占用 Swift 并发协作线程池，否则多条慢规则可能把主线程一起饿死。
+    @ObservationIgnored private let engineWorkQueue = DispatchQueue(
+        label: "app.legado.reader.engine", qos: .userInitiated, attributes: .concurrent
+    )
     /// TextKit 排版文档缓存：键只含章节与 renderKey（不含高亮/图片版本），按当前章 ±1 淘汰。
     /// 预取与当前章各自写入独立键，不会互相覆盖；高亮变化只刷显示叠加，不使分页失效。
     @ObservationIgnored private var textDocumentCache: [TextDocumentCacheKey: ReaderTextKitDocument] = [:]
@@ -744,6 +749,13 @@ final class ReaderViewModel {
         }
     }
 
+    /// 把会阻塞线程的正文/规则引擎计算放到专用队列，再用 continuation 回到调用方。
+    private func runEngineWork<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
+        await withCheckedContinuation { continuation in
+            engineWorkQueue.async { continuation.resume(returning: work()) }
+        }
+    }
+
     private func processedContent(for index: Int) async throws -> ProcessedContent {
         if let cached = contentCache[index] { return cached }
         guard chapters.indices.contains(index) else { throw LegadoError.reader("章节不存在") }
@@ -765,15 +777,15 @@ final class ReaderViewModel {
             bookName: book.name,
             bookAuthor: book.author
         )
-        // 替换净化与自动高亮匹配都在后台线程完成：高亮基于净化后的标题/正文偏移。
-        let combined = await Task.detached(priority: .userInitiated) { () -> (ContentProcessor.ProcessResult, HighlightRuleEngine.ChapterResult) in
+        // 替换净化与自动高亮匹配都在后台完成：高亮基于净化后的标题/正文偏移。
+        let combined = await runEngineWork { () -> (ContentProcessor.ProcessResult, HighlightRuleEngine.ChapterResult) in
             let replaceResult = ContentProcessor.processDetailed(html: result.content, title: result.title, options: options)
             let highlightResult = HighlightRuleEngine.match(
                 title: replaceResult.content.title, body: replaceResult.content.plainText,
                 rules: highlightRules, bookName: bookName, bookAuthor: bookAuthor
             )
             return (replaceResult, highlightResult)
-        }.value
+        }
         let processedResult = combined.0
         let highlightResult = combined.1
         let timedOut = processedResult.replace.timedOutRuleIDs
@@ -1386,12 +1398,12 @@ final class ReaderViewModel {
         let reSegment = book.readConfig?.reSegment ?? false
         let activeRules = useReplace ? allRules.filter { !excludedRuleIDs.contains($0.id) } : []
 
-        let originalResult = await Task.detached(priority: .userInitiated) {
+        let originalResult = await runEngineWork {
             ContentProcessor.processDetailed(
                 html: raw.content, title: raw.title,
                 options: ContentProcessor.Options(reSegment: reSegment, removeDuplicateTitle: true)
             )
-        }.value
+        }
         let replacedResult: ContentProcessor.ProcessResult
         if activeRules.isEmpty {
             replacedResult = originalResult
@@ -1400,9 +1412,14 @@ final class ReaderViewModel {
                 reSegment: reSegment, removeDuplicateTitle: true,
                 replaceRules: activeRules, bookName: book.name, bookAuthor: book.author
             )
-            replacedResult = await Task.detached(priority: .userInitiated) {
+            replacedResult = await runEngineWork {
                 ContentProcessor.processDetailed(html: raw.content, title: raw.title, options: options)
-            }.value
+            }
+        }
+        let timedOut = replacedResult.replace.timedOutRuleIDs
+        if !timedOut.isEmpty {
+            // 与正文加载一致：超时规则真正禁用并持久化，避免每次预览重复触发慢正则。
+            await handleReplaceTimeouts(timedOut)
         }
 
         let applicable = ReplaceRuleEngine.ordered(allRules).filter { rule in
@@ -1676,7 +1693,7 @@ final class ReaderViewModel {
             do {
                 let raw = try await app.readerContent(book: book, chapter: chapter, chapters: chapters)
                 guard !Task.isCancelled, generation == searchGeneration else { return }
-                let outcome = await Task.detached(priority: .userInitiated) { () -> (ContentProcessor.ProcessResult, [BookSearchMatch]) in
+                let outcome = await runEngineWork { () -> (ContentProcessor.ProcessResult, [BookSearchMatch]) in
                     let processedResult = ContentProcessor.processDetailed(
                         html: raw.content, title: raw.title,
                         options: ContentProcessor.Options(
@@ -1691,7 +1708,7 @@ final class ReaderViewModel {
                         query: query, isRegex: isRegex
                     )
                     return (processedResult, matches)
-                }.value
+                }
                 guard !Task.isCancelled, generation == searchGeneration else { return }
                 if !outcome.0.replace.timedOutRuleIDs.isEmpty {
                     await handleReplaceTimeouts(outcome.0.replace.timedOutRuleIDs)
