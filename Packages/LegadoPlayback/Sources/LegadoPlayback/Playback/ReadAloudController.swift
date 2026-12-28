@@ -27,8 +27,28 @@ public enum ReadAloudStopReason: Sendable, Equatable {
     case error(String)
 }
 
+/// 朗读语速档位约束：内部整数档 0–15 对应倍率 0.5x–2.0x，每档 0.1x。
+public enum ReadAloudSpeechRate {
+    public static let min = 0
+    public static let max = 15
+
+    public static func clamp(_ value: Int) -> Int {
+        Swift.min(Swift.max(value, min), max)
+    }
+
+    /// 整数档位 → 播放倍率（2.0x 对应 15）。
+    public static func playbackRate(for rate: Int) -> Double {
+        Double(clamp(rate) + 5) / 10.0
+    }
+
+    /// 倍率 → HTTP TTS `speakSpeed`（0–15，对齐 Legado `ttsSpeechRate` 变量）。
+    public static func speakSpeed(for rate: Double) -> Int {
+        clamp(Int((rate * 10 - 5).rounded()))
+    }
+}
+
 /// 朗读控制器：驱动「句子切分 → 段落队列 → 逐句播放 → 章节推进」全流程。
-/// - 状态通过 `Observation` 暴露给界面；`onHighlightChange` 驱动阅读页高亮与跟随翻页。
+/// - 状态通过 `Observation` 暴露给界面；高亮观察者驱动阅读页高亮/跟随翻页与 App 层进度落盘。
 /// - `ChapterStopTimer` 按自然完成的章节数计时；分钟定时器独立倒计时。
 /// - 手动翻页时由调用方 `detachForManualNavigation()` 脱离跟随；重新朗读或回到朗读位置恢复。
 @MainActor
@@ -55,15 +75,13 @@ public final class ReadAloudController {
 
     /// 状态/进度变化通知（App 层用于更新 Now Playing 与控制中心）。
     public var onStateChange: (() -> Void)?
-    /// 当前朗读片段变化通知（阅读器用于高亮与跟随翻页）。
-    public var onHighlightChange: ((ReadAloudHighlight?) -> Void)?
-    /// 朗读位置变化通知（App 层用于退出阅读器后继续把朗读进度落盘到书架）。
-    public var onPositionChange: ((ReadAloudHighlight?) -> Void)?
     /// 起播/恢复前激活音频会话的异步钩子（由 App 层系统桥注入；nil 时立即发声，便于纯逻辑单测）。
     public var audioSessionActivator: (@MainActor () async -> Bool)?
 
     // MARK: Non-observed internals
 
+    @ObservationIgnored private var highlightObservers: [Int: (ReadAloudHighlight?) -> Void] = [:]
+    @ObservationIgnored private var nextHighlightObserverToken = 0
     @ObservationIgnored private var engine: (any TTSEngine)?
     @ObservationIgnored private var chapterProvider: (@MainActor (Int) async -> SpeechChapter?)?
     @ObservationIgnored private var playbackTask: Task<Void, Never>?
@@ -76,6 +94,18 @@ public final class ReadAloudController {
 
     public init() {}
 
+    /// 注册朗读片段变化观察者，返回用于移除的令牌（阅读器与 App 层进度落盘各自独立订阅）。
+    public func addHighlightObserver(_ observer: @escaping (ReadAloudHighlight?) -> Void) -> Int {
+        nextHighlightObserverToken += 1
+        highlightObservers[nextHighlightObserverToken] = observer
+        return nextHighlightObserverToken
+    }
+
+    /// 移除朗读片段变化观察者。
+    public func removeHighlightObserver(_ token: Int) {
+        highlightObservers.removeValue(forKey: token)
+    }
+
     // MARK: Computed
 
     public var isPlaying: Bool { state == .playing }
@@ -86,7 +116,7 @@ public final class ReadAloudController {
         items.indices.contains(currentIndex) ? items[currentIndex] : nil
     }
     /// 当前倍率（0.5–2.0，对应 `speechRate` 0–15）。
-    public var playbackRate: Double { Double(speechRate + 5) / 10.0 }
+    public var playbackRate: Double { ReadAloudSpeechRate.playbackRate(for: speechRate) }
     public var progressFraction: Double {
         items.isEmpty ? 0 : Double(currentIndex + 1) / Double(items.count)
     }
@@ -135,7 +165,7 @@ public final class ReadAloudController {
         self.totalChapters = max(1, totalChapters)
         self.engineSelection = selection
         if let speechRate {
-            self.speechRate = min(max(speechRate, 0), 15)
+            self.speechRate = ReadAloudSpeechRate.clamp(speechRate)
         }
         self.chapterProvider = provider
         self.engine = engine
@@ -327,7 +357,7 @@ public final class ReadAloudController {
 
     /// 语速调整（0–15，每级 0.1 倍，0.5–2.0x 对应 0–15）；播放中系统引擎会按新语速重读当前句。
     public func setSpeechRate(_ value: Int) {
-        let clamped = min(max(value, 0), 15)
+        let clamped = ReadAloudSpeechRate.clamp(value)
         guard clamped != speechRate else { return }
         speechRate = clamped
         if state == .playing, currentItem != nil {
@@ -615,9 +645,12 @@ public final class ReadAloudController {
         }
         if next != highlight {
             highlight = next
-            onHighlightChange?(next)
-            onPositionChange?(next)
+            notifyHighlightChange(next)
         }
+    }
+
+    private func notifyHighlightChange(_ next: ReadAloudHighlight?) {
+        for observer in highlightObservers.values { observer(next) }
     }
 
     private func notifyState() {
@@ -657,8 +690,7 @@ public final class ReadAloudController {
             chapterProvider = nil
             if highlight != nil {
                 highlight = nil
-                onHighlightChange?(nil)
-                onPositionChange?(nil)
+                notifyHighlightChange(nil)
             }
             state = .idle
         }

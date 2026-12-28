@@ -51,6 +51,13 @@ final class AppEnvironment {
     let audioCache: AudioCacheService
     /// 系统朗读桥（Audio Session / Now Playing / 远程控制 / 中断与耳机事件）。
     @ObservationIgnored var readAloudBridge: ReadAloudSystemBridge?
+    /// 退出阅读器后的朗读进度落盘器（合并连续片段切换的写库，停止朗读时冲刷）。
+    @ObservationIgnored var readAloudProgressSaver: ReadAloudProgressSaver?
+    /// 正文/规则引擎专用并发队列：替换净化正则内部用信号量做超时看门狗，会阻塞执行线程，
+    /// 不能占用主线程或 Swift 并发协作线程池，否则多条慢规则可能把主线程一起饿死。
+    @ObservationIgnored private let engineWorkQueue = DispatchQueue(
+        label: "app.legado.reader.engine", qos: .userInitiated, attributes: .concurrent
+    )
     /// 阅读器全局排版/主题配置（UserDefaults 持久化，Phase 3 起使用）。
     private(set) var readerConfig: ReadConfig = ReadConfig()
     /// 全屏阅读器呈现请求（由根视图以 `fullScreenCover` 承载，覆盖底栏与附属条）。
@@ -528,6 +535,13 @@ final class AppEnvironment {
             }
         } catch {
             // 进度保存失败不阻塞阅读
+        }
+    }
+
+    /// 把会阻塞线程的正文/规则引擎计算放到专用队列，再用 continuation 回到调用方。
+    func runEngineWork<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
+        await withCheckedContinuation { continuation in
+            engineWorkQueue.async { continuation.resume(returning: work()) }
         }
     }
 

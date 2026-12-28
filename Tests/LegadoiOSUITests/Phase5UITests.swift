@@ -229,15 +229,17 @@ final class Phase5UITests: XCTestCase {
         let app = launchFresh()
         importSampleBook(in: app)
 
-        // 附属条：左侧继续阅读 + 右侧三个平级朗读控件
+        // 附属条：左侧继续阅读 + 右侧两键（停止 / 播放暂停）
         let continueEntry = anyElement(in: app, id: "accessory.continueReading")
         XCTAssertTrue(continueEntry.waitForExistence(timeout: 10), "缺少继续阅读入口")
         let playPause = anyElement(in: app, id: "accessory.playPause")
-        let previous = anyElement(in: app, id: "accessory.previousSentence")
-        let next = anyElement(in: app, id: "accessory.nextSentence")
+        let stop = anyElement(in: app, id: "accessory.stop")
         XCTAssertTrue(playPause.waitForExistence(timeout: 5), "附属条缺少播放/暂停按钮")
-        XCTAssertTrue(previous.exists && next.exists, "附属条缺少上一句/下一句按钮")
+        XCTAssertTrue(stop.waitForExistence(timeout: 5), "附属条缺少停止按钮")
+        XCTAssertFalse(anyElement(in: app, id: "accessory.previousSentence").exists, "附属条不应再有上一句按钮")
+        XCTAssertFalse(anyElement(in: app, id: "accessory.nextSentence").exists, "附属条不应再有下一句按钮")
         XCTAssertTrue(playPause.isHittable, "播放/暂停按钮不可点击")
+        XCTAssertFalse(stop.isEnabled, "未朗读时停止按钮应禁用")
         XCTAssertEqual(playPause.label, "开始朗读")
         attachScreenshot(named: "89-accessory-readaloud-idle")
 
@@ -272,26 +274,42 @@ final class Phase5UITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["朗读"].waitForNonExistence(timeout: 6), "朗读面板未关闭")
         openMenu(in: app)
 
-        // 退出阅读器：朗读显式停止，无错误提示；普通重进为未朗读
+        // 退出阅读器：朗读继续，不停播；由附属条两键接管控制
         let back = app.buttons["reader.back"].firstMatch
         XCTAssertTrue(back.waitForExistence(timeout: 5), "缺少返回按钮")
         back.tap()
         XCTAssertTrue(anyElement(in: app, id: "accessory.playPause").waitForExistence(timeout: 10), "返回书架后未显示附属条")
         XCTAssertFalse(anyElement(in: app, id: "reader.toast").exists, "退出阅读器不应出现错误提示")
-        XCTAssertEqual(anyElement(in: app, id: "accessory.playPause").label, "开始朗读")
+        let shelfPlayPause = anyElement(in: app, id: "accessory.playPause")
+        let shelfStop = anyElement(in: app, id: "accessory.stop")
+        XCTAssertEqual(shelfPlayPause.label, "暂停朗读", "退出阅读器后朗读应继续播放")
+        XCTAssertTrue(shelfStop.isEnabled, "朗读继续时停止按钮应可用")
+        attachScreenshot(named: "91-accessory-playing-after-reader-exit")
+
+        // 附属条暂停/继续：原地控制，不重新进入阅读器
+        shelfPlayPause.tap()
+        XCTAssertTrue(waitForLabel(shelfPlayPause, contains: "继续朗读", timeout: 5), "附属条暂停后应显示继续朗读")
+        XCTAssertFalse(anyElement(in: app, id: "reader.status").exists, "附属条暂停不应打开阅读器")
+        shelfPlayPause.tap()
+        XCTAssertTrue(waitForLabel(shelfPlayPause, contains: "暂停朗读", timeout: 5), "附属条继续后应恢复暂停朗读")
+
+        // 附属条停止：回到未激活态
+        shelfStop.tap()
+        XCTAssertTrue(waitForLabel(shelfPlayPause, contains: "开始朗读", timeout: 5), "附属条停止后应显示开始朗读")
+        XCTAssertFalse(shelfStop.isEnabled, "停止后停止按钮应禁用")
+
+        // 停止后普通继续阅读：不自动朗读
         anyElement(in: app, id: "accessory.continueReading").tap()
         XCTAssertTrue(waitForStatus(in: app, prefix: "ch1.p1/", timeout: 30), "普通进入阅读器失败")
-        XCTAssertTrue(waitForStatusContains(in: app, ".tts0.al0", timeout: 8), "退出阅读器后朗读应已停止")
+        XCTAssertTrue(waitForStatusContains(in: app, ".tts0.al0", timeout: 8), "停止后普通进入阅读器不应自动朗读")
         openMenu(in: app)
         app.buttons["reader.back"].firstMatch.tap()
-        XCTAssertTrue(anyElement(in: app, id: "accessory.nextSentence").waitForExistence(timeout: 10), "返回书架失败")
+        XCTAssertTrue(anyElement(in: app, id: "accessory.playPause").waitForExistence(timeout: 10), "返回书架失败")
 
-        // 未激活点下一句：进入阅读器自动朗读并跳到下一句
-        anyElement(in: app, id: "accessory.nextSentence").tap()
-        XCTAssertTrue(waitForStatus(in: app, prefix: "ch1.p1/", timeout: 30), "点下一句未进入阅读器")
-        XCTAssertTrue(waitForStatusContains(in: app, ".tts1", timeout: 12), "下一句进入后未自动朗读")
-        XCTAssertTrue(waitForAloudIndex(in: app, atLeast: 2, timeout: 8), "下一句进入后未跳到第 2 句")
-        attachScreenshot(named: "91-accessory-next-sentence-reader")
+        // 未激活点附属条播放：进入阅读器并自动开始朗读
+        anyElement(in: app, id: "accessory.playPause").tap()
+        XCTAssertTrue(waitForStatus(in: app, prefix: "ch1.p1/", timeout: 30), "点附属条播放未进入阅读器")
+        XCTAssertTrue(waitForStatusContains(in: app, ".tts1", timeout: 12), "点附属条播放未自动朗读")
     }
 
     // MARK: - Helpers

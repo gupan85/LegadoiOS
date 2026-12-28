@@ -201,7 +201,7 @@ struct ReadAloudControllerTests {
         let engine = StubTTSEngine()
         let controller = ReadAloudController()
         var changes: [ReadAloudHighlight?] = []
-        controller.onHighlightChange = { changes.append($0) }
+        _ = controller.addHighlightObserver { changes.append($0) }
         let ch = chapter(index: 3, title: "章", paragraphs: ["第一段。", "第二段。", "第三段。"])
         controller.start(
             bookName: "样书", chapter: ch, totalChapters: 1, startPosition: 5,
@@ -805,7 +805,6 @@ struct AudioInterruptionRecoveryTests {
         #expect(stub.spoken.isEmpty)
         #expect(controller.lastError != nil)
     }
-
 }
 
 @MainActor

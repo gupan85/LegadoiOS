@@ -184,6 +184,8 @@ final class ReaderViewModel {
 
     /// 当前朗读片段（页面高亮 + 跟随翻页使用）。
     private(set) var aloudHighlight: ReadAloudHighlight?
+    /// 朗读片段观察者令牌（退出阅读器时移除，避免已销毁页面继续收回调）。
+    @ObservationIgnored private var highlightObserverToken: Int?
     /// 朗读定时选项（面板展示）。
     private(set) var readAloudTimerSelection: ReadAloudTimerOption = .off
 
@@ -208,11 +210,6 @@ final class ReaderViewModel {
 
     @ObservationIgnored let imageLoader = ReaderImageLoader()
     @ObservationIgnored private let pageImageCache = NSCache<NSString, UIImage>()
-    /// 正文净化/高亮匹配专用队列：引擎内部用信号量做正则超时看门狗，会阻塞执行线程，
-    /// 不能占用 Swift 并发协作线程池，否则多条慢规则可能把主线程一起饿死。
-    @ObservationIgnored private let engineWorkQueue = DispatchQueue(
-        label: "app.legado.reader.engine", qos: .userInitiated, attributes: .concurrent
-    )
     /// TextKit 排版文档缓存：键只含章节与 renderKey（不含高亮/图片版本），按当前章 ±1 淘汰。
     /// 预取与当前章各自写入独立键，不会互相覆盖；高亮变化只刷显示叠加，不使分页失效。
     @ObservationIgnored private var textDocumentCache: [TextDocumentCacheKey: ReaderTextKitDocument] = [:]
@@ -830,13 +827,6 @@ final class ReaderViewModel {
         }
     }
 
-    /// 把会阻塞线程的正文/规则引擎计算放到专用队列，再用 continuation 回到调用方。
-    private func runEngineWork<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
-        await withCheckedContinuation { continuation in
-            engineWorkQueue.async { continuation.resume(returning: work()) }
-        }
-    }
-
     private func processedContent(for index: Int) async throws -> ProcessedContent {
         if let cached = contentCache[index] { return cached }
         guard chapters.indices.contains(index) else { throw LegadoError.reader("章节不存在") }
@@ -859,7 +849,7 @@ final class ReaderViewModel {
             bookAuthor: book.author
         )
         // 替换净化与自动高亮匹配都在后台完成：高亮基于净化后的标题/正文偏移。
-        let combined = await runEngineWork { () -> (ContentProcessor.ProcessResult, HighlightRuleEngine.ChapterResult) in
+        let combined = await app.runEngineWork { () -> (ContentProcessor.ProcessResult, HighlightRuleEngine.ChapterResult) in
             let replaceResult = ContentProcessor.processDetailed(html: result.content, title: result.title, options: options)
             let highlightResult = HighlightRuleEngine.match(
                 title: replaceResult.content.title, body: replaceResult.content.plainText,
@@ -1479,7 +1469,7 @@ final class ReaderViewModel {
         let reSegment = book.readConfig?.reSegment ?? false
         let activeRules = useReplace ? allRules.filter { !excludedRuleIDs.contains($0.id) } : []
 
-        let originalResult = await runEngineWork {
+        let originalResult = await app.runEngineWork {
             ContentProcessor.processDetailed(
                 html: raw.content, title: raw.title,
                 options: ContentProcessor.Options(reSegment: reSegment, removeDuplicateTitle: true)
@@ -1493,7 +1483,7 @@ final class ReaderViewModel {
                 reSegment: reSegment, removeDuplicateTitle: true,
                 replaceRules: activeRules, bookName: book.name, bookAuthor: book.author
             )
-            replacedResult = await runEngineWork {
+            replacedResult = await app.runEngineWork {
                 ContentProcessor.processDetailed(html: raw.content, title: raw.title, options: options)
             }
         }
@@ -1774,7 +1764,7 @@ final class ReaderViewModel {
             do {
                 let raw = try await app.readerContent(book: book, chapter: chapter, chapters: chapters)
                 guard !Task.isCancelled, generation == searchGeneration else { return }
-                let outcome = await runEngineWork { () -> (ContentProcessor.ProcessResult, [BookSearchMatch]) in
+                let outcome = await app.runEngineWork { () -> (ContentProcessor.ProcessResult, [BookSearchMatch]) in
                     let processedResult = ContentProcessor.processDetailed(
                         html: raw.content, title: raw.title,
                         options: ContentProcessor.Options(
@@ -1899,6 +1889,10 @@ final class ReaderViewModel {
         volumeKeyObserver = nil
         review.cancelAll()
         app.cancelAutoPreDownload()
+        if let token = highlightObserverToken {
+            app.readAloud.removeHighlightObserver(token)
+            highlightObserverToken = nil
+        }
     }
 
     // MARK: - 段评（Phase 9）
@@ -2092,13 +2086,20 @@ final class ReaderViewModel {
 
     private func bindReadAloud() {
         let controller = app.readAloud
-        controller.onHighlightChange = { [weak self] highlight in
-            self?.handleReadAloudHighlightChange(highlight)
-        }
+        observeReadAloudHighlight()
         if controller.isActive, controller.bookID == book.bookUrl {
             aloudHighlight = controller.highlight
         } else {
             aloudHighlight = nil
+        }
+    }
+
+    /// 订阅朗读片段变化：先移除旧令牌，避免重复绑定或退出后仍收到回调。
+    private func observeReadAloudHighlight() {
+        let controller = app.readAloud
+        if let token = highlightObserverToken { controller.removeHighlightObserver(token) }
+        highlightObserverToken = controller.addHighlightObserver { [weak self] highlight in
+            self?.handleReadAloudHighlightChange(highlight)
         }
     }
 
@@ -2177,12 +2178,6 @@ final class ReaderViewModel {
         )
     }
 
-    private func speechChapter(at index: Int) async -> SpeechChapter? {
-        guard chapters.indices.contains(index) else { return nil }
-        guard let processed = try? await processedContent(for: index) else { return nil }
-        return makeSpeechChapter(from: processed, chapterIndex: index)
-    }
-
     /// 进入阅读器后执行附属条携带的朗读动作：已激活本书时续播/句跳转，否则从当前页启动后再跳转。
     private func performPendingReadAloudActionIfNeeded() {
         guard pendingReadAloudAction != .none, !isDismissed, state == .ready else { return }
@@ -2238,9 +2233,7 @@ final class ReaderViewModel {
             guard !self.isDismissed, self.state == .ready, self.chapters.indices.contains(currentChapterIndex) else { return }
             let speechChapter = self.makeSpeechChapter(from: processed, chapterIndex: currentChapterIndex)
             let controller = self.app.readAloud
-            controller.onHighlightChange = { [weak self] highlight in
-                self?.handleReadAloudHighlightChange(highlight)
-            }
+            self.observeReadAloudHighlight()
             controller.start(
                 bookName: self.book.name,
                 bookID: bookUrl,
@@ -2305,7 +2298,7 @@ final class ReaderViewModel {
     }
 
     func setReadAloudSpeechRate(_ value: Int) {
-        let clamped = min(max(value, 0), 15)
+        let clamped = ReadAloudSpeechRate.clamp(value)
         app.updateSettings { $0.ttsSpeechRate = clamped }
         app.readAloud.setSpeechRate(clamped)
     }

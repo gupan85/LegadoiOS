@@ -151,24 +151,74 @@ extension AppEnvironment {
         let bridge = ReadAloudSystemBridge(controller: readAloud)
         readAloudBridge = bridge
         bridge.activate()
-        // 退出阅读器后朗读仍在继续：由 App 层把朗读位置落盘为阅读进度（阅读器打开时由 ReaderViewModel 负责）。
-        readAloud.onPositionChange = { [weak self] highlight in
-            guard let self, let highlight, self.readAloud.isActive else { return }
+        let progressSaver = ReadAloudProgressSaver { [weak self] bookUrl, chapterIndex, chapterPos, chapterTitle in
+            await self?.saveReadingProgress(
+                bookUrl: bookUrl,
+                chapterIndex: chapterIndex,
+                chapterPos: chapterPos,
+                chapterTitle: chapterTitle
+            )
+        }
+        readAloudProgressSaver = progressSaver
+        // 退出阅读器后朗读仍在继续：阅读器打开时由 ReaderViewModel 落盘，未打开该书时由 App 层合并写入。
+        _ = readAloud.addHighlightObserver { [weak self] highlight in
+            guard let self else { return }
+            guard let highlight else {
+                // 停止/清空高亮：冲刷挂起的最后进度，避免丢最后一段。
+                Task { [weak self] in await self?.readAloudProgressSaver?.flush() }
+                return
+            }
+            guard self.readAloud.isActive else { return }
             let bookUrl = self.readAloud.bookID
             guard !bookUrl.isEmpty, self.readerPresentation?.book.bookUrl != bookUrl else { return }
-            let title = self.readAloud.chapterTitle
-            Task { @MainActor [weak self] in
-                await self?.saveReadingProgress(
-                    bookUrl: bookUrl,
-                    chapterIndex: highlight.chapterIndex,
-                    chapterPos: highlight.position,
-                    chapterTitle: title
-                )
-            }
+            progressSaver.record(
+                bookUrl: bookUrl,
+                chapterIndex: highlight.chapterIndex,
+                chapterPos: highlight.position,
+                chapterTitle: self.readAloud.chapterTitle
+            )
         }
     }
 }
 
+/// 退出阅读器后的朗读进度落盘器：合并连续片段切换，停止朗读时立即冲刷。
+@MainActor
+final class ReadAloudProgressSaver {
+    private struct Pending {
+        let bookUrl: String
+        let chapterIndex: Int
+        let chapterPos: Int
+        let chapterTitle: String
+    }
+
+    private let save: @MainActor (_ bookUrl: String, _ chapterIndex: Int, _ chapterPos: Int, _ chapterTitle: String) async -> Void
+    private var pending: Pending?
+    private var flushTask: Task<Void, Never>?
+
+    init(save: @escaping @MainActor (_ bookUrl: String, _ chapterIndex: Int, _ chapterPos: Int, _ chapterTitle: String) async -> Void) {
+        self.save = save
+    }
+
+    /// 记录最新位置并延迟合并写库；连续片段切换只保留最后一条。
+    func record(bookUrl: String, chapterIndex: Int, chapterPos: Int, chapterTitle: String) {
+        pending = Pending(bookUrl: bookUrl, chapterIndex: chapterIndex, chapterPos: chapterPos, chapterTitle: chapterTitle)
+        flushTask?.cancel()
+        flushTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(800))
+            guard !Task.isCancelled else { return }
+            await self?.flush()
+        }
+    }
+
+    /// 立即写入挂起进度（停止朗读时冲刷）。
+    func flush() async {
+        flushTask?.cancel()
+        flushTask = nil
+        guard let pending else { return }
+        self.pending = nil
+        await save(pending.bookUrl, pending.chapterIndex, pending.chapterPos, pending.chapterTitle)
+    }
+}
 
 /// 朗读章节来源：只持有 App 层数据（书、目录快照、内容管线），不依赖 `ReaderViewModel`。
 /// 朗读控制器持有该 source 的闭包，退出阅读器后仍可加载上一章/下一章/自然续章。
@@ -190,7 +240,13 @@ struct ReadAloudChapterSource {
             bookName: book.name,
             bookAuthor: book.author
         )
-        let result = ContentProcessor.processDetailed(html: raw.content, title: raw.title, options: options)
+        // 替换净化正则内部可能阻塞，放到后台队列执行，避免后台续章卡主线程。
+        let result = await app.runEngineWork {
+            ContentProcessor.processDetailed(html: raw.content, title: raw.title, options: options)
+        }
+        if !result.replace.timedOutRuleIDs.isEmpty {
+            await app.autoDisableReplaceRules(ids: result.replace.timedOutRuleIDs)
+        }
         return Self.makeSpeechChapter(
             from: result.content,
             chapterIndex: index,

@@ -1751,9 +1751,8 @@ struct ReaderReadAloudSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     private var controller: ReadAloudController { app.readAloud }
-    private var rate: Double { Double(app.settings.ttsSpeechRate) }
     private var playbackRateText: String {
-        String(format: "%.1fx", (rate + 5) / 10)
+        String(format: "%.1fx", ReadAloudSpeechRate.playbackRate(for: app.settings.ttsSpeechRate))
     }
 
     var body: some View {
@@ -1881,27 +1880,27 @@ struct ReaderReadAloudSheet: View {
                 Button { model.setReadAloudSpeechRate(app.settings.ttsSpeechRate - 1) } label: {
                     Image(systemName: "minus.circle")
                         .font(.body)
-                        .foregroundStyle(app.settings.ttsSpeechRate > 0 ? theme.textPrimary : theme.textSecondary.opacity(0.4))
+                        .foregroundStyle(app.settings.ttsSpeechRate > ReadAloudSpeechRate.min ? theme.textPrimary : theme.textSecondary.opacity(0.4))
                 }
                 .buttonStyle(.plain)
-                .disabled(app.settings.ttsSpeechRate <= 0)
+                .disabled(app.settings.ttsSpeechRate <= ReadAloudSpeechRate.min)
                 .accessibilityIdentifier("reader.aloud.rateDown")
                 Slider(
                     value: Binding(
                         get: { Double(app.settings.ttsSpeechRate) },
                         set: { model.setReadAloudSpeechRate(Int($0.rounded())) }
                     ),
-                    in: 0...15, step: 1
+                    in: Double(ReadAloudSpeechRate.min)...Double(ReadAloudSpeechRate.max), step: 1
                 )
                 .tint(theme.accent)
                 .accessibilityIdentifier("reader.aloud.rate")
                 Button { model.setReadAloudSpeechRate(app.settings.ttsSpeechRate + 1) } label: {
                     Image(systemName: "plus.circle")
                         .font(.body)
-                        .foregroundStyle(app.settings.ttsSpeechRate < 15 ? theme.textPrimary : theme.textSecondary.opacity(0.4))
+                        .foregroundStyle(app.settings.ttsSpeechRate < ReadAloudSpeechRate.max ? theme.textPrimary : theme.textSecondary.opacity(0.4))
                 }
                 .buttonStyle(.plain)
-                .disabled(app.settings.ttsSpeechRate >= 15)
+                .disabled(app.settings.ttsSpeechRate >= ReadAloudSpeechRate.max)
                 .accessibilityIdentifier("reader.aloud.rateUp")
             }
         }

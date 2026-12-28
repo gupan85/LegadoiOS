@@ -493,12 +493,12 @@ public final class HTTPTTSEngine: NSObject, TTSEngine {
 
     /// 倍率（0.5–2.0）映射为 `speakSpeed`（0–15，对齐 Legado `ttsSpeechRate` 变量，2.0x 对应 15）。
     public nonisolated static func speakSpeed(for rate: Double) -> Int {
-        min(max(Int((rate * 10 - 5).rounded()), 0), 15)
+        ReadAloudSpeechRate.speakSpeed(for: rate)
     }
 
     /// `speakSpeed`（0–15）映射为倍率（0.5–2.0）。
     public nonisolated static func playbackRate(forSpeakSpeed speed: Int) -> Double {
-        Double(min(max(speed, 0), 15) + 5) / 10.0
+        ReadAloudSpeechRate.playbackRate(for: speed)
     }
 
     private static func message(for error: Error) -> String {
