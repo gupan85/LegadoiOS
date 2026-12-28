@@ -272,6 +272,9 @@ struct ProfileView: View {
                 }
             }
             .legadoListStyle(theme)
+            // 去掉分组标题后首张卡片贴近大标题；补 8pt 滚动内容顶距，使标题到首卡片的留白与书架/榜单的胶囊头一致。
+            .contentMargins(.top, 8, for: .scrollContent)
+            .opaqueTopChrome(theme)
             .navigationTitle("我的")
             .appRoutes()
             .task { await app.refreshTransferState(); await app.refreshAudioCacheState() }
