@@ -266,7 +266,7 @@ struct Phase5SpeechTests {
         #expect(app.settings.ttsSpeechRate == 8)
         #expect(controller.speechRate == 8)
         model.setReadAloudSpeechRate(99)
-        #expect(app.settings.ttsSpeechRate == 10 && controller.speechRate == 10)
+        #expect(app.settings.ttsSpeechRate == 15 && controller.speechRate == 15)
         model.setReadAloudSpeechRate(-3)
         #expect(app.settings.ttsSpeechRate == 0 && controller.speechRate == 0)
 

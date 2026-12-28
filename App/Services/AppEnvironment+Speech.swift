@@ -2,6 +2,7 @@ import Foundation
 import LegadoCore
 import LegadoStorage
 import LegadoPlayback
+import LegadoReader
 
 /// AppEnvironment 的听书 / 朗读扩展（Phase 5）：HTTP 引擎管理、导入导出、引擎创建与音频缓存统计。
 extension AppEnvironment {
@@ -150,5 +151,67 @@ extension AppEnvironment {
         let bridge = ReadAloudSystemBridge(controller: readAloud)
         readAloudBridge = bridge
         bridge.activate()
+        // 退出阅读器后朗读仍在继续：由 App 层把朗读位置落盘为阅读进度（阅读器打开时由 ReaderViewModel 负责）。
+        readAloud.onPositionChange = { [weak self] highlight in
+            guard let self, let highlight, self.readAloud.isActive else { return }
+            let bookUrl = self.readAloud.bookID
+            guard !bookUrl.isEmpty, self.readerPresentation?.book.bookUrl != bookUrl else { return }
+            let title = self.readAloud.chapterTitle
+            Task { @MainActor [weak self] in
+                await self?.saveReadingProgress(
+                    bookUrl: bookUrl,
+                    chapterIndex: highlight.chapterIndex,
+                    chapterPos: highlight.position,
+                    chapterTitle: title
+                )
+            }
+        }
+    }
+}
+
+
+/// 朗读章节来源：只持有 App 层数据（书、目录快照、内容管线），不依赖 `ReaderViewModel`。
+/// 朗读控制器持有该 source 的闭包，退出阅读器后仍可加载上一章/下一章/自然续章。
+@MainActor
+struct ReadAloudChapterSource {
+    let app: AppEnvironment
+    let book: Book
+    let chapters: [BookChapter]
+
+    func speechChapter(at index: Int) async -> SpeechChapter? {
+        guard chapters.indices.contains(index) else { return nil }
+        guard let raw = try? await app.readerContent(book: book, chapter: chapters[index], chapters: chapters) else { return nil }
+        let useReplace = app.bookUsesReplaceRule(book)
+        let rules = useReplace ? app.replaceRules(for: book) : []
+        let options = ContentProcessor.Options(
+            reSegment: book.readConfig?.reSegment ?? false,
+            removeDuplicateTitle: true,
+            replaceRules: rules,
+            bookName: book.name,
+            bookAuthor: book.author
+        )
+        let result = ContentProcessor.processDetailed(html: raw.content, title: raw.title, options: options)
+        return Self.makeSpeechChapter(
+            from: result.content,
+            chapterIndex: index,
+            fallbackTitle: chapters[index].title
+        )
+    }
+
+    /// 净化后的章节内容 → 朗读片段（标题段 + 正文段），阅读器与后台续章共用同一构造逻辑。
+    static func makeSpeechChapter(from processed: ProcessedContent, chapterIndex index: Int, fallbackTitle: String) -> SpeechChapter {
+        var paragraphs: [SpeechParagraph] = []
+        if !processed.title.isEmpty {
+            paragraphs.append(SpeechParagraph(id: "title", text: processed.title, chapterPosition: 0, isTitle: true))
+        }
+        for (offset, paragraph) in processed.paragraphs.enumerated() {
+            guard paragraph.isText else { continue }
+            paragraphs.append(SpeechParagraph(
+                id: "p\(offset)", text: paragraph.text,
+                chapterPosition: paragraph.utf16Offset, isTitle: false, isImage: false
+            ))
+        }
+        let title = processed.title.isEmpty ? fallbackTitle : processed.title
+        return SpeechChapter(chapterIndex: index, title: title, paragraphs: paragraphs)
     }
 }

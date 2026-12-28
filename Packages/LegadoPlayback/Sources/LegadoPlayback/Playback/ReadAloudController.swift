@@ -57,6 +57,8 @@ public final class ReadAloudController {
     public var onStateChange: (() -> Void)?
     /// 当前朗读片段变化通知（阅读器用于高亮与跟随翻页）。
     public var onHighlightChange: ((ReadAloudHighlight?) -> Void)?
+    /// 朗读位置变化通知（App 层用于退出阅读器后继续把朗读进度落盘到书架）。
+    public var onPositionChange: ((ReadAloudHighlight?) -> Void)?
     /// 起播/恢复前激活音频会话的异步钩子（由 App 层系统桥注入；nil 时立即发声，便于纯逻辑单测）。
     public var audioSessionActivator: (@MainActor () async -> Bool)?
 
@@ -83,7 +85,7 @@ public final class ReadAloudController {
     public var currentItem: SpeechItem? {
         items.indices.contains(currentIndex) ? items[currentIndex] : nil
     }
-    /// 当前倍率（0.5–1.5，对应 `speechRate` 0–10）。
+    /// 当前倍率（0.5–2.0，对应 `speechRate` 0–15）。
     public var playbackRate: Double { Double(speechRate + 5) / 10.0 }
     public var progressFraction: Double {
         items.isEmpty ? 0 : Double(currentIndex + 1) / Double(items.count)
@@ -113,7 +115,7 @@ public final class ReadAloudController {
     ///   - startPosition: 起始字符偏移（可取该位置之后第一个片段；nil 从头开始）。
     ///   - selection: 使用的引擎描述（仅用于记录）。
     ///   - engine: 已创建的引擎实例（系统/HTTP/测试桩）。
-    ///   - speechRate: 语速 0–10（不传沿用当前值）。
+    ///   - speechRate: 语速 0–15（0.5x–2.0x，不传沿用当前值）。
     ///   - provider: 章节加载闭包（用于自然播完一章后自动加载下一章）。
     public func start(
         bookName: String,
@@ -133,7 +135,7 @@ public final class ReadAloudController {
         self.totalChapters = max(1, totalChapters)
         self.engineSelection = selection
         if let speechRate {
-            self.speechRate = min(max(speechRate, 0), 10)
+            self.speechRate = min(max(speechRate, 0), 15)
         }
         self.chapterProvider = provider
         self.engine = engine
@@ -323,9 +325,9 @@ public final class ReadAloudController {
         return true
     }
 
-    /// 语速调整（0–10，每级 0.1 倍，0.5–1.5x 对应 0–10）；播放中系统引擎会按新语速重读当前句。
+    /// 语速调整（0–15，每级 0.1 倍，0.5–2.0x 对应 0–15）；播放中系统引擎会按新语速重读当前句。
     public func setSpeechRate(_ value: Int) {
-        let clamped = min(max(value, 0), 10)
+        let clamped = min(max(value, 0), 15)
         guard clamped != speechRate else { return }
         speechRate = clamped
         if state == .playing, currentItem != nil {
@@ -614,6 +616,7 @@ public final class ReadAloudController {
         if next != highlight {
             highlight = next
             onHighlightChange?(next)
+            onPositionChange?(next)
         }
     }
 
@@ -655,6 +658,7 @@ public final class ReadAloudController {
             if highlight != nil {
                 highlight = nil
                 onHighlightChange?(nil)
+                onPositionChange?(nil)
             }
             state = .idle
         }

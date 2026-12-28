@@ -123,7 +123,8 @@ struct ReadAloudControllerTests {
         #expect(engine.spoken.last?.rate == 1.3)
         #expect(engine.spoken.last?.text == controller.items[controller.currentIndex].text)
         controller.setSpeechRate(99)
-        #expect(controller.speechRate == 10)
+        #expect(controller.speechRate == 15)
+        #expect(controller.playbackRate == 2.0)
         controller.setSpeechRate(-5)
         #expect(controller.speechRate == 0)
         #expect(controller.playbackRate == 0.5)
@@ -804,6 +805,7 @@ struct AudioInterruptionRecoveryTests {
         #expect(stub.spoken.isEmpty)
         #expect(controller.lastError != nil)
     }
+
 }
 
 @MainActor

@@ -475,6 +475,10 @@ final class ReaderViewModel {
     func start() async {
         guard !didStart else { return }
         didStart = true
+        // 打开另一本书时停止上一本书的朗读，避免朗读与“继续阅读”指向不同书。
+        if app.readAloud.isActive, app.readAloud.bookID != book.bookUrl {
+            app.readAloud.stop()
+        }
         ReaderNetworkMonitor.shared.start()
         currentNetworkKind = networkKindProvider()
         if !hasViewport { applyFallbackViewport() }
@@ -1885,7 +1889,7 @@ final class ReaderViewModel {
         }
     }
 
-    /// 退出阅读器时停止自动翻页、释放音量键监听，并停止本书朗读。
+    /// 退出阅读器时停止自动翻页、释放音量键监听；朗读由 App 层章节来源继续驱动，不随页面退出停止。
     func suspendForDismiss() {
         isDismissed = true
         networkRefreshTask?.cancel()
@@ -1895,8 +1899,6 @@ final class ReaderViewModel {
         volumeKeyObserver = nil
         review.cancelAll()
         app.cancelAutoPreDownload()
-        // 朗读的 provider/高亮回调依赖本 ViewModel：退出即停，避免播完当前章后误报「下一章加载失败」。
-        if isReadAloudActive { stopReadAloud() }
     }
 
     // MARK: - 段评（Phase 9）
@@ -2112,7 +2114,7 @@ final class ReaderViewModel {
     /// 朗读片段变化：更新页面高亮；跟随开启时自动翻到对应章节/页（不触发脱离跟随）。
     private func handleReadAloudHighlightChange(_ highlight: ReadAloudHighlight?) {
         let controller = app.readAloud
-        guard controller.bookID == book.bookUrl else { return }
+        guard !isDismissed, controller.bookID == book.bookUrl else { return }
         aloudHighlight = highlight
         guard state == .ready, !pages.isEmpty, !isParagraphMode else {
             rebuildHighlightOverlays()
@@ -2168,19 +2170,11 @@ final class ReaderViewModel {
     }
 
     private func makeSpeechChapter(from processed: ProcessedContent, chapterIndex index: Int) -> SpeechChapter {
-        var paragraphs: [SpeechParagraph] = []
-        if !processed.title.isEmpty {
-            paragraphs.append(SpeechParagraph(id: "title", text: processed.title, chapterPosition: 0, isTitle: true))
-        }
-        for (offset, paragraph) in processed.paragraphs.enumerated() {
-            guard paragraph.isText else { continue }
-            paragraphs.append(SpeechParagraph(
-                id: "p\(offset)", text: paragraph.text,
-                chapterPosition: paragraph.utf16Offset, isTitle: false, isImage: false
-            ))
-        }
-        let title = processed.title.isEmpty ? (chapters.indices.contains(index) ? chapters[index].title : "") : processed.title
-        return SpeechChapter(chapterIndex: index, title: title, paragraphs: paragraphs)
+        ReadAloudChapterSource.makeSpeechChapter(
+            from: processed,
+            chapterIndex: index,
+            fallbackTitle: chapters.indices.contains(index) ? chapters[index].title : ""
+        )
     }
 
     private func speechChapter(at index: Int) async -> SpeechChapter? {
@@ -2230,6 +2224,11 @@ final class ReaderViewModel {
         let selection = app.selectedSpeechEngine()
         let engine = app.makeSpeechEngine(for: selection)
         let bookUrl = book.bookUrl
+        // 章节 provider 只持有 App 层数据快照，不捕获 ViewModel：退出阅读器后仍可跨章续播。
+        let chapterSource = ReadAloudChapterSource(app: app, book: book, chapters: chapters)
+        let provider: @MainActor (Int) async -> SpeechChapter? = { index in
+            await chapterSource.speechChapter(at: index)
+        }
         Task { [weak self] in
             guard let self, !self.isDismissed else { return }
             guard let processed = try? await self.processedContent(for: currentChapterIndex) else {
@@ -2251,11 +2250,7 @@ final class ReaderViewModel {
                 selection: selection,
                 engine: engine,
                 speechRate: self.app.settings.ttsSpeechRate,
-                provider: { [weak self] index in
-                    guard let self, let processed = try? await self.processedContent(for: index),
-                          self.chapters.indices.contains(index) else { return nil }
-                    return self.makeSpeechChapter(from: processed, chapterIndex: index)
-                }
+                provider: provider
             )
             if case .failed(let message) = controller.state {
                 self.showToast(message)
@@ -2310,7 +2305,7 @@ final class ReaderViewModel {
     }
 
     func setReadAloudSpeechRate(_ value: Int) {
-        let clamped = min(max(value, 0), 10)
+        let clamped = min(max(value, 0), 15)
         app.updateSettings { $0.ttsSpeechRate = clamped }
         app.readAloud.setSpeechRate(clamped)
     }

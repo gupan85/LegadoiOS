@@ -1891,17 +1891,17 @@ struct ReaderReadAloudSheet: View {
                         get: { Double(app.settings.ttsSpeechRate) },
                         set: { model.setReadAloudSpeechRate(Int($0.rounded())) }
                     ),
-                    in: 0...10, step: 1
+                    in: 0...15, step: 1
                 )
                 .tint(theme.accent)
                 .accessibilityIdentifier("reader.aloud.rate")
                 Button { model.setReadAloudSpeechRate(app.settings.ttsSpeechRate + 1) } label: {
                     Image(systemName: "plus.circle")
                         .font(.body)
-                        .foregroundStyle(app.settings.ttsSpeechRate < 10 ? theme.textPrimary : theme.textSecondary.opacity(0.4))
+                        .foregroundStyle(app.settings.ttsSpeechRate < 15 ? theme.textPrimary : theme.textSecondary.opacity(0.4))
                 }
                 .buttonStyle(.plain)
-                .disabled(app.settings.ttsSpeechRate >= 10)
+                .disabled(app.settings.ttsSpeechRate >= 15)
                 .accessibilityIdentifier("reader.aloud.rateUp")
             }
         }

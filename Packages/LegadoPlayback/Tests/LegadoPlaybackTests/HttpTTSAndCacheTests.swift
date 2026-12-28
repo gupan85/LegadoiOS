@@ -117,8 +117,10 @@ struct HttpTTSAndCacheTests {
         #expect(HTTPTTSEngine.speakSpeed(for: 1.0) == 5)
         #expect(HTTPTTSEngine.speakSpeed(for: 0.5) == 0)
         #expect(HTTPTTSEngine.speakSpeed(for: 1.5) == 10)
+        #expect(HTTPTTSEngine.speakSpeed(for: 2.0) == 15)
         #expect(HTTPTTSEngine.playbackRate(forSpeakSpeed: 5) == 1.0)
         #expect(HTTPTTSEngine.playbackRate(forSpeakSpeed: 10) == 1.5)
+        #expect(HTTPTTSEngine.playbackRate(forSpeakSpeed: 15) == 2.0)
     }
 
     // MARK: Audio cache

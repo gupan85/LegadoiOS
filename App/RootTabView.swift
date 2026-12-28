@@ -125,7 +125,7 @@ enum AppTab: Hashable {
     }
 }
 
-/// 底栏上方的小型 Liquid Glass 附属条：左侧继续阅读入口，右侧平级朗读控件（上一句 / 播放暂停 / 下一句）。
+/// 底栏上方的小型 Liquid Glass 附属条：左侧继续阅读入口，右侧平级朗读控件（停止 / 播放暂停）。
 private struct ReadingAccessoryView: View {
     @Environment(AppEnvironment.self) private var app
     @Environment(\.legadoTheme) private var theme
@@ -137,22 +137,9 @@ private struct ReadingAccessoryView: View {
         return app.books.min { $0.order < $1.order }
     }
 
-    private var isReadingCurrentBook: Bool {
-        guard let book = currentBook else { return false }
-        return app.readAloud.bookID == book.bookUrl
-    }
-
-    private var isCurrentBookReadAloudActive: Bool {
-        isReadingCurrentBook && app.readAloud.isActive
-    }
-
-    private var isCurrentBookPlaying: Bool {
-        isReadingCurrentBook && app.readAloud.isPlaying
-    }
-
     private var playPauseLabel: String {
-        if isCurrentBookPlaying { return "暂停朗读" }
-        return isCurrentBookReadAloudActive ? "继续朗读" : "开始朗读"
+        if app.readAloud.isPlaying { return "暂停朗读" }
+        return app.readAloud.isActive ? "继续朗读" : "开始朗读"
     }
 
     private var subtitle: String {
@@ -175,37 +162,28 @@ private struct ReadingAccessoryView: View {
         HStack(spacing: 12) {
             continueReadingButton
             if let book = currentBook {
-                HStack(spacing: 0) {
+                HStack(spacing: 10) {
                     AccessoryTransportButton(
-                        symbol: "backward.frame.fill",
-                        label: "上一句",
-                        identifier: "accessory.previousSentence",
-                        enabled: !isCurrentBookReadAloudActive || app.readAloud.canGoPrevItem,
+                        symbol: "stop.fill",
+                        label: "停止朗读",
+                        identifier: "accessory.stop",
+                        enabled: app.readAloud.isActive,
                         tint: theme.accent
                     ) {
-                        onOpen(book, .previousSentence)
+                        app.readAloud.stop()
                     }
                     AccessoryTransportButton(
-                        symbol: isCurrentBookPlaying ? "pause.fill" : "play.fill",
+                        symbol: app.readAloud.isPlaying ? "pause.fill" : "play.fill",
                         label: playPauseLabel,
                         identifier: "accessory.playPause",
                         enabled: true,
                         tint: theme.accent
                     ) {
-                        if isCurrentBookReadAloudActive {
+                        if app.readAloud.isActive {
                             app.readAloud.togglePlayPause()
                         } else {
                             onOpen(book, .play)
                         }
-                    }
-                    AccessoryTransportButton(
-                        symbol: "forward.frame.fill",
-                        label: "下一句",
-                        identifier: "accessory.nextSentence",
-                        enabled: !isCurrentBookReadAloudActive || app.readAloud.canGoNextItem,
-                        tint: theme.accent
-                    ) {
-                        onOpen(book, .nextSentence)
                     }
                 }
             }
@@ -243,7 +221,7 @@ private struct ReadingAccessoryView: View {
     }
 }
 
-/// 附属条右侧的平级朗读控件：独立 44pt 命中区，禁用态降低强调色透明度。
+/// 附属条右侧的平级朗读控件：48×48 命中区（系统附属条容器高度上限），禁用态降低强调色透明度。
 private struct AccessoryTransportButton: View {
     let symbol: String
     let label: String
@@ -257,7 +235,7 @@ private struct AccessoryTransportButton: View {
             Image(systemName: symbol)
                 .font(.body.weight(.semibold))
                 .foregroundStyle(tint.opacity(enabled ? 1 : 0.35))
-                .frame(width: 44, height: 44)
+                .frame(width: 48, height: 48)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
