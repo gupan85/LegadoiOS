@@ -125,24 +125,40 @@ struct ReaderTextKitDocument {
 
     /// 给页面正文应用高亮叠加（按章节偏移映射到本页 attributed 区间）。
     func styledPageBody(page: ReaderTextKitPage, overlay: HighlightOverlay) -> NSAttributedString {
-        guard !overlay.bodyRanges.isEmpty else { return page.displayAttributed }
         let mutable = NSMutableAttributedString(attributedString: page.displayAttributed)
-        let pageAttrRange = NSRange(location: page.bodyStart, length: page.displayAttributed.length)
-        for run in overlay.bodyRanges {
-            guard run.end > run.start else { continue }
-            let chapterRange = NSRange(location: run.start, length: run.end - run.start)
-            for mapped in mapping.mappedRuns(in: pageAttrRange) {
-                guard let seg = mapping.segment(containing: mapped.location), let segStart = seg.chapterStart else { continue }
-                let segChapterRange = NSRange(location: segStart, length: seg.attrRange.length)
-                let inter = NSIntersectionRange(chapterRange, segChapterRange)
-                guard inter.length > 0 else { continue }
-                let globalStart = (inter.location - segStart) + seg.attrRange.location
-                let localStart = globalStart - page.bodyStart
-                let length = inter.length
-                guard localStart >= 0, localStart + length <= mutable.length else { continue }
-                let range = NSRange(location: localStart, length: length)
-                Self.applyHighlightStyle(run.style, to: mutable, range: range)
+        let tailStart = min(page.visibleLength, mutable.length)
+        if !overlay.bodyRanges.isEmpty {
+            let pageAttrRange = NSRange(location: page.bodyStart, length: page.displayAttributed.length)
+            for run in overlay.bodyRanges {
+                guard run.end > run.start else { continue }
+                let chapterRange = NSRange(location: run.start, length: run.end - run.start)
+                for mapped in mapping.mappedRuns(in: pageAttrRange) {
+                    guard let seg = mapping.segment(containing: mapped.location), let segStart = seg.chapterStart else { continue }
+                    let segChapterRange = NSRange(location: segStart, length: seg.attrRange.length)
+                    let inter = NSIntersectionRange(chapterRange, segChapterRange)
+                    guard inter.length > 0 else { continue }
+                    let globalStart = (inter.location - segStart) + seg.attrRange.location
+                    let localStart = globalStart - page.bodyStart
+                    let length = inter.length
+                    guard localStart >= 0, localStart + length <= mutable.length else { continue }
+                    let range = NSRange(location: localStart, length: length)
+                    Self.applyHighlightStyle(run.style, to: mutable, range: range)
+                }
             }
+        }
+        // `visibleLength` 之后是保持末行两端对齐用的 lookahead：必须参与排版但不能画出来，
+        // 否则会被画到本页末尾之外（压页脚 / 与下一页重复）。
+        if tailStart < mutable.length {
+            let tail = NSRange(location: tailStart, length: mutable.length - tailStart)
+            mutable.removeAttribute(.attachment, range: tail)
+            mutable.addAttributes([
+                .foregroundColor: UIColor.clear,
+                .backgroundColor: UIColor.clear,
+                .underlineStyle: 0,
+                .underlineColor: UIColor.clear,
+                .strikethroughStyle: 0,
+                .strikethroughColor: UIColor.clear
+            ], range: tail)
         }
         return mutable
     }
@@ -197,6 +213,9 @@ enum ReaderTextKitLayout {
         storage.addTextLayoutManager(layoutManager)
 
         var lines: [ReaderTextKitLineBox] = []
+        /// 顶部在容器内、但底部越界的行：正常分页不收入本页（否则会画到页脚带上）。
+        /// 仅当整页一行都放不下时用它兜底，保证分页能继续前进。
+        var overflowLine: ReaderTextKitLineBox?
         var maxY: CGFloat = 0
         layoutManager.enumerateTextLayoutFragments(
             from: nil, options: [.ensuresLayout]
@@ -213,12 +232,25 @@ enum ReaderTextKitLayout {
                     height: bounds.height
                 )
                 if rect.minY >= height - 0.5 { continue }
+                // TextKit 2 会排版“顶在容器内、底伸出去”的行：这里必须按底边判界，
+                // 否则这一行会被计入本页并画进页脚区域。
+                if rect.maxY > height + 0.5 {
+                    if overflowLine == nil {
+                        let absRange = NSRange(location: fragmentStart + line.characterRange.location, length: line.characterRange.length)
+                        overflowLine = ReaderTextKitLineBox(range: absRange, frame: rect)
+                    }
+                    continue
+                }
                 // NSTextLineFragment.characterRange 相对 fragment 文本；换算为整段输入 attributed 下标。
                 let absRange = NSRange(location: fragmentStart + line.characterRange.location, length: line.characterRange.length)
                 lines.append(ReaderTextKitLineBox(range: absRange, frame: rect))
                 maxY = max(maxY, rect.maxY)
             }
             return true
+        }
+        if lines.isEmpty, let overflowLine {
+            lines = [overflowLine]
+            maxY = overflowLine.frame.maxY
         }
         return (lines, min(maxY, height))
     }

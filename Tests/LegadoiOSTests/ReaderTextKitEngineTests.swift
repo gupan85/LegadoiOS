@@ -299,6 +299,61 @@ struct ReaderTextKitEngineTests {
         #expect(hit.flatMap { body.localWordRange(atLocal: $0) } == expected)
     }
 
+    @Test("TextKit 行底判界：多字号下最后一行都不越界，且正文不丢不重")
+    func paginationRespectsBottomBoundaryAtAnyFontSize() throws {
+        for size in [14, 18, 22, 26, 30] {
+            for spacing in [10, 16, 24] {
+                var config = ReadConfig()
+                config.textSize = size
+                config.lineSpacingExtra = spacing
+                let plan = ReaderLayoutPlan.resolve(
+                    config: config,
+                    pageSize: CGSize(width: 440, height: 956),
+                    insets: ReaderInsets(top: 62, bottom: 34),
+                    scheme: .light
+                )
+                let limit = plan.geometry.contentHeight
+                let processed = makeProcessed(paragraphCount: 20)
+                let doc = ReaderTextKitContentBuilder.build(
+                    processed: processed, chapterIndex: 0, plan: plan, images: [:]
+                )
+                var lastPosition = -1
+                for page in doc.pages {
+                    let bodyLines = page.textPage.lines.filter { !$0.isTitle }
+                    #expect(!bodyLines.isEmpty, "字号 \(size)/行距 \(spacing) 出现空页")
+                    for line in bodyLines {
+                        #expect(
+                            line.lineBottom <= limit + 1.0,
+                            "字号 \(size)/行距 \(spacing) 行越界：\(line.lineBottom) > \(limit)"
+                        )
+                        #expect(
+                            line.chapterPosition >= lastPosition,
+                            "字号 \(size)/行距 \(spacing) 章节偏移回退"
+                        )
+                        lastPosition = max(lastPosition, line.chapterPosition)
+                    }
+                }
+                // 正文没有被丢弃：最后一行应接近章节末尾。
+                #expect(
+                    lastPosition >= processed.bodyTextLength - 200,
+                    "字号 \(size)/行距 \(spacing) 正文丢失，最后位置 \(lastPosition)/\(processed.bodyTextLength)"
+                )
+            }
+        }
+    }
+
+    @Test("TextKit lookahead 只参与排版：可见区之后的前景色为透明")
+    func lookaheadTailIsTransparent() throws {
+        let plan = makePlan()
+        let processed = makeProcessed(paragraphCount: 20)
+        let doc = ReaderTextKitContentBuilder.build(processed: processed, chapterIndex: 0, plan: plan, images: [:])
+        let page = try #require(doc.pages.first { $0.visibleLength < $0.displayAttributed.length })
+        let styled = doc.styledPageBody(page: page, overlay: HighlightOverlay())
+        let attrs = styled.attributes(at: page.visibleLength, effectiveRange: nil)
+        #expect(attrs[.foregroundColor] as? UIColor == UIColor.clear)
+        #expect(attrs[.backgroundColor] as? UIColor == UIColor.clear)
+    }
+
     @Test("内联图片：固定外框内等比缩放居中、小图不放大、留白为纸色且不改变分页")
     func inlineImageAspectFitInFixedBox() throws {
         let plan = makePlan()
