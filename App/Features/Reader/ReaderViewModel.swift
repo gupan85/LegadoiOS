@@ -232,6 +232,8 @@ final class ReaderViewModel {
     @ObservationIgnored private var isOuterDisplayReading = false
     private(set) var isImmersiveReading = false
     @ObservationIgnored private let networkKindProvider: @MainActor () -> ReaderNetworkKind
+    /// 可注入章节正文来源，默认走 AppEnvironment；测试用它控制慢章/快章的完成顺序。
+    @ObservationIgnored private let chapterContentLoader: (@MainActor (Book, BookChapter, [BookChapter]) async throws -> (title: String, content: String))?
     @ObservationIgnored private(set) var currentNetworkKind: ReaderNetworkKind = .none
     @ObservationIgnored private var networkRefreshTask: Task<Void, Never>?
     @ObservationIgnored private var doublePage = false
@@ -239,8 +241,9 @@ final class ReaderViewModel {
     @ObservationIgnored private var pendingPosition = 0
     @ObservationIgnored private var repaginateGeneration = 0
     @ObservationIgnored private var repaginateTask: Task<Void, Never>?
-    /// 进行中的分页/加载操作数（`isPaginating` 由它驱动，避免被抢占后卡在 true）。
-    @ObservationIgnored private var paginationOperations = 0
+    /// 后台章节加载任务及其目标章：`isPaginating` 只由最新代次释放，旧任务残留不会卡住忙碌态。
+    @ObservationIgnored private var chapterLoadTask: Task<Void, Never>?
+    @ObservationIgnored private var chapterLoadIndex: Int?
     @ObservationIgnored private var toastTask: Task<Void, Never>?
     @ObservationIgnored private var fontTask: Task<Void, Never>?
     /// 最近一次页位图渲染使用的配色方案（供相邻章节边界页预渲染复用）。
@@ -250,7 +253,7 @@ final class ReaderViewModel {
     @ObservationIgnored private var pendingReadAloudAction: ReaderAutoReadAloudAction
     /// 本次呈现是否显式指定了起始章节（目录跳转）：此时不强制对齐朗读位置。
     @ObservationIgnored private let explicitStartChapter: Bool
-    /// 跟随朗读跨章时等待分页空闲的任务：合并连续句子，避免每句都抢占同一次章节加载。
+    /// 跟随朗读跨章的合并任务：连续句复用同一次在途加载，避免每句都抢占章节请求。
     @ObservationIgnored private var readAloudFollowTask: Task<Void, Never>?
     /// 阅读器已退出：阻止仍在加载中的朗读启动任务在退出后开始播放。
     @ObservationIgnored private var isDismissed = false
@@ -275,13 +278,15 @@ final class ReaderViewModel {
         startChapterIndex: Int? = nil,
         startChapterPos: Int? = nil,
         autoReadAloudAction: ReaderAutoReadAloudAction = .none,
-        networkKindProvider: @escaping @MainActor () -> ReaderNetworkKind = { ReaderNetworkMonitor.shared.kind }
+        networkKindProvider: @escaping @MainActor () -> ReaderNetworkKind = { ReaderNetworkMonitor.shared.kind },
+        chapterContentLoader: (@MainActor (Book, BookChapter, [BookChapter]) async throws -> (title: String, content: String))? = nil
     ) {
         self.app = app
         self.book = book
         self.pendingReadAloudAction = autoReadAloudAction
         self.explicitStartChapter = startChapterIndex != nil
         self.networkKindProvider = networkKindProvider
+        self.chapterContentLoader = chapterContentLoader
         let targetIndex = startChapterIndex ?? book.durChapterIndex
         let sameChapter = startChapterIndex == nil || startChapterIndex == book.durChapterIndex
         let position = startChapterPos ?? (sameChapter ? book.durChapterPos : 0)
@@ -751,26 +756,19 @@ final class ReaderViewModel {
         repaginateGeneration += 1
         let generation = repaginateGeneration
         repaginateTask?.cancel()
-        beginPagination()
+        chapterLoadTask?.cancel()
+        chapterLoadTask = nil
+        chapterLoadIndex = nil
+        isPaginating = true
         repaginateTask = Task { [weak self] in
             await self?.repaginate(anchor: anchor, generation: generation)
         }
     }
 
-    /// 分页/加载进行中的计数：只有最后一个操作结束时才解除 `isPaginating`，
-    /// 避免被抢占的任务直接返回后把忙碌标记永久留在 true（页面与高亮会停止刷新）。
-    private func beginPagination() {
-        paginationOperations += 1
-        isPaginating = true
-    }
-
-    private func endPagination() {
-        paginationOperations = max(0, paginationOperations - 1)
-        if paginationOperations == 0 { isPaginating = false }
-    }
-
     private func repaginate(anchor: Int, generation: Int) async {
-        defer { endPagination() }
+        defer {
+            if generation == repaginateGeneration { isPaginating = false }
+        }
         let index = chapterIndex
         let layoutPlan = plan
         do {
@@ -796,14 +794,39 @@ final class ReaderViewModel {
         }
     }
 
+    /// 发起后台章节加载；新加载取消上一个未完成的跳转任务。
+    /// `reuseInFlight` 为真时若同章已有在途加载则直接复用，供朗读连续句合并。
+    @discardableResult
+    private func startChapterLoad(_ index: Int, target: ChapterTarget, reuseInFlight: Bool = false) -> Task<Void, Never> {
+        if reuseInFlight, chapterLoadIndex == index, let running = chapterLoadTask {
+            return running
+        }
+        chapterLoadTask?.cancel()
+        let task = Task { [weak self] in
+            guard let self else { return }
+            await self.loadChapter(index, target: target)
+        }
+        chapterLoadTask = task
+        chapterLoadIndex = index
+        return task
+    }
+
     private func loadChapter(_ index: Int, target: ChapterTarget, initial: Bool = false) async {
         guard index >= 0, index < chapters.count else { return }
         repaginateGeneration += 1
         let generation = repaginateGeneration
         repaginateTask?.cancel()
         if initial { state = .loading }
-        beginPagination()
-        defer { endPagination() }
+        // isPaginating 只归最新一代操作所有：被取代的旧请求即使网络/后台处理不响应取消，
+        // 也不会在新页面就绪后继续锁住翻页或推迟 sync。
+        isPaginating = true
+        defer {
+            if generation == repaginateGeneration {
+                isPaginating = false
+                chapterLoadTask = nil
+                chapterLoadIndex = nil
+            }
+        }
         do {
             let processed = try await processedContent(for: index)
             let layoutPlan = plan
@@ -852,7 +875,12 @@ final class ReaderViewModel {
     private func processedContent(for index: Int) async throws -> ProcessedContent {
         if let cached = contentCache[index] { return cached }
         guard chapters.indices.contains(index) else { throw LegadoError.reader("章节不存在") }
-        let result = try await app.readerContent(book: book, chapter: chapters[index], chapters: chapters)
+        let result: (title: String, content: String)
+        if let chapterContentLoader {
+            result = try await chapterContentLoader(book, chapters[index], chapters)
+        } else {
+            result = try await app.readerContent(book: book, chapter: chapters[index], chapters: chapters)
+        }
         rawContentCache[index] = result
         if rawContentCache.count > 8 {
             let removable = rawContentCache.keys.filter { abs($0 - index) > 1 }.sorted { abs($0 - index) > abs($1 - index) }
@@ -1359,7 +1387,7 @@ final class ReaderViewModel {
         } else {
             detachReadAloudForManualNavigation()
             guard chapterIndex + 1 < chapters.count else { showToast("已是最后一章"); return }
-            Task { await loadChapter(chapterIndex + 1, target: .start) }
+            startChapterLoad(chapterIndex + 1, target: .start)
         }
     }
 
@@ -1374,20 +1402,20 @@ final class ReaderViewModel {
         } else {
             detachReadAloudForManualNavigation()
             guard chapterIndex - 1 >= 0 else { showToast("已是第一章"); return }
-            Task { await loadChapter(chapterIndex - 1, target: .end) }
+            startChapterLoad(chapterIndex - 1, target: .end)
         }
     }
 
     func goNextChapter() {
         guard chapterIndex + 1 < chapters.count else { showToast("已是最后一章"); return }
         detachReadAloudForManualNavigation()
-        Task { await loadChapter(chapterIndex + 1, target: .start) }
+        startChapterLoad(chapterIndex + 1, target: .start)
     }
 
     func goPrevChapter() {
         guard chapterIndex - 1 >= 0 else { showToast("已是第一章"); return }
         detachReadAloudForManualNavigation()
-        Task { await loadChapter(chapterIndex - 1, target: .start) }
+        startChapterLoad(chapterIndex - 1, target: .start)
     }
 
     /// 跳转章节（可带章节内字符偏移）。
@@ -1400,7 +1428,7 @@ final class ReaderViewModel {
             jumpToPosition(position)
             return
         }
-        Task { await loadChapter(index, target: .position(position)) }
+        startChapterLoad(index, target: .position(position))
     }
 
     /// 跳转当前章节内的字符偏移。
@@ -1681,7 +1709,7 @@ final class ReaderViewModel {
             jumpToPosition(resolvedHighlightPosition(highlight))
             return
         }
-        Task { await loadChapter(highlight.chapterIndex, target: .highlight(highlight)) }
+        startChapterLoad(highlight.chapterIndex, target: .highlight(highlight))
     }
 
     private func resolvedHighlightPosition(_ highlight: BookHighlight) -> Int {
@@ -1839,7 +1867,7 @@ final class ReaderViewModel {
             jumpToPosition(match.position)
             return
         }
-        Task { await loadChapter(match.chapterIndex, target: .position(match.position)) }
+        startChapterLoad(match.chapterIndex, target: .position(match.position))
     }
 
     // MARK: - 自动翻页 / 音量键 / 交互开关
@@ -1915,6 +1943,9 @@ final class ReaderViewModel {
         app.cancelAutoPreDownload()
         readAloudFollowTask?.cancel()
         readAloudFollowTask = nil
+        chapterLoadTask?.cancel()
+        chapterLoadTask = nil
+        chapterLoadIndex = nil
         if let token = highlightObserverToken {
             app.readAloud.removeHighlightObserver(token)
             highlightObserverToken = nil
@@ -2007,12 +2038,12 @@ final class ReaderViewModel {
 
     func paragraphModeNextChapter() {
         guard chapterIndex + 1 < chapters.count else { showToast("已是最后一章"); return }
-        Task { await loadChapter(chapterIndex + 1, target: .start) }
+        startChapterLoad(chapterIndex + 1, target: .start)
     }
 
     func paragraphModePrevChapter() {
         guard chapterIndex > 0 else { showToast("已是第一章"); return }
-        Task { await loadChapter(chapterIndex - 1, target: .start) }
+        startChapterLoad(chapterIndex - 1, target: .start)
     }
 
     // MARK: - 本书独立配置 / 目录反转 / 备忘
@@ -2165,25 +2196,23 @@ final class ReaderViewModel {
         persistProgress()
     }
 
-    /// 跟随朗读跨章/补页：先等当前分页或加载空闲，避免每一句都新起一次加载互相取消。
+    /// 跟随朗读跨章/补页：同章在途加载直接复用并 await 完成，再按最新高亮对齐；不轮询忙闲。
     private func followReadAloud(to highlight: ReadAloudHighlight) {
         readAloudFollowTask?.cancel()
         readAloudFollowTask = Task { [weak self] in
             guard let self else { return }
-            var waited = 0
-            while !Task.isCancelled, self.state != .ready || self.isPaginating {
-                guard waited < 5_000 else { return }
-                try? await Task.sleep(for: .milliseconds(50))
-                waited += 50
+            if highlight.chapterIndex != self.chapterIndex {
+                let load = self.startChapterLoad(
+                    highlight.chapterIndex, target: .position(highlight.position), reuseInFlight: true
+                )
+                await load.value
             }
             guard !Task.isCancelled, !self.isDismissed, self.state == .ready,
-                  self.app.readAloud.followReadAloudPosition else { return }
-            if highlight.chapterIndex != self.chapterIndex {
-                await self.loadChapter(highlight.chapterIndex, target: .position(highlight.position))
-            } else {
-                self.alignToReadAloudPage(highlight)
-                self.rebuildHighlightOverlays()
-            }
+                  self.app.readAloud.followReadAloudPosition,
+                  let latest = self.app.readAloud.highlight,
+                  latest.chapterIndex == self.chapterIndex else { return }
+            self.alignToReadAloudPage(latest)
+            self.rebuildHighlightOverlays()
         }
     }
 

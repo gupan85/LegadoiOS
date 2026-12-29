@@ -260,4 +260,36 @@ struct Phase4FinishTests {
         controller.apply(model: model, unit: unit, scheme: .light, token: token, locked: false)
         #expect(pans.allSatisfy { $0.isEnabled })
     }
+
+    @Test("同页刷新原地重绘不替换页控制器，尺寸变化重建容器后立即装入当前页")
+    func sameUnitRefreshAndResizeRebuildKeepContainerPopulated() async throws {
+        let (app, path) = try await makeEnvironment()
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        let book = try await sampleBook(in: app)
+        let model = ReaderViewModel(app: app, book: book)
+        await model.start()
+        #expect(model.state == .ready)
+        #expect(!model.pages.isEmpty)
+
+        let controller = ReaderPagesController()
+        controller.view.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
+        controller.loadViewIfNeeded()
+        let token = model.renderToken(scheme: .light)
+        controller.apply(model: model, unit: model.currentUnit, scheme: .light, token: token, locked: false)
+
+        let oldContainer = try #require(controller.children.compactMap { $0 as? UIPageViewController }.first)
+        let originalPage = try #require(oldContainer.viewControllers?.first as? ReaderPageViewController)
+
+        // 同页 token 变化（如高亮更新）：只原地重配内容，不 setViewControllers 替换页控制器。
+        controller.apply(model: model, unit: model.currentUnit, scheme: .light, token: token + "#refresh", locked: false)
+        #expect(oldContainer.viewControllers?.first === originalPage)
+
+        // 同页旋转/尺寸变化：旧容器被重建为空容器后必须立即装入当前页，不能等重试或留空。
+        controller.view.frame = CGRect(x: 0, y: 0, width: 852, height: 393)
+        controller.apply(model: model, unit: model.currentUnit, scheme: .light, token: token + "#refresh", locked: false)
+        let newContainer = try #require(controller.children.compactMap { $0 as? UIPageViewController }.first)
+        #expect(newContainer !== oldContainer)
+        let pageAfterResize = try #require(newContainer.viewControllers?.first as? ReaderPageViewController)
+        #expect(pageAfterResize.unit == model.currentUnit)
+    }
 }

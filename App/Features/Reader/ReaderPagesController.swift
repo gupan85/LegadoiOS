@@ -52,13 +52,12 @@ final class ReaderPagesController: UIViewController, UIPageViewControllerDataSou
     private var isLocked = false
     private var isTransitioning = false
     private var pendingLocked: Bool?
-    /// 忙碌窗口内到达的更新：先挂起，空闲后补一次，避免 token/页码被提前记账后永久丢失。
-    private var needsSync = false
-    private var syncRetryTask: Task<Void, Never>?
-    private var syncRetryAttempts = 0
-    /// 程序化动画转场的截止时间：`setViewControllers` 的 completion 在被打断/离屏时可能不回调，
-    /// 用到期时间自过期，避免忙碌标记永久为真导致页面停止更新（表现为阅读器“卡死”）。
-    private var programmaticTransitionDeadline: CFAbsoluteTime = 0
+    /// 程序化转场保护：completion 与自过期任务谁先到谁解除；代次防止旧转场迟到回调误清新转场。
+    private var programmaticTransitionActive = false
+    private var programmaticTransitionGeneration = 0
+    private var programmaticTransitionExpiryTask: Task<Void, Never>?
+    /// 手势结束后下一拍补一次空闲同步（等并行识别的系统 pan 处理完 touchesEnded，不轮询）。
+    private var postPanSyncTask: Task<Void, Never>?
     private var didTriggerPullBookmark = false
     private weak var pullDownRecognizer: UIPanGestureRecognizer?
     private weak var boundarySwipeRecognizer: UIPanGestureRecognizer?
@@ -66,6 +65,11 @@ final class ReaderPagesController: UIViewController, UIPageViewControllerDataSou
     private var gestureStart: (pageIndex: Int, transitionStarted: Bool)?
 
     // MARK: - Lifecycle
+
+    deinit {
+        programmaticTransitionExpiryTask?.cancel()
+        postPanSyncTask?.cancel()
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -150,7 +154,10 @@ final class ReaderPagesController: UIViewController, UIPageViewControllerDataSou
     private func sync() {
         applyLock(desiredLocked)
         guard desiredUnitCount > 0, let model else { return }
-        // 先在局部变量里比对，只有真正应用成功后才提交内部记账，避免忙碌早退时把新 token 记成“已处理”。
+        // 忙碌期间不改动容器也不提交内部记账；结束时由事件重新调 sync：
+        // 卷曲/手势结束（didFinishAnimating、pan 终止回调）、程序化转场完成或自过期、重排状态变化（apply）。
+        guard !isBusyApplying else { return }
+
         let nextScheme = desiredScheme
         let nextToken = desiredToken
         let nextCount = desiredUnitCount
@@ -158,15 +165,6 @@ final class ReaderPagesController: UIViewController, UIPageViewControllerDataSou
         let inputsChanged = scheme != nextScheme || renderToken != nextToken
             || unitCount != nextCount || stride != nextStride
         let target = max(0, min(desiredUnit, nextCount - 1))
-
-        // 手势拖拽（含尚未进入转场的窗口）、程序化转场收尾、重排期间一律不改动容器：
-        // 既避免 `setViewControllers` 与 UIKit 卷曲转场校验冲突（NSInvalidArgumentException），
-        // 也避免 unitCount 在手势中途变化导致 dataSource 取不到目标页。
-        guard !isBusyApplying else {
-            needsSync = true
-            scheduleSyncRetryIfNeeded()
-            return
-        }
 
         scheme = nextScheme
         renderToken = nextToken
@@ -179,15 +177,16 @@ final class ReaderPagesController: UIViewController, UIPageViewControllerDataSou
             rebuildPageController()
             existing = currentPage
         }
-        guard inputsChanged || existing == nil || existing?.unit != target || displayedUnit != target else {
-            needsSync = false
-            syncRetryAttempts = 0
+        guard inputsChanged || existing == nil || existing?.unit != target || displayedUnit != target else { return }
+
+        let chapterChanged = displayedChapter.map { $0 != model.chapterIndex } ?? false
+        // 容器里已经是同一页且没有切章时只做原地重绘，绝不 setViewControllers 打断卷曲。
+        // 容器为空（初次装载/刚重建）或容器页与目标不一致时落入 show，直接把目标页装好。
+        if let existing, existing.unit == target, target == displayedUnit, !chapterChanged {
+            refreshInPlace(page: existing, unit: target, model: model)
             return
         }
         let delta = target - displayedUnit
-        // 章节切换会同时改变 renderToken/page 数量，`inputsChanged` 必然为 true。
-        // 若只看同章翻页条件就会跳过卷曲动画，所以按已显示章节与目标章节是否变化单独给一次动画。
-        let chapterChanged = displayedChapter.map { $0 != model.chapterIndex } ?? false
         let canAnimate = existing != nil && (chapterChanged || (!inputsChanged && abs(delta) == 1))
             && !desiredLocked && !desiredPaginating && view.window != nil && model.state == .ready
         let direction: UIPageViewController.NavigationDirection
@@ -195,20 +194,6 @@ final class ReaderPagesController: UIViewController, UIPageViewControllerDataSou
             direction = model.chapterIndex > (displayedChapter ?? model.chapterIndex) ? .forward : .reverse
         } else {
             direction = delta >= 0 ? .forward : .reverse
-        }
-        needsSync = false
-        syncRetryAttempts = 0
-        // 目标单元与已显示单元一致（没有真正的翻页）时绝不能再调 setViewControllers：
-        // 那次调用会取消用户正在进行的卷曲转场（日志表现为 show unit=12->12 + transition-end completed=false）。
-        if target == displayedUnit, !chapterChanged, displayedChapter != nil {
-            if let existing, existing.unit == target {
-                refreshInPlace(page: existing, unit: target, model: model)
-            } else {
-                // 转场刚结束、容器内部仍指向待定页：等容器稳定后再补一次。
-                needsSync = true
-                scheduleSyncRetryIfNeeded()
-            }
-            return
         }
         show(unit: target, animated: canAnimate, direction: direction, model: model)
     }
@@ -230,7 +215,7 @@ final class ReaderPagesController: UIViewController, UIPageViewControllerDataSou
     /// 当前是否处于不可安全替换页面的忙碌窗口。
     private var isBusyApplying: Bool {
         isTransitioning
-            || CFAbsoluteTimeGetCurrent() < programmaticTransitionDeadline
+            || programmaticTransitionActive
             || (desiredPaginating && currentPage != nil)
             || hasActivePanGesture
     }
@@ -238,7 +223,7 @@ final class ReaderPagesController: UIViewController, UIPageViewControllerDataSou
     /// 手势是否正在进行（含尚未触发 `willTransitionTo` 的拖拽窗口）。
     private var hasActivePanGesture: Bool {
         var recognizers = view.gestureRecognizers ?? []
-        recognizers.append(contentsOf: pageController.gestureRecognizers ?? [])
+        recognizers.append(contentsOf: pageController.gestureRecognizers)
         for recognizer in recognizers where recognizer is UIPanGestureRecognizer {
             switch recognizer.state {
             case .began, .changed:
@@ -250,19 +235,13 @@ final class ReaderPagesController: UIViewController, UIPageViewControllerDataSou
         return false
     }
 
-    /// 空闲轮询：手势/转场/重排结束后补一次被推迟的同步（有限次数，避免无限重试）。
-    private func scheduleSyncRetryIfNeeded() {
-        guard needsSync, syncRetryTask == nil, syncRetryAttempts < 60 else { return }
-        syncRetryAttempts += 1
-        syncRetryTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(50))
+    /// 手势终止后合并到下一拍执行一次 sync；无事发生时 sync 内部直接早退。
+    private func schedulePostPanSync() {
+        guard postPanSyncTask == nil else { return }
+        postPanSyncTask = Task { @MainActor [weak self] in
+            await Task.yield()
             guard let self, !Task.isCancelled else { return }
-            self.syncRetryTask = nil
-            guard self.needsSync, self.viewIfLoaded?.window != nil else {
-                self.needsSync = false
-                self.syncRetryAttempts = 0
-                return
-            }
+            self.postPanSyncTask = nil
             self.sync()
         }
     }
@@ -357,24 +336,36 @@ final class ReaderPagesController: UIViewController, UIPageViewControllerDataSou
         let controller = makePage(unit: unit, model: model)
         displayedUnit = unit
         displayedChapter = model.chapterIndex
-        if animated {
-            // 0.6s 足够覆盖一次卷曲动画；即使 completion 未回调也会自动过期。
-            programmaticTransitionDeadline = CFAbsoluteTimeGetCurrent() + 0.6
+        // 自过期兜底 completion 在打断/离屏时不回调；0.6s 覆盖卷曲动画，非动画仅作异常兜底。
+        let lifetime: Duration = animated ? .milliseconds(600) : .milliseconds(100)
+        programmaticTransitionGeneration &+= 1
+        let generation = programmaticTransitionGeneration
+        programmaticTransitionExpiryTask?.cancel()
+        programmaticTransitionActive = true
+        programmaticTransitionExpiryTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: lifetime)
+            guard let self, !Task.isCancelled else { return }
+            self.finishProgrammaticTransition(generation: generation)
         }
         PerfProbe.shared.transitionStarted(animated: animated)
         pageController.setViewControllers([controller], direction: direction, animated: animated) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self else { return }
-                self.programmaticTransitionDeadline = 0
-                if let currentModel = self.model {
-                    // 转场结束后再在后台预热相邻页，避免与卷曲动画争抢主线程。
-                    currentModel.prewarmImages(scheme: self.scheme)
-                }
-                PerfProbe.shared.transitionCompleted()
-                // 转场期间被推迟的高亮/页码更新在这里补应用。
-                self.sync()
+                self?.finishProgrammaticTransition(generation: generation)
             }
         }
+    }
+
+    private func finishProgrammaticTransition(generation: Int) {
+        guard generation == programmaticTransitionGeneration, programmaticTransitionActive else { return }
+        programmaticTransitionExpiryTask?.cancel()
+        programmaticTransitionExpiryTask = nil
+        programmaticTransitionActive = false
+        if let currentModel = model {
+            // 转场结束后再在后台预热相邻页，避免与卷曲动画争抢主线程。
+            currentModel.prewarmImages(scheme: scheme)
+        }
+        PerfProbe.shared.transitionCompleted()
+        sync()
     }
 
     // MARK: - UIPageViewControllerDataSource
@@ -441,18 +432,21 @@ final class ReaderPagesController: UIViewController, UIPageViewControllerDataSou
     }
 
     @objc private func handlePullDown(_ recognizer: UIPanGestureRecognizer) {
-        guard let model, !isTransitioning else { return }
         switch recognizer.state {
         case .began:
             didTriggerPullBookmark = false
         case .changed, .ended:
-            guard !didTriggerPullBookmark else { return }
+            if recognizer.state == .ended { schedulePostPanSync() }
+            guard !isTransitioning, let model, !didTriggerPullBookmark else { return }
             let translation = recognizer.translation(in: view)
             let threshold = max(64, view.bounds.height * 0.08)
             if translation.y > threshold, abs(translation.y) > abs(translation.x) * 1.6 {
                 didTriggerPullBookmark = true
                 model.toggleBookmark()
             }
+        case .cancelled, .failed:
+            didTriggerPullBookmark = false
+            schedulePostPanSync()
         default:
             break
         }
@@ -464,6 +458,7 @@ final class ReaderPagesController: UIViewController, UIPageViewControllerDataSou
         case .began:
             gestureStart = (model.pageIndex, false)
         case .ended:
+            schedulePostPanSync()
             let translation = recognizer.translation(in: view)
             let velocity = recognizer.velocity(in: view)
             let start = gestureStart
@@ -487,6 +482,7 @@ final class ReaderPagesController: UIViewController, UIPageViewControllerDataSou
             }
         case .cancelled, .failed:
             gestureStart = nil
+            schedulePostPanSync()
         default:
             break
         }

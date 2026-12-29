@@ -28,6 +28,26 @@ private final class StubTTSEngine: TTSEngine {
     func fail(_ message: String) { onEvent?(.failed(message)) }
 }
 
+/// 模拟不响应任务取消的慢章节请求：只有测试显式 open 后才返回。
+@MainActor
+private final class ChapterContentGate {
+    private var continuation: CheckedContinuation<Void, Never>?
+    private(set) var started = false
+    private(set) var finished = false
+
+    func wait() async {
+        started = true
+        await withCheckedContinuation { continuation = $0 }
+    }
+
+    func open() {
+        continuation?.resume()
+        continuation = nil
+    }
+
+    func markFinished() { finished = true }
+}
+
 @Suite("Phase 5 听书与 TTS", .serialized)
 @MainActor
 struct Phase5SpeechTests {
@@ -421,8 +441,10 @@ struct Phase5SpeechTests {
         controller.detachForManualNavigation()
         #expect(!controller.followReadAloudPosition)
 
-        // 等待 App 层合并落盘（800ms 防抖）
-        try await Task.sleep(for: .milliseconds(1_200))
+        // 等待 App 层合并落盘（800ms 防抖 + 异步写库），按条件等待而非固定睡眠
+        try await waitUntil {
+            app.books.first { $0.bookUrl == book.bookUrl }?.durChapterIndex == controller.chapterIndex
+        }
         let shelfBook = try #require(app.books.first { $0.bookUrl == book.bookUrl })
         #expect(shelfBook.durChapterIndex == controller.chapterIndex)
 
@@ -449,6 +471,43 @@ struct Phase5SpeechTests {
         reopened.stopReadAloud()
         #expect(reopened.aloudHighlight == nil)
         #expect(controller.state == .idle)
+    }
+
+    @Test("慢旧章未结束时切到新章：新章就绪即解除分页锁，旧章迟到结果不回灌")
+    func supersededSlowChapterLoadDoesNotBlockNewChapter() async throws {
+        let (app, _) = try await makeEnvironment()
+        let book = try await sampleBook(in: app)
+        let gate = ChapterContentGate()
+        let model = ReaderViewModel(app: app, book: book, chapterContentLoader: { book, chapter, chapters in
+            if chapter.index == 1 {
+                await gate.wait()
+                let result = try await app.readerContent(book: book, chapter: chapter, chapters: chapters)
+                gate.markFinished()
+                return result
+            }
+            return try await app.readerContent(book: book, chapter: chapter, chapters: chapters)
+        })
+        defer { model.suspendForDismiss() }
+        await model.start()
+        #expect(model.state == .ready)
+        #expect(model.chapterIndex == 0)
+        #expect(model.chapters.count > 2)
+
+        model.jumpToChapter(1)
+        try await waitUntil { gate.started && model.isPaginating }
+
+        // 第 1 章仍卡在 loader（不响应取消）时跳到第 2 章；第 2 章就绪后 isPaginating 必须立即解除。
+        model.jumpToChapter(2)
+        try await waitUntil { model.chapterIndex == 2 && model.state == .ready && !model.isPaginating }
+        #expect(!model.isCurlLocked)
+
+        // 旧请求随后迟到返回，不能覆盖新章或重新置忙碌。
+        gate.open()
+        try await waitUntil { gate.finished }
+        await Task.yield()
+        #expect(model.chapterIndex == 2)
+        #expect(!model.isPaginating)
+        #expect(model.pages.allSatisfy { $0.chapterIndex == 2 })
     }
 
     // MARK: - 系统桥（中断 / 耳机 / Now Playing）
