@@ -56,8 +56,9 @@ final class ReaderPagesController: UIViewController, UIPageViewControllerDataSou
     private var needsSync = false
     private var syncRetryTask: Task<Void, Never>?
     private var syncRetryAttempts = 0
-    /// 程序化动画转场进行中：禁止再次 `setViewControllers`，避免与卷积收尾校验冲突。
-    private var isProgrammaticTransition = false
+    /// 程序化动画转场的截止时间：`setViewControllers` 的 completion 在被打断/离屏时可能不回调，
+    /// 用到期时间自过期，避免忙碌标记永久为真导致页面停止更新（表现为阅读器“卡死”）。
+    private var programmaticTransitionDeadline: CFAbsoluteTime = 0
     private var didTriggerPullBookmark = false
     private weak var pullDownRecognizer: UIPanGestureRecognizer?
     private weak var boundarySwipeRecognizer: UIPanGestureRecognizer?
@@ -201,7 +202,7 @@ final class ReaderPagesController: UIViewController, UIPageViewControllerDataSou
     /// 当前是否处于不可安全替换页面的忙碌窗口。
     private var isBusyApplying: Bool {
         isTransitioning
-            || isProgrammaticTransition
+            || CFAbsoluteTimeGetCurrent() < programmaticTransitionDeadline
             || (desiredPaginating && currentPage != nil)
             || hasActivePanGesture
     }
@@ -328,12 +329,15 @@ final class ReaderPagesController: UIViewController, UIPageViewControllerDataSou
         let controller = makePage(unit: unit, model: model)
         displayedUnit = unit
         displayedChapter = model.chapterIndex
-        if animated { isProgrammaticTransition = true }
+        if animated {
+            // 0.6s 足够覆盖一次卷曲动画；即使 completion 未回调也会自动过期。
+            programmaticTransitionDeadline = CFAbsoluteTimeGetCurrent() + 0.6
+        }
         PerfProbe.shared.transitionStarted(animated: animated)
         pageController.setViewControllers([controller], direction: direction, animated: animated) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                self.isProgrammaticTransition = false
+                self.programmaticTransitionDeadline = 0
                 if let currentModel = self.model {
                     // 转场结束后再在后台预热相邻页，避免与卷曲动画争抢主线程。
                     currentModel.prewarmImages(scheme: self.scheme)
