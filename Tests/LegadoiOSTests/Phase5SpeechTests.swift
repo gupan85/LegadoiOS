@@ -304,7 +304,7 @@ struct Phase5SpeechTests {
 
     // MARK: - 附属条朗读入口（方案 C）
 
-    @Test("附属条进入动作：未激活先启动后跳句、已激活续播/直接跳句、退出即停")
+    @Test("附属条进入动作：未激活先启动后跳句、已激活续播/直接跳句、退出继续播放且显式停止才停")
     func accessoryReadAloudActions() async throws {
         let (app, _) = try await makeEnvironment()
         defer { app.readAloud.stop() }
@@ -357,8 +357,13 @@ struct Phase5SpeechTests {
         #expect(controller.currentIndex == 0)
         #expect(stub.spoken.count == 3)
 
-        // 退出阅读器：显式停止朗读，不留下「下一章加载失败」状态
+        // 退出阅读器：朗读继续（不随页面退出停止），由附属条接管控制
         nextModel.suspendForDismiss()
+        #expect(controller.state == .playing)
+        #expect(nextModel.isReadAloudActive && nextModel.isReadAloudPlaying)
+
+        // 附属条停止：显式停止后才回到 idle，原因为 user，无错误残留
+        controller.stop()
         #expect(controller.state == .idle)
         #expect(controller.lastStopReason == .user)
         #expect(controller.lastError == nil)
@@ -372,14 +377,77 @@ struct Phase5SpeechTests {
         controller.switchEngine(selection: .system, engine: stub2)
         #expect(controller.currentIndex == 1)
         #expect(stub2.spoken.last?.text == controller.currentItem?.text)
+        // 退出阅读器不打断朗读，需显式停止
         coldNextModel.suspendForDismiss()
+        #expect(controller.state == .playing)
+        controller.stop()
         #expect(controller.state == .idle)
 
-        // 退出后仍在加载中的启动任务不得开始播放
+        // 退出后才开始加载的阅读器：待执行的朗读动作不得启动播放
         let dismissedModel = ReaderViewModel(app: app, book: book, autoReadAloudAction: .play)
         dismissedModel.suspendForDismiss()
         await dismissedModel.start()
         try await Task.sleep(for: .milliseconds(120))
+        #expect(controller.state == .idle)
+    }
+
+    // MARK: - 后台续播后重进阅读器
+
+    @Test("后台跨章续播后重进：恢复跟随并对齐朗读页；目录显式跳章不被拉回；停止后清空高亮")
+    func reopenAfterBackgroundReadAloudAlignsToSpeech() async throws {
+        let (app, _) = try await makeEnvironment()
+        defer { app.readAloud.stop() }
+        app.installReadAloudBridge()
+        let book = try await sampleBook(in: app)
+        let model1 = ReaderViewModel(app: app, book: book)
+        await model1.start()
+        try await waitUntil { model1.state == .ready && !model1.isPaginating && model1.pages.count > 1 }
+        model1.startReadAloudFromCurrentPosition()
+        try await waitUntil { model1.isReadAloudActive && model1.aloudHighlight != nil }
+        let controller = app.readAloud
+        let stub = StubTTSEngine()
+        controller.switchEngine(selection: .system, engine: stub)
+
+        // 退出阅读器后在后台继续朗读并跨章
+        model1.suspendForDismiss()
+        var iterations = 0
+        while controller.chapterIndex < 2, iterations < 6_000 {
+            iterations += 1
+            stub.finish()
+            try await Task.sleep(for: .milliseconds(2))
+        }
+        #expect(controller.chapterIndex >= 2)
+        // 模拟用户此前手动翻过页：脱离跟随
+        controller.detachForManualNavigation()
+        #expect(!controller.followReadAloudPosition)
+
+        // 等待 App 层合并落盘（800ms 防抖）
+        try await Task.sleep(for: .milliseconds(1_200))
+        let shelfBook = try #require(app.books.first { $0.bookUrl == book.bookUrl })
+        #expect(shelfBook.durChapterIndex == controller.chapterIndex)
+
+        // 重新打开：恢复跟随并落在当前朗读句所在章/页
+        let reopened = ReaderViewModel(app: app, book: shelfBook)
+        await reopened.start()
+        try await waitUntil { reopened.state == .ready && !reopened.isPaginating }
+        try await waitUntil { reopened.chapterIndex == controller.chapterIndex }
+        #expect(controller.followReadAloudPosition)
+        let highlight = try #require(controller.highlight)
+        #expect(reopened.aloudHighlight?.chapterIndex == controller.chapterIndex)
+        let expectedPage = reopened.pageIndex(forChapterPosition: highlight.position, in: reopened.pages)
+        #expect(reopened.pageIndex == expectedPage)
+
+        // 从目录显式跳章进入：保持用户选择并脱离跟随，不被朗读拉回
+        let tocJump = ReaderViewModel(app: app, book: shelfBook, startChapterIndex: 0, startChapterPos: 0)
+        await tocJump.start()
+        try await waitUntil { tocJump.state == .ready && !tocJump.isPaginating }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(tocJump.chapterIndex == 0)
+        #expect(!controller.followReadAloudPosition)
+
+        // 停止：高亮清空
+        reopened.stopReadAloud()
+        #expect(reopened.aloudHighlight == nil)
         #expect(controller.state == .idle)
     }
 

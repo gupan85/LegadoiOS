@@ -160,7 +160,9 @@ extension AppEnvironment {
             )
         }
         readAloudProgressSaver = progressSaver
-        // 退出阅读器后朗读仍在继续：阅读器打开时由 ReaderViewModel 落盘，未打开该书时由 App 层合并写入。
+        // 朗读位置落盘：阅读器打开且正在跟随时由 ReaderViewModel 落盘；
+        // 阅读器未打开、或已脱离跟随（手动翻页浏览）时都以朗读位置为准，
+        // 避免“手动翻页 + 长时间后台听书”让书架进度长期停在旧页。
         _ = readAloud.addHighlightObserver { [weak self] highlight in
             guard let self else { return }
             guard let highlight else {
@@ -170,7 +172,9 @@ extension AppEnvironment {
             }
             guard self.readAloud.isActive else { return }
             let bookUrl = self.readAloud.bookID
-            guard !bookUrl.isEmpty, self.readerPresentation?.book.bookUrl != bookUrl else { return }
+            let readerFollowingThisBook = self.readerPresentation?.book.bookUrl == bookUrl
+                && self.readAloud.followReadAloudPosition
+            guard !bookUrl.isEmpty, !readerFollowingThisBook else { return }
             progressSaver.record(
                 bookUrl: bookUrl,
                 chapterIndex: highlight.chapterIndex,
@@ -178,6 +182,11 @@ extension AppEnvironment {
                 chapterTitle: self.readAloud.chapterTitle
             )
         }
+    }
+
+    /// 立即冲刷挂起的朗读进度（退出阅读器/进后台时由阅读器调用）。
+    func flushReadAloudProgress() async {
+        await readAloudProgressSaver?.flush()
     }
 }
 
