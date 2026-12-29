@@ -62,6 +62,8 @@ final class ReaderPagesController: UIViewController, UIPageViewControllerDataSou
     private var didTriggerPullBookmark = false
     private weak var pullDownRecognizer: UIPanGestureRecognizer?
     private weak var boundarySwipeRecognizer: UIPanGestureRecognizer?
+    /// 本次滑动开始时的页码与“系统卷曲是否已接管”，用于兜底翻页（系统卷曲 pan 没接到时不再丢手势）。
+    private var gestureStart: (pageIndex: Int, transitionStarted: Bool)?
 
     // MARK: - Lifecycle
 
@@ -196,7 +198,33 @@ final class ReaderPagesController: UIViewController, UIPageViewControllerDataSou
         }
         needsSync = false
         syncRetryAttempts = 0
+        // 目标单元与已显示单元一致（没有真正的翻页）时绝不能再调 setViewControllers：
+        // 那次调用会取消用户正在进行的卷曲转场（日志表现为 show unit=12->12 + transition-end completed=false）。
+        if target == displayedUnit, !chapterChanged, displayedChapter != nil {
+            if let existing, existing.unit == target {
+                refreshInPlace(page: existing, unit: target, model: model)
+            } else {
+                // 转场刚结束、容器内部仍指向待定页：等容器稳定后再补一次。
+                needsSync = true
+                scheduleSyncRetryIfNeeded()
+            }
+            return
+        }
         show(unit: target, animated: canAnimate, direction: direction, model: model)
+    }
+
+    /// 原地刷新当前页内容，不重建翻页单元、不打断手势。
+    private func refreshInPlace(page: ReaderPageViewController, unit: Int, model: ReaderViewModel) {
+        model.handleNativeSelectionState(false)
+        page.configure(
+            chromeImage: model.image(forUnit: unit, scheme: scheme),
+            background: UIColor(model.palette(for: scheme).background),
+            pages: model.pageDisplayContents(forUnit: unit, scheme: scheme),
+            plan: model.plan,
+            allowsSelection: true
+        )
+        displayedUnit = unit
+        displayedChapter = model.chapterIndex
     }
 
     /// 当前是否处于不可安全替换页面的忙碌窗口。
@@ -375,6 +403,7 @@ final class ReaderPagesController: UIViewController, UIPageViewControllerDataSou
         _ pageViewController: UIPageViewController, willTransitionTo pendingViewControllers: [UIViewController]
     ) {
         isTransitioning = true
+        gestureStart?.transitionStarted = true
     }
 
     func pageViewController(
@@ -430,19 +459,36 @@ final class ReaderPagesController: UIViewController, UIPageViewControllerDataSou
     }
 
     @objc private func handleBoundarySwipe(_ recognizer: UIPanGestureRecognizer) {
-        guard recognizer.state == .ended, let model, !isTransitioning, !isLocked,
-              model.state == .ready, !model.isPaginating else { return }
-        let translation = recognizer.translation(in: view)
-        let velocity = recognizer.velocity(in: view)
-        guard abs(translation.x) > max(48, view.bounds.width * 0.12),
-              abs(translation.x) > abs(translation.y) * 1.4 else { return }
-        if translation.x < 0 || velocity.x < -300 {
-            // 右侧已无下一页时才切到下一章；章内翻页仍由系统卷曲手势完成。
-            if model.pageIndex + model.unitStride >= model.pages.count {
+        guard let model else { return }
+        switch recognizer.state {
+        case .began:
+            gestureStart = (model.pageIndex, false)
+        case .ended:
+            let translation = recognizer.translation(in: view)
+            let velocity = recognizer.velocity(in: view)
+            let start = gestureStart
+            gestureStart = nil
+            // 系统卷曲手势已接管并完成翻页时不再重复翻页。
+            if start?.transitionStarted == true || isTransitioning { return }
+            guard let start, model.pageIndex == start.pageIndex,
+                  !isLocked, model.state == .ready, !model.isPaginating else { return }
+            // 位移够、或速度够快的甩动都算翻页意图：章末卷曲 pan 给不了目标页时，
+            // 用户常见的“快速短划”（如 47pt / 1300pt·s⁻¹）不能因为位移不足被丢弃。
+            let led = max(48, view.bounds.width * 0.12)
+            let dragOK = abs(translation.x) > led && abs(translation.x) > abs(translation.y) * 1.4
+            let flickOK = abs(velocity.x) > 600 && abs(velocity.x) > abs(velocity.y) * 1.2
+            guard dragOK || flickOK else { return }
+            let goingNext = dragOK ? translation.x < 0 : velocity.x < 0
+            if goingNext {
+                // 卷曲 pan 没接到这次滑动：按当前页码兜底翻页（章内翻页 / 章末跨章都走这里）。
                 model.goNextPage()
+            } else {
+                model.goPrevPage()
             }
-        } else {
-            if model.pageIndex == 0 { model.goPrevPage() }
+        case .cancelled, .failed:
+            gestureStart = nil
+        default:
+            break
         }
     }
 

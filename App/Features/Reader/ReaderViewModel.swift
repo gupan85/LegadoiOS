@@ -1358,6 +1358,7 @@ final class ReaderViewModel {
             readAloudManualPageChanged()
         } else {
             detachReadAloudForManualNavigation()
+            guard chapterIndex + 1 < chapters.count else { showToast("已是最后一章"); return }
             Task { await loadChapter(chapterIndex + 1, target: .start) }
         }
     }
@@ -1372,6 +1373,7 @@ final class ReaderViewModel {
             readAloudManualPageChanged()
         } else {
             detachReadAloudForManualNavigation()
+            guard chapterIndex - 1 >= 0 else { showToast("已是第一章"); return }
             Task { await loadChapter(chapterIndex - 1, target: .end) }
         }
     }
